@@ -499,6 +499,17 @@ describe("the start and end of a recording", () => {
     }
   });
 
+  test("a turn that goes missing before the start is confirmed leaves it unchecked", () => {
+    const { actions, clock, device, state } = start();
+    clock.advance(CHECK_MS); // A check is on its way, so the start needs a second request.
+    actions.startRecording();
+    device.turn("R");
+    device.turn("U", { lose: true });
+    clock.advance(2 * ANSWER_MS);
+    expect(state().cube).toMatchObject({ sync: "synced", missedMoves: 1, lastReportMatched: true });
+    expect(state().recording.startChecked).toBe(false);
+  });
+
   test("no answer at the start is said after a second, and the recording goes on", () => {
     const { actions, clock, device, state } = start();
     device.answers = false;
