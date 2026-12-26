@@ -1,0 +1,139 @@
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { STEPS, StorageError, askToKeepData, done, openDatabase, transact, type UpgradeStep } from "../src/storage/database";
+import { addAttempt, listAttempts, startSession } from "../src/storage/history";
+import { freshBrowser, newAttempt, newSession, open } from "./storage-helpers";
+
+beforeEach(freshBrowser);
+
+const codeOf = (promise: Promise<unknown>) =>
+  promise.then(
+    () => "no error",
+    (error: unknown) => (error instanceof StorageError ? error.code : `not a StorageError: ${String(error)}`),
+  );
+
+/** A made-up version 2: a new field on old rows, and an index on it. */
+const addNote: UpgradeStep = (_, transaction) => {
+  const store = transaction.objectStore("attempts");
+  store.createIndex("madeUp", "madeUp");
+  const request = store.openCursor();
+  request.onsuccess = () => {
+    const cursor = request.result;
+    if (!cursor) return;
+    cursor.update({ ...cursor.value, madeUp: 1 });
+    cursor.continue();
+  };
+};
+
+async function withOneAttempt() {
+  const db = await open();
+  const attempt = await addAttempt(db, newAttempt((await startSession(db, newSession())).id));
+  db.close();
+  return attempt;
+}
+
+describe("upgrades", () => {
+  test("from version 1 to a made-up version 2 keep the data", async () => {
+    const attempt = await withOneAttempt();
+    const db = await open("test", { steps: [...STEPS, addNote] });
+    expect(db.version).toBe(2);
+    expect(await listAttempts(db)).toEqual([{ ...attempt, madeUp: 1 }]);
+  });
+
+  test("that fail at once or part-way leave the old data readable", async () => {
+    const attempt = await withOneAttempt();
+    const failAtOnce: UpgradeStep = (db, transaction) => {
+      addNote(db, transaction);
+      db.deleteObjectStore("sessions");
+      throw new Error("made-up bug");
+    };
+    const failLater: UpgradeStep = (_, transaction) => {
+      const store = transaction.objectStore("attempts");
+      store.clear();
+      store.add({ id: "x" });
+      store.add({ id: "x" });
+    };
+    for (const step of [failAtOnce, failLater]) {
+      expect(await codeOf(open("test", { steps: [...STEPS, step] }))).toBe("upgrade-failed");
+      const db = await open();
+      expect(db.version).toBe(1);
+      expect(await listAttempts(db)).toEqual([attempt]);
+      db.close();
+    }
+  });
+
+  test("close this tab's database and say so", async () => {
+    const onClosed = vi.fn();
+    const old = await open("test", { onClosed });
+    const db = await open("test", { steps: [...STEPS, addNote] });
+    expect(db.version).toBe(2);
+    expect(onClosed).toHaveBeenCalledOnce();
+    expect(await codeOf(listAttempts(old))).toBe("closed");
+  });
+
+  test("say when another tab is in the way, and do not stay open afterwards", async () => {
+    const old = await open();
+    old.onversionchange = null;
+    expect(await codeOf(open("test", { steps: [...STEPS, addNote] }))).toBe("blocked");
+    old.close();
+    const db = await open("test", { steps: [...STEPS, addNote] });
+    expect(db.version).toBe(2);
+    db.close();
+    // The attempt that gave up still finished in the end. Had it stayed open, it would block this.
+    expect((await open("test", { steps: [...STEPS, addNote, () => {}] })).version).toBe(3);
+  });
+
+  test("say so when the user clears the site's data", async () => {
+    const onClosed = vi.fn();
+    const db = await open("test", { onClosed });
+    db.onclose?.(new Event("close"));
+    expect(onClosed).toHaveBeenCalledOnce();
+  });
+});
+
+describe("clear errors", () => {
+  test("for a newer database", async () => {
+    (await open("test", { steps: [...STEPS, addNote] })).close();
+    expect(await codeOf(open())).toBe("newer-version");
+  });
+
+  test("when there is no storage, or the browser denies it", async () => {
+    vi.stubGlobal("indexedDB", undefined);
+    expect(await codeOf(openDatabase())).toBe("unavailable");
+    vi.stubGlobal("indexedDB", {
+      open() {
+        throw new DOMException("denied", "SecurityError");
+      },
+    });
+    expect(await codeOf(openDatabase())).toBe("unavailable");
+    vi.unstubAllGlobals();
+  });
+
+  test("when the disk is full, and nothing is saved", async () => {
+    const db = await open();
+    const full = transact(db, "readwrite", ["settings"], (tx) => {
+      tx.objectStore("settings").put({ key: "a" });
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    await expect(full).rejects.toMatchObject({ code: "full", message: expect.stringContaining("no space") });
+    expect(await transact(db, "readonly", ["settings"], (tx) => done(tx.objectStore("settings").count()))).toBe(0);
+  });
+});
+
+test("a full disk is recognised when only the transaction says so", async () => {
+  const db = await open();
+  const full = transact(db, "readwrite", ["settings"], (tx) => {
+    Object.defineProperty(tx, "error", { value: new DOMException("made up", "QuotaExceededError") });
+    throw new DOMException("made up", "AbortError");
+  });
+  await expect(full).rejects.toMatchObject({ code: "full" });
+});
+
+test("asking to keep the data never fails", async () => {
+  vi.stubGlobal("navigator", {});
+  expect(await askToKeepData()).toBe(false);
+  const persist = vi.fn(async () => true);
+  vi.stubGlobal("navigator", { storage: { persisted: async () => false, persist } });
+  expect(await askToKeepData()).toBe(true);
+  expect(persist).toHaveBeenCalledOnce();
+  vi.unstubAllGlobals();
+});

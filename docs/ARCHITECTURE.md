@@ -7,8 +7,11 @@ A static web app: everything runs in the browser. Requirements are in [SPEC.md](
 | Folder | Holds | May import |
 |---|---|---|
 | `src/cube/` | Moves, facelets and cube state | `cubing` |
+| `src/algs/` | What algorithms do, 3-style pairs, lettering and sheet checking | `cubing`, `cube` |
 | `src/device/` | The Bluetooth and simulated cubes, and the state tracker | `cube` |
 | `src/capture/` | Recording, reading and writing capture files, and replaying them | `cube`, `device` |
+| `src/training/` | The trainer's logic: choosing cases, judging attempts and timing them | `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, and `types.ts`, `cases.ts` and `trainer.ts` in `storage` |
+| `src/storage/` | Saved settings, algorithms, sessions and attempts, sheet import, and export files | `algs`, `cube` |
 | `src/ui/` | React screens, one folder per area, with their own styles | `react`, `react-dom`, `cubing`, `cube`, `src/checks.ts`, and the three contracts below |
 | `src/app/` | The controller and `App.tsx`, which join the others together | everything above |
 | `src/mollerz/` | The Mollerz memberships page: its data, code and styles | nothing |
@@ -64,6 +67,41 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 - `cubing` loads its 3x3x3 definition on demand. Await `loadCube()` once, then every other function is synchronous.
 - Only the 18 outer-face moves are accepted. A device's facelets go through `parseFacelets`, which rejects unreachable states.
 - Guesses about slices, wide moves or rotations must never feed back into this state.
+
+## Algorithms and pairs
+
+`src/algs/` is pure functions: no screens, storage or timing. `parseAlg` reads notation and enforces the limits before expanding anything, so never pass a user's text to `cubing` directly. `parseAlg` never throws. Effects come in two types, and TypeScript keeps them apart: `HeldEffect` is by position, as the person sees it, and `CubeEffect` is by colour, as the cube reports it. A cube state is by colour, so applying a `HeldEffect` to one does not compile: do not cast it. Converting between them needs the hold, and there is no default hold in this folder: pass the user's setting. Use `pairTarget` for the change to wait for and `pairBetween` to name what was done. Both use sticker names; letters are only for display and input, through `lettering.ts`. `checkSheet` reports on a CSV sheet and never changes it. Its `endsTurned` marks an algorithm that leaves the whole cube turned: warn about those, because the next pair is misjudged unless the person turns back.
+
+## Training
+
+`src/training/` is pure: no screens, storage, timers or clocks. `session.ts` is a state machine. Give it every device event with its tracking, the user's actions, and a tick when `nextCallAt` says so. The same options and inputs always give the same outputs, so a session can be replayed. The rules for judging are at the top of that file.
+
+- An attempt is "ended" at once, for the screen, and "settled" once the cube's own state agrees. Save only settled attempts: a "correct" can be settled as invalid.
+- When the session gives "request-facelets", call the Lab controller's `confirmNow()`, and ignore its result: the answer reaches the session as an ordinary event. Never send "requestFacelets" for the trainer, because only one place may ask the cube. Leave the regular checks running. Without answers no attempt is ever confirmed. The view's `notConfirming` says when that has gone on for too long.
+- An action about a prompt carries the number of the prompt that was on the screen, and does nothing if another is shown by then. "pause" and "stop" always count. An action taken while turns are late waits for them: the view's `queued` says so. Only "resume" cancels a waiting "pause", and nothing cancels a waiting "stop".
+- Turns that undo the last mistakes count for nothing. The prompt keeps its number, but its `shownAtMs` starts again. Show "Undone" for a moment when the view's `undone` says so. The turns are saved in the attempt's `leadIn`, like every other turn between two attempts.
+- `AttemptRecord` has every field of a saved attempt, apart from the ids. Save `trainerOf(settings)` and the number of cases with the session. Storage accepts whatever `settingsProblem` does, because both use `storage/trainer.ts`.
+- Cases are sticker names, as `caseOf` in `storage/cases.ts` writes them. All defaults, including the pause lengths, are in `settings.ts`.
+- A session has one hold, one set of settings and one list of cases. Make a new one to change any of them.
+
+## Saved data
+
+`src/storage/` keeps everything in one IndexedDB database. `types.ts` describes the records.
+
+- Every record goes through `check.ts` before it is saved, exported or imported. It refuses unknown fields, and no field takes free text, so a MAC address or device name has nowhere to go. Keep it that way: the MAC address must be stored somewhere else.
+- Input the user can correct gives `{ ok: false, message }`. Storage that does not work throws a `StorageError`, whose message can be shown.
+- A setting is saved only when the user chooses it. Pass `saveSettings` only what they changed. An export names the chosen ones in `settingsChosen`, and an import ignores the rest, so one device's defaults never replace another's choice.
+- `saveSettings` and `editAlgorithm` also take what the page was showing, and refuse if that has changed since, so an old tab cannot undo a newer change.
+- A saved algorithm with `endsTurned`, and the cells in a sheet preview's `endsTurned`, leave the whole cube turned: warn about them.
+- An attempt's `algorithmId` can point to an algorithm that has been deleted. A merge that keeps this device's copy of an algorithm points the imported attempts to it.
+- `check.ts` limits an attempt or algorithm to `MAX_TURNS` turns and a time to a year, and `transfer.ts` limits a file to `MAX_FILE_LENGTH`. The trainer must end an attempt before it passes the first limit, or it cannot be saved.
+- Turns are saved by colour, as the cube reports them. Algorithms from the cube carry their hold, and attempts use the hold in their session's settings.
+- A unique index allows one main algorithm per case, so a mistake or a second tab cannot save another.
+- To change the schema, add a step to `STEPS` in `database.ts`, and never edit a released one. If the records change, also raise the version in `transfer.ts`, which is separate, and keep reading older files. Both are still version 1, because nothing has been released.
+- Open the database once with `openDatabase({ onClosed })`. When another tab upgrades it, this one is closed and must ask for a reload.
+- To import a sheet: `checkSheet`, `previewSheet`, let the user look, then `saveSheet`. To import a file: `readTrainingFile`, then `importTraining`.
+- Both exports return `problems`: show them. A JSON file leaves out damaged records, and attempts whose session is damaged. The CSV still has those attempts, and its `damage` column says what is wrong.
+- Browser storage is not a backup. Call `askToKeepData`, and still remind the user to export.
 
 ## Dependencies
 

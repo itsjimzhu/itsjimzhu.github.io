@@ -1,0 +1,147 @@
+/**
+ * Saved algorithms. Each does its case, and a case has at most one main algorithm.
+ *
+ * The first algorithm for a case becomes its main one, and later ones do not. Deleting
+ * the main one leaves the case without, until the user chooses or adds another.
+ *
+ * The same text is not saved twice for a case. Recordings from the cube are the
+ * exception, because each is its own record of what was done.
+ */
+import { algOutcome } from "../algs/effect";
+import type { Hold } from "../algs/hold";
+import { parseAlg } from "../algs/notation";
+import type { QuarterTurn } from "../cube/moves";
+import type { KPuzzle } from "../cube/state";
+import { checkAlgorithm, resultOf } from "./check";
+import { StorageError, done, transact } from "./database";
+import type { Algorithm, Timing } from "./types";
+
+/** `mainCase` is only there on a main algorithm. Its index allows each case once. */
+type AlgorithmRow = Algorithm & { mainCase?: string };
+
+export const toRow = (algorithm: Algorithm): AlgorithmRow =>
+  algorithm.isMain ? { ...algorithm, mainCase: algorithm.case } : algorithm;
+
+export function fromRow({ mainCase, ...algorithm }: AlgorithmRow): Algorithm {
+  return algorithm;
+}
+
+export const allAlgorithms = async (tx: IDBTransaction): Promise<Algorithm[]> =>
+  (await done<AlgorithmRow[]>(tx.objectStore("algorithms").getAll())).map(fromRow);
+
+const forCase = async (tx: IDBTransaction, name: string): Promise<Algorithm[]> =>
+  (await done<AlgorithmRow[]>(tx.objectStore("algorithms").index("case").getAll(name))).map(fromRow);
+
+async function byId(tx: IDBTransaction, id: string): Promise<Algorithm> {
+  const row = await done<AlgorithmRow | undefined>(tx.objectStore("algorithms").get(id));
+  if (!row) throw new StorageError("not-found");
+  return fromRow(row);
+}
+
+export type NewAlgorithm =
+  | { source: "sheet" | "typed"; case: string; text: string }
+  | {
+      source: "cube";
+      case: string;
+      /** Notation to show with the turns, if there is any. It must do the same case. */
+      text: string | null;
+      faceTurns: QuarterTurn[];
+      turnMs: (number | null)[];
+      turnTiming: Timing | null;
+      hold: Hold;
+    };
+
+/** Throws `Invalid` if it does not do its case. */
+export function buildAlgorithm(cube: KPuzzle, given: NewAlgorithm, createdAt: string): Algorithm {
+  const notPerformed = { faceTurns: null, turnMs: null, turnTiming: null, hold: null };
+  const whole = { ...notPerformed, ...given, id: crypto.randomUUID(), isMain: false, createdAt };
+  return checkAlgorithm(cube, whole, "The algorithm");
+}
+
+/** The saved algorithm that makes this one a repeat, if any. One that is not from the cube comes first. */
+export function repeatOf(algorithm: Algorithm, saved: readonly Algorithm[]): Algorithm | undefined {
+  if (algorithm.source === "cube") return undefined;
+  const copies = saved.filter(({ id, case: name, text }) => id !== algorithm.id && name === algorithm.case && text === algorithm.text);
+  return copies.find(({ source }) => source !== "cube") ?? copies[0];
+}
+
+/**
+ * `endsTurned` means the notation leaves the whole cube turned, as one ending in `x` does.
+ * It is saved, but warn the user: the next pair is misjudged unless they turn back.
+ */
+export type SaveResult = { ok: true; value: Algorithm; endsTurned: boolean } | { ok: false; message: string };
+
+function savedAs(cube: KPuzzle, value: Algorithm): SaveResult {
+  const parsed = value.text === null ? null : parseAlg(value.text);
+  return { ok: true, value, endsTurned: parsed?.ok === true && algOutcome(cube, parsed.alg).endsTurned };
+}
+
+const REPEATED = { ok: false, message: "This algorithm is already saved for this case." } as const;
+const CHANGED = {
+  ok: false,
+  message: "This algorithm has been changed since this page showed it, perhaps in another tab. Look at it again, then edit it.",
+} as const;
+
+export async function addAlgorithm(db: IDBDatabase, cube: KPuzzle, given: NewAlgorithm): Promise<SaveResult> {
+  const built = resultOf(() => buildAlgorithm(cube, given, new Date().toISOString()));
+  if (!built.ok) return built;
+  return transact(db, "readwrite", ["algorithms"], async (tx): Promise<SaveResult> => {
+    const others = await forCase(tx, built.value.case);
+    if (repeatOf(built.value, others)) return REPEATED;
+    const value = { ...built.value, isMain: !others.some(({ isMain }) => isMain) };
+    tx.objectStore("algorithms").put(toRow(value));
+    return savedAs(cube, value);
+  });
+}
+
+/**
+ * Changes the notation, which must still do the case. Turns recorded from the cube are
+ * kept as they are. An algorithm from a sheet then counts as typed.
+ *
+ * `seen` is the algorithm as the page was showing it. If its text has changed since, this
+ * is refused, so an old page cannot undo a newer edit.
+ */
+export async function editAlgorithm(
+  db: IDBDatabase,
+  cube: KPuzzle,
+  seen: Algorithm,
+  text: string | null,
+): Promise<SaveResult> {
+  return transact(db, "readwrite", ["algorithms"], async (tx): Promise<SaveResult> => {
+    const before = await byId(tx, seen.id);
+    if (before.text !== seen.text) return CHANGED;
+    const edited = resultOf(() => checkAlgorithm(cube, { ...before, text }, "The algorithm"));
+    if (!edited.ok) return edited;
+    const value = edited.value;
+    if (value.text !== before.text && value.source === "sheet") value.source = "typed";
+    // Without a change it is no more of a repeat than it was, such as beside a recording with this text.
+    if (value.text !== before.text && repeatOf(value, await forCase(tx, value.case))) return REPEATED;
+    tx.objectStore("algorithms").put(toRow(value));
+    return savedAs(cube, value);
+  });
+}
+
+/** Does nothing if it is already gone. */
+export async function deleteAlgorithm(db: IDBDatabase, id: string): Promise<void> {
+  await transact(db, "readwrite", ["algorithms"], (tx) => {
+    tx.objectStore("algorithms").delete(id);
+  });
+}
+
+/** Makes this the main algorithm for its case, instead of any other. */
+export async function setMainAlgorithm(db: IDBDatabase, id: string): Promise<void> {
+  await transact(db, "readwrite", ["algorithms"], async (tx) => {
+    const chosen = await byId(tx, id);
+    const store = tx.objectStore("algorithms");
+    // The old one first: the index refuses two at any moment.
+    for (const other of await forCase(tx, chosen.case)) {
+      if (other.isMain) store.put(toRow({ ...other, isMain: false }));
+    }
+    store.put(toRow({ ...chosen, isMain: true }));
+  });
+}
+
+/** All of them, or those for one case. */
+export function listAlgorithms(db: IDBDatabase, name?: string): Promise<Algorithm[]> {
+  return transact(db, "readonly", ["algorithms"], (tx) => (name === undefined ? allAlgorithms(tx) : forCase(tx, name)));
+}
