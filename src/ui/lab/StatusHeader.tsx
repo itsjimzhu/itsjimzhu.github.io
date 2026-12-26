@@ -39,9 +39,10 @@ interface StatusHeaderProps {
   cause: Cause | null;
   breaks: number;
   onCloseNotice: () => void;
+  onLeave?: () => void;
 }
 
-export const StatusHeader = memo(function StatusHeader({ lab, cause, breaks, onCloseNotice }: StatusHeaderProps) {
+export const StatusHeader = memo(function StatusHeader({ lab, cause, breaks, onCloseNotice, onLeave }: StatusHeaderProps) {
   const inputs = useLab(lab, statusInputs);
   const awaitingMoves = useLasting(inputs.awaitingMoves);
   const progress = useLab(lab, (state) => state.connection.progress);
@@ -53,14 +54,21 @@ export const StatusHeader = memo(function StatusHeader({ lab, cause, breaks, onC
   return (
     <header className="lab-header" data-tone={tone} data-alarm={inputs.recording && (cause !== null || tone === "problem")}>
       <h1 className="lab-hidden">Smart Cube Lab</h1>
-      <div className="lab-status" role="status" aria-label="Cube status">
-        <span className="lab-icon" aria-hidden="true">
-          {ICONS[tone]}
-        </span>
-        <div>
-          <strong>{title}</strong>
-          <p>{next}</p>
+      <div className="lab-top">
+        <div className="lab-status" role="status" aria-label="Cube status">
+          <span className="lab-icon" aria-hidden="true">
+            {ICONS[tone]}
+          </span>
+          <div>
+            <strong>{title}</strong>
+            <p>{next}</p>
+          </div>
         </div>
+        {onLeave && (
+          <button type="button" aria-label="Home, leave the Lab" onClick={onLeave}>
+            Home
+          </button>
+        )}
       </div>
       <div className="lab-notice" data-shown={cause !== null}>
         <div role="alert" aria-label="Tracking notice">

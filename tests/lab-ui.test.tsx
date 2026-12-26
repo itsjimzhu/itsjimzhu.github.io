@@ -6,7 +6,7 @@ import type { LabActions, LabState } from "../src/app/types";
 import { REPLAY_SPEEDS } from "../src/capture/types";
 import { FACES } from "../src/cube/moves";
 import { Lab } from "../src/ui/lab/Lab";
-import { createFakeLab, type FakeLab } from "../src/ui/lab/preview/fakeLab";
+import { createFakeLab, FAKE_ADDRESS, type FakeLab } from "../src/ui/lab/preview/fakeLab";
 import { emptyState, gyroSample, scenarios, turnFacelets, type ScenarioName } from "../src/ui/lab/preview/scenarios";
 
 afterEach(cleanup);
@@ -262,6 +262,26 @@ describe("actions", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await userEvent.type(input, "{Escape}");
     expectCalls(lab, ["submitMac", "aa:bb:cc:dd:ee:ff"], ["cancelMac"], ["cancelMac"]);
+  });
+
+  test("a saved address fills in the prompt, and can be forgotten", async () => {
+    const lab = show({ ...scenarios["mac-prompt"], macRemembered: true });
+    expect(within(screen.getByRole("dialog")).getByRole<HTMLInputElement>("textbox").value).toBe(FAKE_ADDRESS);
+    act(() => lab.set({ macPrompt: null, connection: scenarios.failed.connection }));
+    await tap("Forget the address");
+    expectCalls(lab, ["forgetMac"]);
+    expect(screen.queryByText("Saved MAC address")).toBeNull();
+  });
+
+  test("without Web Bluetooth it says what works, and offers the rest", async () => {
+    const lab = show("no-bluetooth");
+    expect(status()).toContain("This browser cannot connect to a cube");
+    expect(status()).toContain("Chrome on Android or Windows");
+    noButton("Connect cube");
+    expect(screen.queryByText("Find your cube's MAC address")).toBeNull();
+    expect(button("Load a recording")).toBeTruthy();
+    await tap("Use simulated cube");
+    expectCalls(lab, ["startSimulatedCube"]);
   });
 
   test("a bad address keeps what was typed and explains inside the prompt", async () => {

@@ -9,6 +9,8 @@ import { shallowEqual } from "./useLab";
  * The notice in the header stays until it is closed, a recording starts, or another
  * cube or replay is used. It cannot be closed during a recording. What happened during
  * a recording stays with that recording on the Record screen.
+ *
+ * "reconnected" also covers a page that was asleep, after which tracking starts afresh.
  */
 export type Cause = "reconnected" | "missed" | "disagreed";
 
@@ -18,7 +20,7 @@ const WEIGHT: Record<Cause, number> = { reconnected: 1, missed: 2, disagreed: 3 
 export const CAUSE_TEXT: Record<Cause, string> = {
   disagreed: "The cube disagreed with the app",
   missed: "Tracking broke, so moves may be missing",
-  reconnected: "The cube reconnected, so moves may be missing",
+  reconnected: "Contact with the cube was interrupted, so moves may be missing",
 };
 
 interface Memory {
@@ -54,8 +56,9 @@ function worst(a: Cause | null, b: Cause): Cause {
 export function remember(old: Memory, { connection, cube, recording }: LabState): Memory {
   const count = cube.discontinuities;
   const running = recording.status === "recording";
-  // The count never goes down for one device object.
-  const from = connection.kind !== old.kind || count < old.count ? { ...NOTHING, recordingCause: old.recordingCause } : { ...old };
+  // For one device object the count never goes down, and a report never goes away.
+  const another = connection.kind !== old.kind || count < old.count || (old.report !== null && cube.lastReport === null);
+  const from = another ? { ...NOTHING, recordingCause: old.recordingCause } : { ...old };
   if (running && !old.recording) {
     from.closed = from.count = count - recording.discontinuities;
     from.cause = from.recordingCause = null;

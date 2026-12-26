@@ -52,6 +52,8 @@ body:has(.lab) { margin: 0; }
 .lab-header { flex: none; max-height: 45%; overflow-y: auto; padding: 0.6rem 1rem; border-bottom: 0.3rem solid var(--grey); background: #f3f4f6; }
 .lab-header:is([data-tone="good"], [data-tone="busy"]) { border-color: var(--blue); background: var(--blue-pale); }
 .lab-header[data-tone="problem"] { border-color: var(--orange); background: var(--orange-pale); }
+.lab-top { display: flex; gap: 0.5rem; align-items: flex-start; justify-content: space-between; }
+.lab-top > button { flex: none; }
 .lab-status { display: flex; gap: 0.75rem; align-items: flex-start; }
 .lab-status strong { font-size: 1.25rem; }
 .lab-icon {

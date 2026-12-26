@@ -23,14 +23,14 @@ export function MacHelp({ connecting, deviceName }: { connecting?: boolean; devi
 interface MacPromptProps {
   lab: LabController;
   prompt: LabMacPrompt;
-  /** What was entered last time, to check on a retry. */
+  /** What was entered last time or is saved, to check or correct. Empty if there is none. */
   lastMac: string;
   onSubmitMac: (mac: string) => void;
 }
 
 /** At the top of the screen, so the on-screen keyboard does not cover it. */
 export function MacPrompt({ lab, prompt, lastMac, onSubmitMac }: MacPromptProps) {
-  const [mac, setMac] = useState(prompt.isRetry ? lastMac : "");
+  const [mac, setMac] = useState(lastMac);
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
 

@@ -12,8 +12,9 @@ export interface Status {
 }
 
 /** The parts of `LabState` that decide the status, and nothing that changes often. */
-export function statusInputs({ connection, cube, replay, recording }: LabState) {
+export function statusInputs({ bluetoothSupported, connection, cube, replay, recording }: LabState) {
   return {
+    supported: bluetoothSupported,
     kind: connection.kind,
     connection: connection.status,
     ended: connection.endReason,
@@ -62,6 +63,13 @@ function describeEnd(s: StatusInputs): Status {
       tone: "problem",
       title: s.ended === "lost" ? "Connection lost" : "No cube connected",
       next: `Tap Stop recording and save it before you use another cube.${carryOn}`,
+    };
+  }
+  if (!s.supported) {
+    return {
+      tone: "problem",
+      title: "This browser cannot connect to a cube",
+      next: "Open this page in Chrome on Android or Windows. Here you can use a simulated cube or load a recording.",
     };
   }
   if (s.ended === "lost" && s.kind === "simulated") {
@@ -120,7 +128,8 @@ function describeSync(s: StatusInputs, broke: boolean): Status {
   if (s.sync === "unknown" || s.reason === "disconnected") {
     return {
       tone: "busy",
-      title: s.sync === "unknown" ? "Connected, reading the cube" : "Connected again, reading the cube",
+      // Also after the page was asleep, when the connection may not have ended.
+      title: s.sync === "unknown" ? "Connected, reading the cube" : "Connected, checking the cube again",
       next: waiting ? "Hold the cube still for a moment." : "Hold the cube still, then tap Check cube.",
     };
   }

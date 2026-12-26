@@ -15,6 +15,9 @@ export interface FakeLab extends LabController {
   set(changes: Partial<LabState>): void;
 }
 
+/** Synthetic. */
+export const FAKE_ADDRESS = "AA:BB:CC:DD:EE:02";
+
 export interface FakeOptions {
   /** Works out the stickers after a turn. Without it, turning does nothing. */
   turn?: (facelets: string, move: QuarterTurn) => string;
@@ -75,6 +78,10 @@ export function createFakeLab(initial: LabState, { turn }: FakeOptions = {}): Fa
     },
     submitMac: note("submitMac"),
     cancelMac: note("cancelMac"),
+    forgetMac() {
+      calls.push(["forgetMac"]);
+      set({ macRemembered: false });
+    },
     startSimulatedCube() {
       calls.push(["startSimulatedCube"]);
       const { recording } = state;
@@ -152,6 +159,7 @@ export function createFakeLab(initial: LabState, { turn }: FakeOptions = {}): Fa
     calls,
     set,
     actions,
+    rememberedMac: () => (state.macRemembered ? FAKE_ADDRESS : null),
     getState: () => state,
     subscribe(listener) {
       listeners.add(listener);

@@ -299,7 +299,7 @@ describe("one bad value never costs the recording", () => {
     ["NaN in seq", { type: "battery", percent: 5, seq: NaN }, '"seq" must be a whole number, 0 or above, not NaN.'],
     ["seq repeated", { type: "battery", percent: 5, seq: 999 }, '"seq" must be higher than in the event before, but 999 follows 999.'],
     ["an unknown move", { type: "move", move: "M", hostMoveMs: 1, deviceSerial: 1 }, '"move" must be one of'],
-    ["a missing serial", { type: "move", move: "R", hostMoveMs: 1 }, '"deviceSerial" is missing.'],
+    ["a snapshot without a serial", { type: "facelets", facelets: SOLVED_FACELETS, source: "device" }, '"deviceSerial" is missing.'],
     ["an unknown type", { type: "temperature", degrees: 3 }, '"type" must be one of'],
   ])("%s: that event is left out and the rest loads", (_name, bad, problem) => {
     const after = { ...good[0], seq: 1001 };
@@ -310,6 +310,38 @@ describe("one bad value never costs the recording", () => {
     expect(problems[0]).toMatch(/\. The event was left out\.$/);
     expect(readCapture(text)).toEqual({ ok: true, capture: withEvents(...good, after) });
     expect(capture.events).toHaveLength(1002);
+  });
+
+  const turn = { ...base, type: "move", move: "R", hostMoveMs: 5199, deviceMs: 12, deviceSerial: 7 };
+  test.each<[string, object, string[]]>([
+    ["NaN in the device time", { deviceMs: NaN }, ['"deviceMs" must be a number, not NaN.']],
+    ["a missing device time", { deviceMs: undefined }, ['"deviceMs" is missing.']],
+    ["an infinite serial", { deviceSerial: Infinity }, ['"deviceSerial" must be a whole number, not Infinity.']],
+    ["a missing serial", { deviceSerial: undefined }, ['"deviceSerial" is missing.']],
+    ["both", { deviceMs: "x", deviceSerial: 1.5 }, ['"deviceMs" must be a number, not "x".', '"deviceSerial" must be a whole number, not 1.5.']],
+  ])("a move is kept, with null there: %s", (_name, bad, wrong) => {
+    const move = { ...turn, seq: 1000 };
+    const capture = withEvents(...good, { ...move, ...bad } as DeviceEvent);
+    const { text, loads, problems } = writeCapture(capture);
+    expect(loads).toBe(true);
+    expect(problems).toEqual(wrong.map((problem) => `Event 1001: ${problem} It was left empty.`));
+    const nulls = Object.fromEntries(Object.keys(bad).map((key) => [key, null]));
+    expect(readCapture(text)).toEqual({ ok: true, capture: withEvents(...good, { ...move, ...nulls } as DeviceEvent) });
+  });
+
+  test("a move that is wrong in another way is still left out, with one reason", () => {
+    const { text, problems } = writeCapture(withEvent({ ...turn, move: "M", deviceSerial: NaN }));
+    expect(problems).toEqual([expect.stringMatching(/^Event 1: "move" must be one of .* The event was left out\.$/)]);
+    expect(JSON.parse(text).events).toEqual([]);
+  });
+
+  test("reading still refuses a wrong serial or time in a move", () => {
+    for (const bad of [{ deviceMs: "x" }, { deviceSerial: 1.5 }]) {
+      const { text } = writeCapture(withEvent(turn));
+      const file = JSON.parse(text);
+      Object.assign(file.events[0], bad);
+      expect(readCapture(JSON.stringify(file)).ok).toBe(false);
+    }
   });
 
   test("something that is not an event, or a hole in the list, is left out", () => {

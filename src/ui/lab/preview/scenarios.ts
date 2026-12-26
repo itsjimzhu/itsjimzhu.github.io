@@ -19,6 +19,8 @@ export function turnFacelets(facelets: string, move: QuarterTurn): string {
 }
 
 export const emptyState: LabState = {
+  bluetoothSupported: true,
+  macRemembered: false,
   connection: { kind: null, status: "disconnected", progress: null, deviceName: null, info: null, endReason: null },
   macPrompt: null,
   cube: {
@@ -213,6 +215,8 @@ const replay = (parts: Partial<LabReplay>): LabState => ({
 
 export const scenarios = {
   empty: emptyState,
+  "no-bluetooth": { ...emptyState, bluetoothSupported: false },
+  "address-saved": { ...emptyState, macRemembered: true },
   connecting,
   "mac-prompt": { ...connecting, macPrompt: { deviceName: NAME, isRetry: false } },
   "mac-retry": {

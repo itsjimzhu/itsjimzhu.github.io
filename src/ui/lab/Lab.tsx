@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { LabController } from "../../app/types";
 import { CubePanel, TurnPad } from "./CubePanel";
+import { LeavePrompt, type LabExit } from "./LeavePrompt";
 import { LogPanel } from "./LogPanel";
 import { MacPrompt } from "./MacPrompt";
 import { MessageBar } from "./MessageBar";
@@ -21,21 +22,25 @@ type Tab = keyof typeof TABS;
  * A phone shows one panel at a time. A wide screen shows the cube beside the others.
  * Everything to tap often is at the bottom, within reach of a thumb.
  */
-export function Lab({ lab }: { lab: LabController }) {
+export function Lab({ lab, exit }: { lab: LabController; exit?: LabExit }) {
   const [tab, setTab] = useState<Tab>("cube");
   const macPrompt = useLab(lab, (state) => state.macPrompt);
   const connected = useLab(lab, (state) => state.connection.status === "connected");
-  // Kept only until it works, so that a retry can show it.
+  // Kept only until it works, so that the next prompt can show it.
   const [lastMac, setLastMac] = useState("");
   if (connected && lastMac) setLastMac("");
+  const forgetMac = useCallback(() => {
+    setLastMac("");
+    lab.actions.forgetMac();
+  }, [lab]);
   const trouble = useTrouble(lab);
   const guard = useDoubleTapGuard();
   return (
     <div className="lab" onClickCapture={guard}>
-      <div className="lab-screen" data-tab={tab} inert={macPrompt !== null}>
-        <StatusHeader lab={lab} cause={trouble.cause} breaks={trouble.breaks} onCloseNotice={trouble.close} />
+      <div className="lab-screen" data-tab={tab} inert={macPrompt !== null || exit?.asking}>
+        <StatusHeader lab={lab} cause={trouble.cause} breaks={trouble.breaks} onCloseNotice={trouble.close} onLeave={exit?.leave} />
         <div className="lab-panels">
-          <CubePanel lab={lab} />
+          <CubePanel lab={lab} onForgetMac={forgetMac} />
           <LogPanel lab={lab} />
           <RecordPanel lab={lab} cause={trouble.recordingCause} />
           <ReplayPanel lab={lab} />
@@ -58,7 +63,8 @@ export function Lab({ lab }: { lab: LabController }) {
           </nav>
         </footer>
       </div>
-      {macPrompt && <MacPrompt lab={lab} prompt={macPrompt} lastMac={lastMac} onSubmitMac={setLastMac} />}
+      {macPrompt && <MacPrompt lab={lab} prompt={macPrompt} lastMac={lastMac || (lab.rememberedMac() ?? "")} onSubmitMac={setLastMac} />}
+      {exit?.asking && <LeavePrompt lab={lab} exit={exit} />}
     </div>
   );
 }
@@ -87,6 +93,7 @@ function Actions({ lab, tab, onShow }: ActionsProps) {
 function CubeActions({ lab, withTurns, onSave }: { lab: LabController; withTurns: boolean; onSave: () => void }) {
   const { kind, status } = useLab(lab, (state) => state.connection);
   const recording = useLab(lab, ({ recording: { status: stage, exported } }) => (exported ? "none" : stage));
+  const supported = useLab(lab, (state) => state.bluetoothSupported);
   const { start, question } = useStartRecording(lab);
   const { actions } = lab;
 
@@ -111,16 +118,19 @@ function CubeActions({ lab, withTurns, onSave }: { lab: LabController; withTurns
     if (kind === "simulated" && recording === "recording") return <div className="lab-actions">{stop}</div>;
     return (
       <div className="lab-actions">
-        <button key="connect" type="button" className="lab-primary" onClick={() => actions.connect()}>
-          Connect cube
-        </button>
+        {supported && (
+          <button key="connect" type="button" className="lab-primary" onClick={() => actions.connect()}>
+            Connect cube
+          </button>
+        )}
         {recording === "recording" ? (
           stop
         ) : (
-          <button key="simulate" type="button" onClick={() => actions.startSimulatedCube()}>
+          <button key="simulate" type="button" className={supported ? undefined : "lab-primary"} onClick={() => actions.startSimulatedCube()}>
             Use simulated cube
           </button>
         )}
+        {!supported && <LoadButton key="load" lab={lab} text="Load a recording" />}
       </div>
     );
   }

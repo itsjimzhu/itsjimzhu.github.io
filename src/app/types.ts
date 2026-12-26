@@ -134,6 +134,10 @@ export interface LabMessage {
  * `recording` while recording, but not `connection`, `cube` or `log.events`.
  */
 export interface LabState {
+  /** False if this browser has no Web Bluetooth, so that `connect()` cannot work. */
+  bluetoothSupported: boolean;
+  /** Whether this browser has saved the cube's address. The address itself is never in here. */
+  macRemembered: boolean;
   connection: LabConnection;
   macPrompt: LabMacPrompt | null;
   cube: LabCube;
@@ -165,10 +169,16 @@ export interface LabActions {
    * Not available in a replay, or without `info.capabilities.commands.requestFacelets`.
    */
   requestState(): void;
-  /** Answers `macPrompt`. A badly formed address keeps the prompt open with a message. */
+  /**
+   * Answers `macPrompt`. A badly formed address keeps the prompt open with a message.
+   * The address is saved in this browser once a connection with it succeeds. After that
+   * it is used without a prompt, unless it may have been wrong.
+   */
   submitMac(mac: string): void;
   /** Cancels the whole connection attempt. */
   cancelMac(): void;
+  /** Removes the saved address from this browser. The current connection carries on. */
+  forgetMac(): void;
 
   /** Replaces the current cube with a solved simulated one. */
   startSimulatedCube(): void;
@@ -184,7 +194,10 @@ export interface LabActions {
   stopRecording(): void;
   /** Works before, during and after recording, until discarded. */
   editRecording(details: Partial<CaptureDetails>): void;
-  /** Saves the stopped recording as a JSON file and keeps it. */
+  /**
+   * Saves the stopped recording as a JSON file and keeps it. If the file lacks anything,
+   * a message says what, and `exported` stays false.
+   */
   exportRecording(): void;
   /** Throws away the recording, running or stopped. The screen asks first if it is unexported. */
   discardRecording(): void;
@@ -213,5 +226,10 @@ export interface LabController {
    * the controller may combine updates, but at most one animation frame late.
    */
   subscribe(listener: () => void): () => void;
+  /**
+   * The saved address, to fill in the prompt with. It is not in `LabState`, so that it
+   * cannot end up anywhere else by accident. Never store, log or record it.
+   */
+  rememberedMac(): string | null;
   readonly actions: LabActions;
 }

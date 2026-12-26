@@ -59,7 +59,9 @@ export function readCapture(text: string): ReadResult {
 
 /**
  * One event per line. A wrong value never costs the rest of the recording:
- * - An event that breaks the contract is left out, which shows as a gap in `seq`.
+ * - A move with a wrong device time or serial is kept, with null there: losing the turn
+ *   would cost more.
+ * - Any other event that breaks the contract is left out, which shows as a gap in `seq`.
  * - Anything else that is wrong is saved as null, if the contract allows null there.
  *
  * Show the user `problems`, and do not discard the recording while there are any.
@@ -174,6 +176,19 @@ function nullIfWrong<T>(check: Check<T>): Check<T | null> {
       return copy;
     }
     report.changed(`"${path}" was left empty. ${inner.problems[0]}`);
+    return null;
+  };
+}
+
+/** The same, for a field of an event that is worth keeping without it. */
+function emptyIfWrong<T>(check: Check<T>): Check<T | null> {
+  return (value, path, report) => {
+    if (value === null) return null;
+    if (!report.writing) return check(value, path, report);
+    const inner = collect();
+    const copy = check(value, path, inner);
+    if (inner.problems.length === 0) return copy;
+    report.changed(`${inner.problems[0]} It was left empty.`);
     return null;
   };
 }
@@ -328,10 +343,11 @@ const eventTypes: { [T in DeviceEvent["type"]]: Check<EventOf<T>> } = {
   info: object<EventOf<"info">>({ ...base, type: among(["info"]), info: deviceInfo }),
   move: object<EventOf<"move">>({
     ...base,
+    deviceMs: emptyIfWrong(number),
     type: among(["move"]),
     move: among(OUTER_MOVES.filter(isQuarterTurn)),
     hostMoveMs: nullable(number),
-    deviceSerial: nullable(wholeNumber),
+    deviceSerial: emptyIfWrong(wholeNumber),
   }),
   facelets: object<EventOf<"facelets">>({
     ...base,

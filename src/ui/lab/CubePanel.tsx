@@ -7,7 +7,7 @@ import { CubeNet } from "./CubeNet";
 import { MacHelp } from "./MacPrompt";
 import { useLab } from "./useLab";
 
-export const CubePanel = memo(function CubePanel({ lab }: { lab: LabController }) {
+export const CubePanel = memo(function CubePanel({ lab, onForgetMac }: { lab: LabController; onForgetMac: () => void }) {
   return (
     <section className="lab-panel" data-panel="cube" aria-labelledby="lab-cube-title">
       <h2 id="lab-cube-title" className="lab-hidden">
@@ -19,6 +19,7 @@ export const CubePanel = memo(function CubePanel({ lab }: { lab: LabController }
       <Tracking lab={lab} />
       <Gyro lab={lab} />
       <Details lab={lab} />
+      <SavedAddress lab={lab} onForget={onForgetMac} />
     </section>
   );
 });
@@ -52,12 +53,33 @@ function Picture({ lab }: { lab: LabController }) {
 
 /** Here too, because the address has to be looked up while no cube is connected. */
 function AddressHelp({ lab }: { lab: LabController }) {
-  const shown = useLab(lab, ({ connection: { kind, status } }) => status === "disconnected" && kind !== "replay");
+  const shown = useLab(
+    lab,
+    ({ bluetoothSupported, connection: { kind, status } }) => bluetoothSupported && status === "disconnected" && kind !== "replay",
+  );
   if (!shown) return null;
   return (
     <details className="lab-details">
       <summary>Find your cube's MAC address</summary>
       <MacHelp />
+    </details>
+  );
+}
+
+/** Folded away, so that a slip of the thumb does not cost typing the address again. */
+function SavedAddress({ lab, onForget }: { lab: LabController; onForget: () => void }) {
+  const saved = useLab(lab, (state) => state.macRemembered);
+  if (!saved) return null;
+  return (
+    <details className="lab-details">
+      <summary>Saved MAC address</summary>
+      <div className="lab-help">
+        <p>This browser remembers your cube's address, so you are not asked each time. It is never in recordings.</p>
+        <p>Forget it to use another cube, or if connecting keeps failing.</p>
+        <button type="button" onClick={onForget}>
+          Forget the address
+        </button>
+      </div>
     </details>
   );
 }
