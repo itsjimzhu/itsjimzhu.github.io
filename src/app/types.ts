@@ -63,8 +63,8 @@ export interface LabCube {
   /** The last state reported to us, whatever its source. */
   lastReport: FaceletsEvent | null;
   /**
-   * The tracker's `snapshotMatched`. Null if there was nothing to compare, or
-   * `lastReport` did not come from the cube itself.
+   * The tracker's `snapshotMatched`. Null if they could not be compared, as after
+   * missing moves, or `lastReport` did not come from the cube itself.
    */
   lastReportMatched: boolean | null;
   sync: SyncStatus;

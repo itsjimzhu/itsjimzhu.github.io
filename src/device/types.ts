@@ -152,9 +152,12 @@ export type SyncStatus = "unknown" | "synced" | "lost";
 export type SyncReason =
   /** Connected, and waiting for the first snapshot. */
   | "connected"
-  /** A snapshot agreed with our state, or there was nothing to compare it with. */
+  /** A snapshot agreed with our state, or could not be compared, as after missing moves. */
   | "snapshot"
-  /** A snapshot disagreed. "synced" if we adopted it, "lost" if later moves contradict it. */
+  /**
+   * A snapshot disagreed, and missing moves that we know of do not explain it. "synced"
+   * if we adopted it, "lost" if it is in doubt.
+   */
   | "snapshot-mismatch"
   /** A device snapshot was not a possible cube. */
   | "invalid-facelets"
