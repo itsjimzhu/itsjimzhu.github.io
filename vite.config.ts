@@ -7,6 +7,7 @@ export default defineConfig({
   base: "./",
   plugins: [react()],
   define: { __APP_VERSION__: JSON.stringify(app.version) },
+  build: { rolldownOptions: { input: ["index.html", "mollerz.html"] } },
   test: {
     // Node cannot load this library directly: it uses named imports from a CommonJS package.
     server: { deps: { inline: ["smartcube-web-bluetooth"] } },

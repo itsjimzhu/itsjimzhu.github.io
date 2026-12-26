@@ -54,6 +54,12 @@ solving the cube. (Handover)
 - The MAC address is entered in the app, stored only in that browser, and left out of exports. (Default)
 - Short cube recordings may be committed as test data in `tests/fixtures/recorded/`, with the MAC address and device name removed. The owner approves each one before it is added. (Confirmed) The hardware name is removed too, because it can contain part of the MAC address. (Default)
 
+### Side page: Mollerz memberships
+- A page lists every WCA competitor with a Platinum, Opal or Diamond Mollerz membership, with their WCA ID. The app's home page links to it. (Confirmed)
+- It replaces [the original list](https://sam596.github.io/WCA-Stats/mollerzmembership/Bronze), which is no longer updated, and keeps its rules. (Confirmed)
+- The table is a saved snapshot made from the WCA results export. The page shows the export date and the WCA's attribution. (Default)
+- Names, countries and WCA IDs on this page are public WCA results, so they are an exception to the rule above on personal details. (Default)
+
 ## Development decisions
 - TypeScript and Vite, with React for the interface. (Default)
 - `smartcube-web-bluetooth` pinned to a specific commit. (Default)
@@ -76,3 +82,4 @@ solving the cube. (Handover)
 - 2026-12-27: Short, sanitised cube recordings allowed as test data, each one approved by the owner.
 - 2026-12-27: Buffers, lettering, pair direction and algorithm sheet layout confirmed.
 - 2026-12-27: Adding an algorithm by doing it on the cube requested.
+- 2026-12-27: Mollerz membership side page requested.

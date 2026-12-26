@@ -78,6 +78,11 @@ export function App() {
       </p>
       <p>Connect your cube, watch it move, and record, save and replay tests.</p>
       <DeploymentCheck />
+      <p>
+        <a href="./mollerz.html" style={{ display: "inline-flex", alignItems: "center", minHeight: "max(44px, 2.75rem)" }}>
+          Mollerz memberships
+        </a>
+      </p>
     </main>
   );
 }
