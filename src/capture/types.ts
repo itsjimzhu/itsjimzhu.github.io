@@ -27,6 +27,9 @@
  *   Another is a long sleep of the page. The live session then distrusts its state until
  *   the next snapshot, but a sleep is not an event, so a replay does not know of it. If
  *   very many turns went unseen meanwhile, a replay can stay on the state before them.
+ *   If recording stopped before that snapshot, `endState` is null and nothing else in the
+ *   file tells of the sleep. Treat the end as unknown then, as the Lab does, even if
+ *   tracking still says "synced".
  * - Without one, the status is "unknown" until a snapshot. A move that the live session
  *   was holding when recording began is not in the file. So the replay can become
  *   "synced" at another event, and be "synced" on another state than the live session

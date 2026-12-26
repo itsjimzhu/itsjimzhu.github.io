@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { DOUBLE_TAP_MS } from "../ui/lab/taps";
 import { DeploymentCheck } from "../ui/DeploymentCheck";
 import { hasUnsavedRecording, type SmartCubeLab } from "./lab";
 import { LabPage } from "./LabPage";
@@ -18,6 +19,7 @@ export function App() {
   const [asking, setAsking] = useState(false);
   const lab = useRef<SmartCubeLab | null>(null);
   const leavingAnyway = useRef(false);
+  const leftAt = useRef(-Infinity);
 
   useEffect(() => {
     if (!inLab() || history.state?.overHome) return;
@@ -28,6 +30,12 @@ export function App() {
 
   useEffect(() => {
     const onPopState = () => {
+      if (!inLab() && !leavingAnyway.current && lab.current?.getState().macPrompt) {
+        // Back closes what is open first.
+        history.forward();
+        lab.current.actions.cancelMac();
+        return;
+      }
       if (!inLab() && lab.current && !leavingAnyway.current && hasUnsavedRecording(lab.current.getState())) {
         // Too late to stop it, so go back in. The Lab is still open meanwhile.
         history.forward();
@@ -36,6 +44,7 @@ export function App() {
       }
       leavingAnyway.current = false;
       if (!inLab()) setAsking(false);
+      if (!inLab()) leftAt.current = performance.now();
       setShowLab(inLab());
     };
     window.addEventListener("popstate", onPopState);
@@ -52,12 +61,22 @@ export function App() {
       },
       stay: () => setAsking(false),
       leaveAnyway() {
+        // A second tap would go back past the home page.
+        if (leavingAnyway.current) return;
         leavingAnyway.current = true;
         history.back();
       },
     }),
     [asking],
   );
+
+  /** The second tap of a double tap in the Lab lands here, and was not meant for this page. */
+  function dropSecondTap(event: MouseEvent) {
+    // `detail` is 0 for a key press.
+    if (event.detail === 0 || performance.now() - leftAt.current > DOUBLE_TAP_MS) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
 
   function openLab(event: MouseEvent) {
     // Leave opening it in a new tab to the browser.
@@ -69,7 +88,7 @@ export function App() {
 
   if (showLab) return <LabPage onOpen={onOpen} exit={exit} />;
   return (
-    <main>
+    <main onClickCapture={dropSecondTap}>
       <h1>Smart Cube Trainer</h1>
       <p>
         <a className="big-link" href={LAB} onClick={openLab}>

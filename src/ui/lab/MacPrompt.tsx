@@ -23,13 +23,14 @@ export function MacHelp({ connecting, deviceName }: { connecting?: boolean; devi
 interface MacPromptProps {
   lab: LabController;
   prompt: LabMacPrompt;
-  /** What was entered last time or is saved, to check or correct. Empty if there is none. */
+  /** What was typed last time or is saved, to check or correct. Empty if there is none. */
   lastMac: string;
-  onSubmitMac: (mac: string) => void;
+  /** Told while typing too, so that closing the prompt by accident loses nothing. */
+  onTypeMac: (mac: string) => void;
 }
 
 /** At the top of the screen, so the on-screen keyboard does not cover it. */
-export function MacPrompt({ lab, prompt, lastMac, onSubmitMac }: MacPromptProps) {
+export function MacPrompt({ lab, prompt, lastMac, onTypeMac }: MacPromptProps) {
   const [mac, setMac] = useState(lastMac);
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
@@ -57,7 +58,7 @@ export function MacPrompt({ lab, prompt, lastMac, onSubmitMac }: MacPromptProps)
         aria-describedby={`${id}-help`}
         onSubmit={(event) => {
           event.preventDefault();
-          onSubmitMac(mac.trim());
+          onTypeMac(mac.trim());
           lab.actions.submitMac(mac.trim());
         }}
       >
@@ -79,7 +80,10 @@ export function MacPrompt({ lab, prompt, lastMac, onSubmitMac }: MacPromptProps)
             ref={input}
             type="text"
             value={mac}
-            onChange={(event) => setMac(event.target.value)}
+            onChange={({ target }) => {
+              setMac(target.value);
+              onTypeMac(target.value);
+            }}
             placeholder="AA:BB:CC:DD:EE:FF"
             autoComplete="off"
             autoCapitalize="characters"

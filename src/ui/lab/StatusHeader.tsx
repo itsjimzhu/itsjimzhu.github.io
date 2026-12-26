@@ -1,7 +1,7 @@
 import { memo, useEffect, useState } from "react";
 import type { LabController, LabState } from "../../app/types";
 import { formatDuration } from "./format";
-import { describeStatus, statusInputs, type Tone } from "./status";
+import { describeStatus, statusInputs, type Awaiting, type Tone } from "./status";
 import { CAUSE_TEXT, type Cause } from "./trouble";
 import { useLab } from "./useLab";
 
@@ -13,7 +13,7 @@ const RECORDING_TEXT = {
   none: "",
   recording: "Recording started.",
   stopped: "Recording stopped. It is not saved yet.",
-  saved: "Recording saved.",
+  saved: "Recording sent to your downloads.",
 } as const;
 
 function recordingStage({ recording }: LabState): keyof typeof RECORDING_TEXT {
@@ -22,15 +22,20 @@ function recordingStage({ recording }: LabState): keyof typeof RECORDING_TEXT {
 
 /** A snapshot often overtakes a move for a moment. Saying so each time would flicker. */
 const ARRIVING_DELAY_MS = 500;
+/** Moves that are still coming take far less than this. */
+export const MISSING_DELAY_MS = 3000;
 
-function useLasting(value: boolean): boolean {
-  const [lasting, setLasting] = useState(value);
+function useAwaiting(waiting: boolean): Awaiting {
+  const [awaiting, setAwaiting] = useState<Awaiting>(waiting ? "soon" : "moment");
   useEffect(() => {
-    if (!value) return setLasting(false);
-    const timer = setTimeout(() => setLasting(true), ARRIVING_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [value]);
-  return value && lasting;
+    if (!waiting) return setAwaiting("moment");
+    const timers = [
+      setTimeout(() => setAwaiting("soon"), ARRIVING_DELAY_MS),
+      setTimeout(() => setAwaiting("long"), MISSING_DELAY_MS),
+    ];
+    return () => timers.forEach(clearTimeout);
+  }, [waiting]);
+  return waiting ? awaiting : "moment";
 }
 
 interface StatusHeaderProps {
@@ -44,11 +49,11 @@ interface StatusHeaderProps {
 
 export const StatusHeader = memo(function StatusHeader({ lab, cause, breaks, onCloseNotice, onLeave }: StatusHeaderProps) {
   const inputs = useLab(lab, statusInputs);
-  const awaitingMoves = useLasting(inputs.awaitingMoves);
+  const awaiting = useAwaiting(inputs.awaited > 0);
   const progress = useLab(lab, (state) => state.connection.progress);
   const name = useLab(lab, (state) => state.connection.deviceName);
   const stage = useLab(lab, recordingStage);
-  const { tone, title, next } = describeStatus({ ...inputs, awaitingMoves }, cause !== null);
+  const { tone, title, next } = describeStatus(inputs, cause !== null, awaiting);
   const connecting = inputs.kind !== "replay" && inputs.connection === "connecting";
 
   return (

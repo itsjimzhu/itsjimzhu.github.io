@@ -4,7 +4,7 @@
  */
 import type { LabActions, LabController, LabState } from "../../../app/types";
 import type { QuarterTurn } from "../../../cube/moves";
-import { emptyState, scenarios } from "./scenarios";
+import { emptyState, scenarios, SENT } from "./scenarios";
 
 export type Call = [name: keyof LabActions, ...args: unknown[]];
 
@@ -113,10 +113,11 @@ export function createFakeLab(initial: LabState, { turn }: FakeOptions = {}): Fa
       if (recording.status === "stopped" && !recording.exported) {
         return say("problem", "Save or throw away the last recording first.");
       }
+      if (recording.exported && !recording.fileSeen) return say("problem", "Check that the last file is in your downloads first.");
       const { label, expectedAlgorithm, notes } = recording.exported ? emptyState.recording : recording;
       breaksAtStart = cube.discontinuities;
       set({
-        recording: { ...emptyState.recording, label, expectedAlgorithm, notes, status: "recording", startState: knownState() },
+        recording: { ...emptyState.recording, label, expectedAlgorithm, notes, status: "recording", startState: knownState(), startChecked: true },
         message: null,
       });
       const start = performance.now();
@@ -128,17 +129,21 @@ export function createFakeLab(initial: LabState, { turn }: FakeOptions = {}): Fa
     },
     stopRecording() {
       calls.push(["stopRecording"]);
-      if (state.recording.status === "recording") record({ status: "stopped", endState: knownState() });
+      if (state.recording.status === "recording") record({ status: "stopped", endState: knownState(), endChecked: true });
     },
     editRecording(details) {
       calls.push(["editRecording", details]);
-      record({ ...details, exported: false });
+      record({ ...details, exported: false, fileSeen: false });
     },
     exportRecording() {
       calls.push(["exportRecording"]);
       if (state.recording.status !== "stopped") return;
-      record({ exported: true });
-      say("info", "Saved to your downloads.");
+      record({ exported: true, fileSeen: false });
+      say("info", SENT);
+    },
+    confirmFile() {
+      calls.push(["confirmFile"]);
+      if (state.recording.exported) record({ fileSeen: true });
     },
     discardRecording() {
       calls.push(["discardRecording"]);

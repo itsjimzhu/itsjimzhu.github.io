@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "../src/app/App";
 import { loadCube } from "../src/cube/state";
 import { DOUBLE_TAP_MS } from "../src/ui/lab/taps";
+import { FakeBluetooth } from "./fake-browser";
+import { FakeGanCube } from "./fake-gan-cube";
 
 await loadCube();
 
@@ -120,10 +122,78 @@ describe("with an unsaved recording", () => {
     tap("Save recording");
     tap("Save file");
     await waitFor(() => button("New recording"));
+    // The browser does not say whether the file arrived, so it still asks.
+    expect(browserAsks()).toBe(true);
+    history.back();
+    await screen.findByRole("alertdialog", { name: "Is the file in your downloads?" });
+    await waitFor(() => expect(location.hash).toBe("#lab"));
+    tap("Stay here");
+    act(() => tap("New recording"));
+    tap("Yes, it is there");
+    await waitFor(() => button("Start recording"));
     expect(browserAsks()).toBe(false);
     history.back();
     await home();
   });
+});
+
+// From the review of SC-001E.
+test("after leaving anyway once, the next Lab opens without the question and is guarded again", async () => {
+  render(<App />);
+  for (let round = 1; round <= 2; round++) {
+    fireEvent.click(await home());
+    await lab();
+    expect(question(), `round ${round}: question at once`).toBeNull();
+    await startRecording();
+    history.back();
+    await waitFor(() => expect(question(), `round ${round}: back asks`).toBeTruthy());
+    await waitFor(() => expect(location.hash).toBe("#lab"));
+    tap("Leave and lose it");
+    await home();
+  }
+});
+
+test("a double tap on Leave and lose it does not reach the home page, but a later tap does", async () => {
+  await openLab();
+  await startRecording();
+  tap("Home, leave the Lab");
+  const back = vi.spyOn(history, "back");
+  tap("Leave and lose it");
+  tap("Leave and lose it");
+  expect(back).toHaveBeenCalledTimes(1);
+  const link = await home();
+  expect(fireEvent.click(link, { detail: 1 })).toBe(false);
+  expect(location.hash).toBe("");
+  // A link that the browser follows by itself is stopped too.
+  expect(fireEvent.click(screen.getByRole("link", { name: "Mollerz memberships" }), { detail: 1 })).toBe(false);
+  await new Promise((done) => setTimeout(done, DOUBLE_TAP_MS));
+  fireEvent.click(link, { detail: 1 });
+  await lab();
+});
+
+test("the back gesture closes the address prompt first, and what was typed is still there", async () => {
+  const value = new FakeBluetooth(async () => new FakeGanCube(4, await loadCube(), { canListen: false }).device);
+  Object.assign(value, { getAvailability: async () => true });
+  Object.defineProperty(navigator, "bluetooth", { configurable: true, value });
+  try {
+    await openLab();
+    tap("Connect cube");
+    const field = () => screen.findByRole<HTMLInputElement>("textbox", { name: "MAC address" });
+    fireEvent.change(await field(), { target: { value: "AA:BB:CC" } });
+    history.back();
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "MAC address" })).toBeNull());
+    await waitFor(() => expect(location.hash).toBe("#lab"));
+    await waitFor(() => button("Connect cube"));
+    tap("Connect cube");
+    expect((await field()).value).toBe("AA:BB:CC");
+    history.back();
+    await waitFor(() => button("Connect cube"));
+    await waitFor(() => expect(location.hash).toBe("#lab"));
+    history.back();
+    await home();
+  } finally {
+    Reflect.deleteProperty(navigator, "bluetooth");
+  }
 });
 
 describe("keeping the screen awake", () => {
@@ -177,6 +247,19 @@ describe("keeping the screen awake", () => {
     tap("Leave and lose it");
     await home();
     await waitFor(() => expect(held()).toBe(0));
+  });
+
+  test("a lock that is given only after the cube has gone is let go", async () => {
+    let give = () => {};
+    request.mockImplementation(() => new Promise((resolve) => (give = () => resolve((locks.push(new FakeLock()), locks.at(-1))))));
+    await openLab();
+    tap("Use simulated cube");
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    tap("Disconnect");
+    await waitFor(() => button("Use simulated cube"));
+    give();
+    await new Promise((done) => setTimeout(done, 50));
+    expect([locks.length, held()]).toEqual([1, 0]);
   });
 
   test("a refusal, or losing it to the system, does not make the app ask again and again", async () => {

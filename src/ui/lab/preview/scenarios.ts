@@ -7,6 +7,8 @@ import { applyMove, applyMoves, loadCube, parseFacelets, solvedState, toFacelets
 import type { ConnectionEvent, DeviceEvent, DeviceInfo, DeviceKind, GyroEvent, MoveEvent } from "../../../device/types";
 
 const NAME = "GAN-SYNTHETIC";
+/** As the real controller says it. */
+export const SENT = "The file was sent to your browser's downloads. The app cannot see whether it arrived, so check that it is there.";
 const MOVES: QuarterTurn[] = ["R", "U", "R'", "U'", "F", "L'", "D", "B", "U", "R'", "F'", "D'", "L", "U'"];
 
 const cube = await loadCube();
@@ -47,8 +49,11 @@ export const emptyState: LabState = {
     durationMs: 0,
     startState: null,
     endState: null,
+    startChecked: null,
+    endChecked: null,
     discontinuities: 0,
     exported: false,
+    fileSeen: false,
   },
   replay: {
     status: "none",
@@ -194,6 +199,7 @@ const recording = (parts: Partial<LabRecording>): LabState => ({
     eventCount: 3712,
     durationMs: 74200,
     startState: now,
+    startChecked: true,
     ...parts,
   },
 });
@@ -274,17 +280,26 @@ export const scenarios = {
     recording: recording({}).recording,
   },
   "recording-lost": { ...ended("lost"), recording: recording({}).recording },
-  "recording-stopped": recording({ status: "stopped", endState: now }),
+  "recording-stopped": recording({ status: "stopped", endState: now, endChecked: true }),
   "recording-stopped-disagreed": {
-    ...recording({ status: "stopped", endState: now, discontinuities: 1 }),
+    ...recording({ status: "stopped", endState: now, endChecked: true, discontinuities: 1 }),
     cube: withCube(disagreed).cube,
   },
   "recording-saved": {
-    ...recording({ status: "stopped", endState: now, exported: true }),
-    message: { id: 3, kind: "info", text: "Saved to your downloads." },
+    ...recording({ status: "stopped", endState: now, endChecked: true, exported: true }),
+    message: { id: 3, kind: "info", text: SENT },
   },
+  "recording-stopping": recording({ status: "stopped", endState: { ...now, source: "accumulated" } }),
+  "recording-unchecked": recording({
+    status: "stopped",
+    endState: { ...now, source: "accumulated" },
+    startChecked: false,
+    endChecked: false,
+  }),
+  "recording-end-unknown": recording({ status: "stopped", endState: null, endChecked: false }),
+  "recording-file-seen": recording({ status: "stopped", endState: now, endChecked: true, exported: true, fileSeen: true }),
   "recording-not-clean": {
-    ...recording({ status: "stopped", endState: now }),
+    ...recording({ status: "stopped", endState: now, endChecked: true }),
     message: {
       id: 4,
       kind: "problem",

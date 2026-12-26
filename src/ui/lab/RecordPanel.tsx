@@ -1,8 +1,8 @@
 import { memo, useState } from "react";
-import type { LabController } from "../../app/types";
+import type { LabController, LabState } from "../../app/types";
 import type { CaptureCubeState, CaptureDetails } from "../../capture/types";
 import { formatDuration } from "./format";
-import { CheckButton, canRecord, useStartRecording } from "./StartRecording";
+import { CheckButton, canRecord, useFileQuestion, useStartRecording } from "./StartRecording";
 import { CAUSE_TEXT, type Cause } from "./trouble";
 import { useLab } from "./useLab";
 
@@ -15,6 +15,7 @@ interface RecordPanelProps {
 export const RecordPanel = memo(function RecordPanel({ lab, cause }: RecordPanelProps) {
   const status = useLab(lab, (state) => state.recording.status);
   const exported = useLab(lab, (state) => state.recording.exported);
+  const seen = useLab(lab, (state) => state.recording.fileSeen);
   const ready = useLab(lab, canRecord);
   const synced = useLab(lab, (state) => state.cube.sync === "synced");
   const inReplay = useLab(lab, (state) => state.connection.kind === "replay");
@@ -28,7 +29,10 @@ export const RecordPanel = memo(function RecordPanel({ lab, cause }: RecordPanel
   if (inReplay) text = "Leave the replay and connect a cube before you record.";
   if (status === "recording") text = "Recording. Tap Stop recording when you are done.";
   if (status === "stopped") {
-    text = exported ? "✓ Saved as a file. Tap New recording for the next test." : "! Not saved yet. Tap Save file to keep it.";
+    text = "! Not saved yet. Tap Save file to keep it.";
+    // No tick: the browser does not say whether the file arrived.
+    if (exported) text = "Sent to your downloads. Check that the file is there, then tap New recording.";
+    if (exported && seen) text = "You said that the file is in your downloads. Tap New recording for the next test.";
   }
   return (
     <section className="lab-panel" data-panel="record" aria-labelledby="lab-record-title">
@@ -86,19 +90,28 @@ function SavedDetails({ lab, onEdit }: { lab: LabController; onEdit: () => void 
   );
 }
 
-function stateText(state: CaptureCubeState | null): string {
+/** A tick only for what the cube itself has confirmed. */
+function stateText(state: CaptureCubeState | null, checked: boolean | null): string {
+  if (checked === null) return "… Asking the cube";
   if (!state) return "! Not known";
-  return state.source === "device" ? "✓ Sent by the cube" : "✓ Worked out from moves";
+  if (checked) return state.source === "device" ? "✓ Sent by the cube" : "✓ Checked with the cube";
+  return state.source === "device" ? "! Sent by the cube before, not checked again" : "! Worked out from moves, not checked";
+}
+
+/** None is claimed only if the end is known: after a sleep, a break may not have shown yet. */
+function breaksText({ status, discontinuities, endState, endChecked }: LabState["recording"]): string {
+  if (discontinuities > 0) return `! ${discontinuities}`;
+  return status === "stopped" && endChecked !== null && !endState ? "! Not known" : "None";
 }
 
 /** Apart from the fields, because gyro samples change the event count. */
 function Totals({ lab }: { lab: LabController }) {
   const time = useLab(lab, (state) => formatDuration(state.recording.durationMs));
   const count = useLab(lab, (state) => state.recording.eventCount);
-  const breaks = useLab(lab, (state) => state.recording.discontinuities);
-  const start = useLab(lab, (state) => stateText(state.recording.startState));
+  const breaks = useLab(lab, (state) => breaksText(state.recording));
+  const start = useLab(lab, (state) => stateText(state.recording.startState, state.recording.startChecked));
   const end = useLab(lab, (state) =>
-    state.recording.status === "recording" ? "Known when you stop" : stateText(state.recording.endState),
+    state.recording.status === "recording" ? "Known when you stop" : stateText(state.recording.endState, state.recording.endChecked),
   );
   return (
     <dl className="lab-facts">
@@ -112,7 +125,7 @@ function Totals({ lab }: { lab: LabController }) {
       </div>
       <div>
         <dt>Breaks in tracking</dt>
-        <dd>{breaks === 0 ? "None" : `! ${breaks}`}</dd>
+        <dd>{breaks}</dd>
       </div>
       <div>
         <dt>Cube at start</dt>
@@ -165,6 +178,7 @@ export function RecordActions({ lab }: { lab: LabController }) {
   const exported = useLab(lab, (state) => state.recording.exported);
   const ready = useLab(lab, canRecord);
   const { start, question } = useStartRecording(lab);
+  const file = useFileQuestion(lab);
   const [asking, setAsking] = useState(false);
   if (asking && (exported || status === "none")) setAsking(false);
   const { actions } = lab;
@@ -180,6 +194,7 @@ export function RecordActions({ lab }: { lab: LabController }) {
       </div>
     );
   }
+  if (file.question) return file.question;
   if (asking) {
     // "Keep it" is where "Throw away" was, so a double tap cannot lose a recording.
     return (
@@ -215,7 +230,7 @@ export function RecordActions({ lab }: { lab: LabController }) {
       )}
       {status === "recording" && <CheckButton key="check" lab={lab} />}
       {status === "stopped" && exported && (
-        <button key="new" type="button" className="lab-primary" onClick={() => actions.discardRecording()}>
+        <button key="new" type="button" className="lab-primary" onClick={() => file.ask(actions.discardRecording)}>
           New recording
         </button>
       )}
@@ -229,7 +244,7 @@ export function RecordActions({ lab }: { lab: LabController }) {
           {exported ? "Save again" : "Save file"}
         </button>
       )}
-      <button key="throw" type="button" onClick={() => (exported ? actions.discardRecording() : setAsking(true))}>
+      <button key="throw" type="button" onClick={() => (exported ? file.ask(actions.discardRecording) : setAsking(true))}>
         Throw away
       </button>
     </div>

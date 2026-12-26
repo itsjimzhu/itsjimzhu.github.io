@@ -22,7 +22,7 @@ export function statusInputs({ bluetoothSupported, connection, cube, replay, rec
     reason: cube.syncReason,
     request: cube.request,
     canAsk: connection.info?.capabilities.commands.requestFacelets ?? false,
-    awaitingMoves: (cube.missedMoves ?? 0) > 0,
+    awaited: cube.missedMoves ?? 0,
     replay: replay.status,
     recording: recording.status === "recording",
   };
@@ -38,14 +38,20 @@ const LOST_BECAUSE: Partial<Record<SyncReason, string>> = {
   "invalid-facelets": "Out of sync: unreadable state",
 };
 
+/**
+ * How long moves have been awaited: a moment, so that it is not worth saying, or so long
+ * that waiting may never help. Gen2 cubes send a lost turn again only with the next one.
+ */
+export type Awaiting = "moment" | "soon" | "long";
+
 /** `broke` means that a notice about a disagreement or a break is showing. */
-export function describeStatus(s: StatusInputs, broke: boolean): Status {
+export function describeStatus(s: StatusInputs, broke: boolean, awaiting: Awaiting = "soon"): Status {
   if (s.kind === "replay") return describeReplay(s);
   if (s.connection === "connecting") {
     return { tone: "busy", title: "Connecting", next: "Pick your cube if Chrome asks. Keep it close and turn a face to wake it." };
   }
   if (s.connection === "disconnected") return describeEnd(s);
-  return describeSync(s, broke);
+  return describeSync(s, broke, awaiting);
 }
 
 function describeReplay({ replay }: StatusInputs): Status {
@@ -96,7 +102,7 @@ function describeEnd(s: StatusInputs): Status {
   return { tone: "idle", title: "No cube connected", next: `Turn a face to wake your cube, then tap Connect cube.${carryOn}` };
 }
 
-function describeSync(s: StatusInputs, broke: boolean): Status {
+function describeSync(s: StatusInputs, broke: boolean, awaiting: Awaiting): Status {
   if (s.request === "unanswered") {
     return {
       tone: "problem",
@@ -105,7 +111,14 @@ function describeSync(s: StatusInputs, broke: boolean): Status {
     };
   }
   if (s.sync === "synced") {
-    if (s.awaitingMoves) return { tone: "busy", title: "In sync, moves still arriving", next: "Wait a moment before you start." };
+    if (s.awaited > 0 && awaiting === "long") {
+      return {
+        tone: "problem",
+        title: s.awaited === 1 ? "In sync, but a turn is missing" : `In sync, but ${s.awaited} turns are missing`,
+        next: "The picture shows what the cube reported. You can carry on.",
+      };
+    }
+    if (s.awaited > 0 && awaiting === "soon") return { tone: "busy", title: "In sync, moves still arriving", next: "Wait a moment before you start." };
     if (broke) return { tone: "problem", title: "In sync again", next: "The picture now shows what the cube reported." };
     return { tone: "good", title: "Connected and in sync", next: "Turn the cube. The picture should follow." };
   }

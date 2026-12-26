@@ -32,9 +32,9 @@ const PICTURE_OF: Record<DeviceKind, string> = {
 
 function Picture({ lab }: { lab: LabController }) {
   const facelets = useLab(lab, (state) => state.cube.current?.facelets ?? null);
-  const sync = useLab(lab, (state) => state.cube.sync);
+  const sure = useLab(lab, ({ cube }) => cube.sync === "synced" && cube.request !== "unanswered");
   const kind = useLab(lab, (state) => state.connection.kind);
-  const trusted = facelets !== null && sync === "synced";
+  const trusted = facelets !== null && sure;
   let caption = "No cube state yet";
   if (facelets) caption = trusted ? PICTURE_OF[kind ?? "bluetooth"] : "! Last known state. It may be wrong.";
   if (trusted && facelets === SOLVED_FACELETS) caption += ": solved";

@@ -9,6 +9,7 @@ import { Lab } from "../src/ui/lab/Lab";
 import { createFakeLab, type FakeLab } from "../src/ui/lab/preview/fakeLab";
 import { scenarios, turnFacelets, type ScenarioName } from "../src/ui/lab/preview/scenarios";
 import { describeStatus, statusInputs } from "../src/ui/lab/status";
+import { MISSING_DELAY_MS } from "../src/ui/lab/StatusHeader";
 import { DOUBLE_TAP_MS } from "../src/ui/lab/taps";
 
 // Vitest gives an empty string for CSS imports, so read the file itself. The app has no types for Node.
@@ -221,6 +222,7 @@ describe("honest status", () => {
     click("Save file");
     expect(recordPanel().textContent).toContain("The cube disagreed with the app during this recording");
     click("New recording");
+    click("Yes, it is there");
     expect(recordPanel().textContent).not.toContain("disagreed");
     click("Start recording");
     expect(recordPanel().textContent).not.toContain("disagreed");
@@ -290,6 +292,62 @@ describe("honest status", () => {
     expect(status()).toContain("moves still arriving");
     withCube(lab, { missedMoves: 0 });
     expect(status()).toBe(before);
+  });
+
+  test("moves that stay away are called missing, without telling him to wait", () => {
+    vi.useFakeTimers();
+    const lab = show("connected");
+    withCube(lab, { missedMoves: 1 });
+    act(() => vi.advanceTimersByTime(MISSING_DELAY_MS));
+    expect(status()).toContain("In sync, but a turn is missing");
+    expect(status()).toContain("You can carry on");
+    expect(status()).not.toMatch(/wait|arriving/i);
+    withCube(lab, { missedMoves: 3 });
+    expect(status()).toContain("In sync, but 3 turns are missing");
+    withCube(lab, { missedMoves: 0 });
+    expect(status()).toContain("Connected and in sync");
+  });
+
+  test("a cube that does not answer is not called in sync, and its picture may be wrong", () => {
+    show("unanswered");
+    expect(status()).not.toContain("in sync");
+    expect(document.querySelector("figcaption")!.textContent).toContain("It may be wrong");
+  });
+
+  test("the start and end get a tick only if the cube confirmed them", () => {
+    const lab = show("recording-stopping");
+    expect(fact("Cube at end")).toEqual(["… Asking the cube"]);
+    const { recording } = lab.getState();
+    const accumulated = { ...recording.endState!, source: "accumulated" as const };
+    const set = (changes: Partial<LabState["recording"]>) => act(() => lab.set({ recording: { ...recording, ...changes } }));
+    set({ endChecked: false });
+    expect(fact("Cube at end")).toEqual(["! Worked out from moves, not checked"]);
+    set({ endChecked: false, endState: { ...accumulated, source: "device" } });
+    expect(fact("Cube at end")).toEqual(["! Sent by the cube before, not checked again"]);
+    set({ endChecked: true, endState: { ...accumulated, source: "device" }, startChecked: true, startState: accumulated });
+    expect(fact("Cube at end")).toEqual(["✓ Sent by the cube"]);
+    expect(fact("Cube at start")).toEqual(["✓ Checked with the cube"]);
+    set({ startChecked: false, startState: accumulated });
+    expect(fact("Cube at start")).toEqual(["! Worked out from moves, not checked"]);
+  });
+
+  test("no breaks are claimed only if the end is known", () => {
+    show("recording-end-unknown");
+    expect(fact("Cube at end")).toEqual(["! Not known"]);
+    expect(fact("Breaks in tracking")).toContain("! Not known");
+    cleanup();
+    show("recording-stopping");
+    expect(fact("Breaks in tracking")).toContain("None");
+  });
+
+  test("a sent file gets no tick, before or after someone has seen it", () => {
+    show("recording-saved");
+    expect(recordPanel().textContent).toContain("Sent to your downloads. Check that the file is there");
+    expect(recordPanel().querySelector("p")!.textContent).not.toContain("✓");
+    cleanup();
+    show("recording-file-seen");
+    expect(recordPanel().textContent).toContain("You said that the file is in your downloads");
+    expect(recordPanel().querySelector("p")!.textContent).not.toContain("✓");
   });
 
   test("the gyro rate goes when samples stop", () => {
@@ -365,8 +423,12 @@ describe("two taps in the same place", () => {
     ["recording", "Record", "Throw away", []],
     ["recording-stopped", "Record", "Save file", ["exportRecording"]],
     ["recording-stopped", "Record", "Throw away", []],
-    ["recording-saved", "Record", "New recording", ["discardRecording"]],
-    ["recording-saved", "Record", "Throw away", ["discardRecording"]],
+    // The first tap asks whether the file is there. No other tap in the same place answers.
+    ["recording-saved", "Record", "New recording", []],
+    ["recording-saved", "Record", "Throw away", []],
+    ["recording-saved", "Cube", "Start recording", []],
+    ["recording-file-seen", "Record", "New recording", ["discardRecording"]],
+    ["recording-file-seen", "Record", "Throw away", ["discardRecording"]],
   ])("%s, %s: %s does only that", (name, tab, text, calls) => {
     const lab = show(name);
     openTab(tab);
@@ -441,6 +503,7 @@ describe("several recordings in a row", () => {
     expect(within(recordPanel()).queryAllByRole("textbox")).toEqual([]);
     expect(within(recordPanel()).getByText("test 1")).toBeTruthy();
     click("New recording");
+    click("Yes, it is there");
     for (const name of ["Label", "Moves you plan to do", "Notes"]) expect(field(name).value).toBe("");
     await userEvent.type(field("Label"), "test 2");
     click("Start recording");
@@ -462,6 +525,7 @@ describe("several recordings in a row", () => {
   test("starting from the Cube screen after saving does not carry the label over", () => {
     const lab = show("recording-saved");
     click("Start recording");
+    click("Yes, it is there");
     expect(lab.getState().recording).toMatchObject({ status: "recording", label: null });
   });
 });

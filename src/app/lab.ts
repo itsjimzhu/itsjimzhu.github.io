@@ -3,8 +3,12 @@
  * gives the screens one `LabState`. src/app/types.ts says how it must behave.
  *
  * It never claims more than its parts know. The tracker alone decides what the state is
- * and whether it is in sync. This file only asks the cube for snapshots until it is, and
- * tells the tracker when the page was asleep.
+ * and whether it is in sync. This file only asks the cube for snapshots, and tells the
+ * tracker when the page was asleep.
+ *
+ * Every request for a snapshot goes through `#send`, so there is never more than one on
+ * its way: an answer does not say which request it belongs to. Other parts of the app ask
+ * with `confirmNow`.
  */
 import { readCapture, writeCapture } from "../capture/file";
 import { captureState, Recorder } from "../capture/recorder";
@@ -64,6 +68,15 @@ const ASK_MS = 1000;
 const SLOW_ASK_MS = 5000;
 const QUICK_ASKS = 8;
 
+/**
+ * Pace of the checks while in sync, because a lost turn shows only in the next event. The
+ * Gen3 and Gen4 drivers look for lost turns only if the last one is over 500 ms old.
+ */
+export const CHECK_AFTER_TURN_MS = 1000;
+export const CHECK_MS = 5000;
+/** How long the start and end of a recording wait to be confirmed by the cube. */
+export const CONFIRM_MS = 1000;
+
 const NO_CUBE: LabCube = {
   current: null,
   lastReport: null,
@@ -84,8 +97,11 @@ const NO_RECORDING: LabRecording = {
   durationMs: 0,
   startState: null,
   endState: null,
+  startChecked: null,
+  endChecked: null,
   discontinuities: 0,
   exported: false,
+  fileSeen: false,
 };
 const NOTHING: Omit<LabState, "bluetoothSupported" | "macRemembered"> = {
   connection: { kind: null, status: "disconnected", progress: null, deviceName: null, info: null, endReason: null },
@@ -126,8 +142,38 @@ interface Session {
   stopListening: () => void;
   /** Snapshots asked for since it was last in sync. */
   asks: number;
+  /** Host times of the last request, and of the last snapshot, whoever asked for it. */
+  askedAt: number;
+  snapshotAt: number;
+  /** Host time of the last turn. Null once a snapshot came `CHECK_AFTER_TURN_MS` after it. */
+  movedAt: number | null;
   /** Bad-data messages shown since connecting. A cube can send bad data many times a second. */
   readonly complaints: Set<string>;
+}
+
+/** A request for a snapshot that is on its way. */
+interface Request {
+  readonly id: number;
+  /** The one before it was not answered. */
+  readonly retry: boolean;
+  /** Whether `cube.request` shows it. Checks while in sync are not shown. */
+  shown: boolean;
+  byUser: boolean;
+}
+
+/** A state that the cube sent after it was asked for. */
+export interface Confirmation {
+  /** The tracking right after that snapshot, for `movesBetween`. */
+  readonly tracking: Tracking;
+  /** True if `tracking` is in sync on exactly the state that the cube sent. */
+  readonly confirmed: boolean;
+}
+
+/** Someone waiting for the answer to a request of their own, or a later one. */
+interface Asker {
+  /** The first request sent after they asked. */
+  readonly from: number;
+  readonly settle: (answer: Confirmation | null) => void;
 }
 
 interface OpenReplay {
@@ -139,9 +185,10 @@ interface OpenReplay {
 /** What a message is about, so that it can go once that no longer applies. */
 type Topic = "connection" | "address" | "request" | "recording" | "replay";
 
-/** True if closing the page now would lose a recording. */
+/** True if closing the page now would, or might, lose a recording. */
 export function hasUnsavedRecording({ recording }: LabState): boolean {
-  return recording.status === "recording" || (recording.status === "stopped" && !recording.exported);
+  const { status, exported, fileSeen } = recording;
+  return status === "recording" || (status === "stopped" && !(exported && fileSeen));
 }
 
 /** Whether a live cube is connected. In a replay `status` is the recorded cube's. */
@@ -190,12 +237,23 @@ export class SmartCubeLab implements LabController {
 
   #session: Session | null = null;
   #answerPrompt: ((mac: string | null) => void) | null = null;
+  /** The address given to the current attempt. Forgetting it clears it. */
+  #givenMac: string | null = null;
+
   #askTimer: Timer;
+  /** The ask timer is set to the pace of being out of sync. */
+  #recovering = false;
   #answerTimer: Timer;
-  /** Tells a newer request for a snapshot from an older one. */
+  /** How many requests were sent, which is also the id of the last one. */
   #asked = 0;
+  #request: Request | null = null;
+  #askers: Asker[] = [];
 
   #recorder: Recorder | null = null;
+  #startTimer: Timer;
+  #endTimer: Timer;
+  /** When Stop was tapped, while the end still waits for the cube's answer. */
+  #endingAt: number | null = null;
   /** `discontinuities` when the recording started. */
   #breaksBefore = 0;
   #reminders = 0;
@@ -218,6 +276,8 @@ export class SmartCubeLab implements LabController {
     this.#state = { ...NOTHING, bluetoothSupported, macRemembered: mac.get() !== null };
     this.#askTimer = new Timer(clock);
     this.#answerTimer = new Timer(clock);
+    this.#startTimer = new Timer(clock);
+    this.#endTimer = new Timer(clock);
     this.#beatTimer = new Timer(clock);
     this.#lastBeat = this.#now();
     /** Any sign of life can be the first after a sleep, so look before acting on it. */
@@ -240,6 +300,7 @@ export class SmartCubeLab implements LabController {
       stopRecording: action(() => this.#stopRecording()),
       editRecording: action((details) => this.#editRecording(details)),
       exportRecording: action(() => this.#exportRecording()),
+      confirmFile: action(() => this.#confirmFile()),
       discardRecording: action(() => this.#discardRecording()),
       loadReplay: action((file) => void this.#loadReplay(file)),
       playReplay: action(() => this.#playReplay()),
@@ -261,6 +322,23 @@ export class SmartCubeLab implements LabController {
 
   rememberedMac = (): string | null => this.#options.mac.get();
 
+  /**
+   * Asks the cube for its state now, for code that must be sure of it: at the start of an
+   * attempt, when its target is reached, or before saving an algorithm.
+   *
+   * The answer is always to a request sent after this call. If another is on its way, a new
+   * one follows it. Null if there is no such answer: no cube that can be asked, two requests
+   * unanswered for 3 seconds each, the cube lost or replaced, or the page asleep meanwhile.
+   * It never rejects. `cube.request` does not show it while in sync.
+   *
+   * Pass the `tracking` of two answers to `movesBetween` to get the moves done between them.
+   */
+  confirmNow = (): Promise<Confirmation | null> =>
+    new Promise((resolve) => {
+      this.#noticePause();
+      this.#confirm(resolve);
+    });
+
   /** Call this whenever the page is hidden or shown. */
   setHidden(hidden: boolean): void {
     if (hidden === (this.#hiddenAt !== null)) return;
@@ -272,12 +350,13 @@ export class SmartCubeLab implements LabController {
       this.#hiddenAt = null;
       this.#noticePause();
     }
+    this.#keepAsking();
   }
 
   /** Disconnects and stops everything. An unsaved recording is lost, so ask first. */
   close(): void {
+    this.#dropRecorder();
     this.#leaveSession();
-    this.#recorder = null;
     this.#beatTimer.stop();
     this.#beating = false;
     this.#set({ ...NO_SESSION, recording: NOTHING.recording, message: null });
@@ -331,6 +410,7 @@ export class SmartCubeLab implements LabController {
   /** Replaces the current device. A running recording stops, and is kept. */
   #use(kind: DeviceKind, device: CubeDevice, changes: Partial<LabState> = {}, capture?: CaptureFile): Session {
     this.#stopRecording();
+    this.#finishRecording(null);
     this.#leaveSession();
     const session: Session = {
       kind,
@@ -338,6 +418,9 @@ export class SmartCubeLab implements LabController {
       tracking: startTracking(this.#options.cube, capture),
       stopListening: () => {},
       asks: 0,
+      askedAt: 0,
+      snapshotAt: 0,
+      movedAt: null,
       complaints: new Set(),
     };
     session.stopListening = device.subscribe((event) => this.#receive(session, event));
@@ -358,8 +441,7 @@ export class SmartCubeLab implements LabController {
     this.#session = null;
     this.#replay = null;
     this.#loading = null;
-    this.#askTimer.stop();
-    this.#answerTimer.stop();
+    this.#stopAsking();
     session?.stopListening();
     void session?.device.disconnect();
     this.#answerPrompt?.(null);
@@ -370,7 +452,9 @@ export class SmartCubeLab implements LabController {
     this.#noticePause();
     const old = this.#state;
     const live = session.kind !== "replay";
-    session.tracking = track(session.tracking, event);
+    // Stop was tapped before this, so it is not part of the recording.
+    if (event.type === "connection") this.#finishRecording(null);
+    const tracking = (session.tracking = track(session.tracking, event));
     const changes: Partial<LabState> = {};
     const cube = { ...old.cube };
 
@@ -410,25 +494,26 @@ export class SmartCubeLab implements LabController {
     }
 
     if (event.type !== "gyro") changes.cube = { ...cube, ...trackedCube(session.tracking, cube) };
-    changes.log =
-      event.type === "gyro"
-        ? { ...old.log, gyro: append(old.log.gyro, event, GYRO_LOG_LIMIT) }
-        : { ...old.log, events: append(old.log.events, event, EVENT_LOG_LIMIT) };
-    if (old.recording.status === "recording") {
+    // A check that found nothing new is no news. It would fill the log.
+    const routine =
+      event.type === "facelets" && this.#request?.shown === false && tracking.status === "synced" && tracking.snapshotMatched === true;
+    if (event.type === "gyro") changes.log = { ...old.log, gyro: append(old.log.gyro, event, GYRO_LOG_LIMIT) };
+    else if (!routine) changes.log = { ...old.log, events: append(old.log.events, event, EVENT_LOG_LIMIT) };
+    if (old.recording.status === "recording" || this.#endingAt !== null) {
       this.#recorder!.add(event);
       changes.recording = { ...old.recording, ...this.#recorded() };
     }
     this.#set(changes, event.type === "gyro");
-    if (live) this.#follow(session, event);
+    if (live) this.#follow(session, event, tracking);
   }
 
   /** What a live cube's event leads to, once the state shows it. */
-  #follow(session: Session, event: DeviceEvent): void {
+  #follow(session: Session, event: DeviceEvent, tracking: Tracking): void {
     // A listener may have changed the cube just now.
     if (session !== this.#session) return;
+    const now = this.#options.clock.now();
     if (event.type === "connection") {
-      this.#askTimer.stop();
-      this.#answerTimer.stop();
+      this.#stopAsking();
       if (event.status === "connecting") {
         session.complaints.clear();
         this.#clearMessage("connection", "request", "replay");
@@ -442,13 +527,26 @@ export class SmartCubeLab implements LabController {
         this.#clearMessage("connection");
         this.#startBeating();
         session.asks = 0;
-        if (this.#canAsk()) this.#ask(false);
+        session.snapshotAt = now;
+        session.movedAt = null;
+        if (this.#canAsk()) this.#send();
         void session.device.send("requestInfo");
         void session.device.send("requestBattery");
       }
     } else if (event.type === "facelets" && event.source === "device") {
-      this.#answerTimer.stop();
+      session.snapshotAt = now;
+      // An earlier one can miss a turn that follows it, and the driver does not act on it.
+      if (session.movedAt !== null && now - session.movedAt >= CHECK_AFTER_TURN_MS) session.movedAt = null;
       this.#clearMessage("request");
+      const request = this.#request;
+      if (request) {
+        this.#request = null;
+        this.#answerTimer.stop();
+        const confirmed = tracking.status === "synced" && toFacelets(tracking.state!) === event.facelets;
+        this.#settle(request.id, { tracking, confirmed });
+      }
+    } else if (event.type === "move") {
+      session.movedAt = now;
     } else if (event.type === "error") {
       if (event.code === "connection-failed") this.#say("connection", "problem", withHint(event.message));
       if (event.code === "unexpected-data" && !session.complaints.has(event.message)) {
@@ -456,7 +554,7 @@ export class SmartCubeLab implements LabController {
         this.#say("connection", "problem", event.message);
       }
     }
-    this.#keepAsking();
+    if (event.type !== "gyro") this.#keepAsking();
   }
 
   #connect(): void {
@@ -465,13 +563,13 @@ export class SmartCubeLab implements LabController {
     this.#loading = null;
     // The same object each time, so that a recording can go on after a reconnection.
     const session = kind === "bluetooth" ? this.#session! : this.#use("bluetooth", this.#options.createBluetoothCube());
-    let given: string | null = null;
-    const requestMac = async (request: MacRequest) => (given = await this.#findMac(session, request));
+    this.#givenMac = null;
+    const requestMac = async (request: MacRequest) => (this.#givenMac = await this.#findMac(session, request));
     const onProgress = (progress: string) => {
       if (session === this.#session) this.#set({ connection: { ...this.#state.connection, progress } });
     };
     session.device.connect({ requestMac, onProgress }).then(
-      () => given && this.#rememberMac(given),
+      () => this.#givenMac && this.#rememberMac(this.#givenMac),
       () => {}, // Its events have told the story.
     );
   }
@@ -534,6 +632,8 @@ export class SmartCubeLab implements LabController {
   #forgetMac(): void {
     const { mac } = this.#options;
     mac.forget();
+    // Or connecting would save it again.
+    this.#givenMac = null;
     const macRemembered = mac.get() !== null;
     this.#set({ macRemembered });
     if (!macRemembered) {
@@ -550,42 +650,98 @@ export class SmartCubeLab implements LabController {
     return hasLiveCube(this.#state) && this.#state.connection.info!.capabilities.commands.requestFacelets;
   }
 
+  /** Joins a check that is on its way: its answer is as good as another one's. */
   #requestState(): void {
-    if (this.#canAsk() && this.#state.cube.request !== "waiting") this.#ask(true);
+    if (!this.#canAsk()) return;
+    if (!this.#request) return this.#send({ byUser: true });
+    Object.assign(this.#request, { shown: true, byUser: true });
+    this.#setCube({ request: "waiting" });
   }
 
-  #ask(byUser: boolean): void {
+  /** `settle` is called once, perhaps at once, with an answer to a request sent from now on. */
+  #confirm(settle: Asker["settle"]): void {
+    if (!this.#canAsk()) return settle(null);
+    this.#askers.push({ from: this.#asked + 1, settle });
+    if (!this.#request) this.#send();
+  }
+
+  /** Tells everyone whose own request this was, or an earlier one. */
+  #settle(id: number, answer: Confirmation | null): void {
+    const theirs = this.#askers.filter(({ from }) => from <= id);
+    this.#askers = this.#askers.filter(({ from }) => from > id);
+    for (const { settle } of theirs) settle(answer);
+  }
+
+  /** The only place that asks. Never call it while a request is on its way. */
+  #send({ byUser = false, retry = false } = {}): void {
     const session = this.#session!;
-    const asked = ++this.#asked;
+    const shown = byUser || session.tracking.status !== "synced";
+    const request: Request = { id: ++this.#asked, retry, shown, byUser };
+    this.#request = request;
     session.asks += 1;
+    session.askedAt = this.#options.clock.now();
     this.#askTimer.stop();
-    this.#clearMessage("request");
-    // Before sending, because the simulated cube answers at once.
-    this.#setCube({ request: "waiting" });
-    this.#answerTimer.start(STATE_REQUEST_TIMEOUT_MS, () => {
-      this.#setCube({ request: "unanswered" });
-      this.#keepAsking();
-    });
+    if (shown) {
+      this.#clearMessage("request");
+      // Before sending, because the simulated cube answers at once.
+      this.#setCube({ request: "waiting" });
+    }
+    this.#answerTimer.start(STATE_REQUEST_TIMEOUT_MS, () => this.#noAnswer(request));
     void session.device.send("requestFacelets").then((result) => {
-      if (result.status === "sent" || asked !== this.#asked || this.#state.cube.request !== "waiting") return;
+      // If it was not shown, running out of time deals with it.
+      if (result.status === "sent" || request !== this.#request || !request.shown) return;
+      this.#request = null;
       this.#answerTimer.stop();
       this.#setCube({ request: "idle" });
-      if (byUser) this.#say("request", "problem", "The app could not ask the cube for its state. Tap Check cube to try again.");
+      if (request.byUser) this.#say("request", "problem", "The app could not ask the cube for its state. Tap Check cube to try again.");
+      this.#settle(request.id, null);
       this.#keepAsking();
     });
   }
 
-  /** While not in sync there is always a request on its way, or a timer to send one. */
+  /** One lost answer proves little, so a check that nobody sees is repeated once first. */
+  #noAnswer(request: Request): void {
+    this.#request = null;
+    const unseen = !request.shown && this.#state.cube.request !== "unanswered";
+    if (!unseen || (request.retry && !this.#hiddenAt)) this.#setCube({ request: "unanswered" });
+    if (!request.retry && !this.#hiddenAt && (unseen || this.#askers.length > 0)) return this.#send({ retry: true });
+    this.#settle(request.id, null);
+    this.#keepAsking();
+  }
+
+  /** Forgets the request on its way. Whoever waited for it gets no answer. */
+  #stopAsking(): void {
+    this.#askTimer.stop();
+    this.#answerTimer.stop();
+    this.#request = null;
+    this.#settle(Infinity, null);
+  }
+
+  /**
+   * While a cube that can be asked is connected and the page is shown, there is always a
+   * request on its way or a timer to send one.
+   */
   #keepAsking(): void {
     const session = this.#session;
-    if (!session || !this.#canAsk() || session.tracking.status === "synced") {
-      if (session) session.asks = 0;
-      return this.#askTimer.stop();
+    if (!session || !this.#canAsk()) return this.#askTimer.stop();
+    if (this.#request) return;
+    if (this.#askers.length > 0) return this.#send();
+    if (this.#hiddenAt) return this.#askTimer.stop();
+    const synced = session.tracking.status === "synced";
+    if (synced) session.asks = 0;
+    const askAt = (due: number) => this.#askTimer.start(Math.max(0, due - this.#options.clock.now()), () => this.#send());
+    if (this.#state.cube.request === "unanswered") {
+      this.#recovering = false;
+      return askAt(session.askedAt + STATE_REQUEST_TIMEOUT_MS + SLOW_ASK_MS);
     }
-    const { request } = this.#state.cube;
-    if (request === "waiting" || this.#askTimer.running) return;
-    const slow = request === "unanswered" || session.asks >= QUICK_ASKS;
-    this.#askTimer.start(slow ? SLOW_ASK_MS : session.asks === 0 ? FIRST_ASK_MS : ASK_MS, () => this.#ask(false));
+    if (synced) {
+      this.#recovering = false;
+      return askAt(Math.min(session.snapshotAt + CHECK_MS, (session.movedAt ?? Infinity) + CHECK_AFTER_TURN_MS));
+    }
+    if (this.#askTimer.running && this.#recovering) return;
+    this.#recovering = true;
+    const wait = session.asks >= QUICK_ASKS ? SLOW_ASK_MS : session.asks === 0 ? FIRST_ASK_MS : ASK_MS;
+    this.#askTimer.start(wait, () => this.#send());
   }
 
   // Time
@@ -625,15 +781,17 @@ export class SmartCubeLab implements LabController {
     this.#slept = false;
     const session = this.#session;
     if (!session || !hasLiveCube(this.#state)) return;
+    // Its end was before the sleep.
+    this.#finishRecording(null);
+    this.#stopAsking();
     session.tracking = afterPause(session.tracking);
     session.asks = 0;
-    this.#answerTimer.stop();
     const { cube, recording } = this.#state;
     this.#set({
       cube: { ...cube, ...trackedCube(session.tracking, cube), request: "idle" },
       ...(recording.status === "recording" && { recording: { ...recording, ...this.#recorded() } }),
     });
-    if (this.#canAsk()) this.#ask(false);
+    if (this.#canAsk()) this.#send();
   }
 
   // Recording
@@ -661,7 +819,10 @@ export class SmartCubeLab implements LabController {
   #startRecording(): void {
     const { recording } = this.#state;
     if (recording.status === "recording") return;
-    if (hasUnsavedRecording(this.#state)) return this.#say("recording", "problem", "Save or throw away the last recording first.");
+    if (hasUnsavedRecording(this.#state)) {
+      const first = recording.exported ? "Check that the last file is in your downloads first." : "Save or throw away the last recording first.";
+      return this.#say("recording", "problem", first);
+    }
     if (!hasLiveCube(this.#state)) {
       const inReplay = this.#state.connection.kind === "replay";
       return this.#say("connection", "problem", inReplay ? "Leave the replay and connect a cube before you record." : "Connect a cube before you record.");
@@ -672,31 +833,84 @@ export class SmartCubeLab implements LabController {
     const { label, expectedAlgorithm, notes } = recording.status === "none" ? recording : NO_DETAILS;
     const details = { label, expectedAlgorithm, notes };
     const startState = captureState(tracking);
-    this.#recorder = new Recorder({ app, startedAt: wallClock(), startedAtHostMs: clock.now(), device: device.info, startState, details });
+    const recorder = new Recorder({ app, startedAt: wallClock(), startedAtHostMs: clock.now(), device: device.info, startState, details });
+    this.#recorder = recorder;
     this.#breaksBefore = tracking.discontinuities;
     this.#reminders = 0;
     this.#clearMessage("recording", "replay");
     this.#set({ recording: { ...NOTHING.recording, ...details, status: "recording", startState } });
     this.#startBeating();
+    this.#checkStart(recorder, tracking);
   }
 
+  /**
+   * A turn lost just before the start would make its state wrong. So the cube is asked, and
+   * if no turn came meanwhile, its answer is the start.
+   */
+  #checkStart(recorder: Recorder, before: Tracking): void {
+    const { moveCount } = this.#state.cube;
+    const check = (answer: Confirmation | null) => {
+      if (recorder !== this.#recorder || this.#state.recording.startChecked !== null) return;
+      this.#startTimer.stop();
+      if (!answer?.confirmed) return this.#setRecording({ startChecked: false });
+      const { tracking } = answer;
+      if (this.#state.cube.moveCount === moveCount) {
+        const startState = captureState(tracking);
+        recorder.replaceStart(startState);
+        return this.#setRecording({ startState, startChecked: true });
+      }
+      const joined = before.status === "synced" && tracking.discontinuities === before.discontinuities && !tracking.missedMoves;
+      this.#setRecording({ startChecked: joined && tracking.snapshotMatched === true });
+    };
+    this.#startTimer.start(CONFIRM_MS, () => check(null));
+    this.#confirm(check);
+  }
+
+  /**
+   * It counts as stopped at once. The recorder goes on until the cube has confirmed the end,
+   * so that the file has that snapshot and its replay ends on the same state.
+   */
   #stopRecording(): void {
     if (this.#state.recording.status !== "recording") return;
-    const endState = captureState(this.#session!.tracking);
-    this.#recorder!.stop(this.#options.clock.now(), endState);
+    this.#endingAt = this.#options.clock.now();
     this.#clearMessage("recording");
-    this.#setRecording({ ...this.#recorded(), status: "stopped", endState });
+    this.#setRecording({ ...this.#recorded(), status: "stopped", endState: captureState(this.#session!.tracking) });
+    this.#endTimer.start(CONFIRM_MS, () => this.#finishRecording(null));
+    const recorder = this.#recorder;
+    // An answer that comes too late must not end the next recording.
+    this.#confirm((answer) => void (recorder === this.#recorder && this.#finishRecording(answer)));
+  }
+
+  /** Ends the wait for the cube's answer, if there is one. */
+  #finishRecording(answer: Confirmation | null): void {
+    if (this.#endingAt === null) return;
+    const { tracking } = this.#session!;
+    const endState = captureState(tracking);
+    this.#recorder!.stop(this.#endingAt, endState);
+    this.#endingAt = null;
+    this.#endTimer.stop();
+    const { startChecked } = this.#state.recording;
+    const endChecked = answer !== null && answer.confirmed && answer.tracking === tracking;
+    this.#setRecording({ ...this.#recorded(), endState, endChecked, startChecked: startChecked ?? false });
+  }
+
+  #dropRecorder(): void {
+    this.#recorder = null;
+    this.#endingAt = null;
+    this.#startTimer.stop();
+    this.#endTimer.stop();
   }
 
   #editRecording(details: Partial<CaptureDetails>): void {
     const { recording } = this.#state;
     if (sameItems(recording, { ...recording, ...details })) return;
     this.#recorder?.edit(details);
-    this.#setRecording({ ...details, exported: false });
+    this.#setRecording({ ...details, exported: false, fileSeen: false });
   }
 
   #exportRecording(): void {
     if (this.#state.recording.status !== "stopped") return;
+    this.#finishRecording(null);
     const capture = this.#recorder!.capture();
     const { text, loads, problems } = writeCapture(capture);
     try {
@@ -704,7 +918,7 @@ export class SmartCubeLab implements LabController {
     } catch {
       return this.#say("recording", "problem", "The browser did not accept the file. The recording is still here, so try again.");
     }
-    this.#setRecording({ exported: problems.length === 0 });
+    this.#setRecording({ exported: problems.length === 0, fileSeen: false });
     if (problems.length > 0) {
       const outcome = loads
         ? "The file was made, but it is not a full copy, so the recording is kept here too."
@@ -712,14 +926,18 @@ export class SmartCubeLab implements LabController {
       return this.#say("recording", "problem", `${outcome} ${firstFew(problems)}`);
     }
     if (text.length > MAX_FILE_BYTES) {
-      return this.#say("recording", "problem", `The file is in your browser's downloads. It is ${megabytes(text.length)}, which is too large for this app to replay.`);
+      return this.#say("recording", "problem", `The file was sent to your browser's downloads. It is ${megabytes(text.length)}, which is too large for this app to replay.`);
     }
-    // The browser does not say whether a download worked.
-    this.#say("recording", "info", "The file went to your browser's downloads. Check that it is there before you start another recording.");
+    this.#say("recording", "info", "The file was sent to your browser's downloads. The app cannot see whether it arrived, so check that it is there.");
+  }
+
+  /** The browser does not say whether a download worked. Only the user can. */
+  #confirmFile(): void {
+    if (this.#state.recording.exported) this.#setRecording({ fileSeen: true });
   }
 
   #discardRecording(): void {
-    this.#recorder = null;
+    this.#dropRecorder();
     this.#clearMessage("recording");
     this.#set({ recording: NOTHING.recording });
   }
@@ -763,7 +981,14 @@ export class SmartCubeLab implements LabController {
     this.#replay = { capture, fileName, device };
     device.subscribePlayback(() => {
       if (this.#replay?.device !== device) return;
-      const { replay } = this.#state;
+      const { replay, cube } = this.#state;
+      const session = this.#session!;
+      if (device.playback.status === "finished" && !capture.endState && session.tracking.status === "synced") {
+        // The live session did not trust its state at the end, for a reason that is not an
+        // event, such as a sleep of the page. So the replay must not claim to know it.
+        session.tracking = afterPause(session.tracking);
+        this.#setCube(trackedCube(session.tracking, cube));
+      }
       this.#set({ replay: { ...replay, ...device.playback } }, replay.status === device.playback.status);
     });
     void device.connect();

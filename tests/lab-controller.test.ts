@@ -1,6 +1,6 @@
 // The controller against the contract in src/app/types.ts. Every cube and address is synthetic.
 import { describe, expect, test, vi } from "vitest";
-import { hasUnsavedRecording, MAX_FILE_BYTES, PAUSE_MS, REMIND_MS } from "../src/app/lab";
+import { CHECK_MS, hasUnsavedRecording, MAX_FILE_BYTES, PAUSE_MS, REMIND_MS } from "../src/app/lab";
 import { MAC_KEY } from "../src/app/macStore";
 import { EVENT_LOG_LIMIT, GYRO_LOG_LIMIT, STATE_REQUEST_TIMEOUT_MS, type LabState } from "../src/app/types";
 import { readCapture } from "../src/capture/file";
@@ -337,9 +337,8 @@ describe("asking for the state", () => {
     expect(state().cube.request).toBe("idle");
   });
 
-  test("while not in sync it keeps asking at a sensible pace, and stops once in sync", () => {
+  test("while not in sync it keeps asking at a sensible pace, and goes back to checks once in sync", () => {
     const { device, clock } = synced();
-    clock.advance(60_000);
     const quiet = device.asks;
     expect(quiet).toBe(1);
     turn(device, 3, "R");
@@ -354,8 +353,10 @@ describe("asking for the state", () => {
     expect(asked).toBeLessThan(25);
     snapshot(device, 3, after("R"));
     const done = device.asks;
-    clock.advance(60_000);
+    clock.advance(CHECK_MS - 1);
     expect(device.asks).toBe(done);
+    clock.advance(1);
+    expect(device.asks).toBe(done + 1);
   });
 
   test("a cube that never answers is asked again, but not all the time, and not once disconnected", () => {
@@ -533,6 +534,7 @@ describe("recording", () => {
     expect(state().recording).toEqual({
       status: "recording", label: "before", expectedAlgorithm: null, notes: null, eventCount: 0, durationMs: 0,
       startState: { facelets: after("R"), source: "device", deviceSerial: 3 }, endState: null, discontinuities: 0, exported: false,
+      startChecked: null, endChecked: null, fileSeen: false,
     });
     clock.advance(700);
     turn(device, 4, "U");
@@ -603,8 +605,15 @@ describe("recording", () => {
     actions.exportRecording();
     expect(state().recording).toMatchObject({ status: "stopped", exported: true, label: "one" });
     expect(state().message?.kind).toBe("info");
+    // Nobody has seen the file yet.
+    const sent = state().recording;
     actions.startRecording();
-    expect(state().recording).toMatchObject({ status: "recording", exported: false, label: null, eventCount: 0 });
+    expect(state().recording).toBe(sent);
+    expect(state().message).toMatchObject({ kind: "problem", text: expect.stringContaining("Check that the last file") });
+    actions.confirmFile();
+    actions.startRecording();
+    // The one event is the state at the start.
+    expect(state().recording).toMatchObject({ status: "recording", exported: false, fileSeen: false, label: null, eventCount: 1 });
   });
 
   test("editing after saving makes it unsaved, and the next file has the change", () => {
@@ -794,10 +803,10 @@ describe("replay", () => {
     const { state, actions, clock } = await loaded();
     actions.playReplay();
     clock.advance(450);
-    expect(state()).toMatchObject({ replay: { status: "playing", position: 2 }, cube: { moveCount: 2, current: { facelets: after("R", "U") } } });
+    expect(state()).toMatchObject({ replay: { status: "playing", position: 3 }, cube: { moveCount: 2, current: { facelets: after("R", "U") } } });
     actions.pauseReplay();
     clock.advance(5000);
-    expect(state().replay).toMatchObject({ status: "paused", position: 2, positionMs: 450 });
+    expect(state().replay).toMatchObject({ status: "paused", position: 3, positionMs: 450 });
     actions.setReplaySpeed(10);
     actions.playReplay();
     clock.advance(45);

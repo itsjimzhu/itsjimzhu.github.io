@@ -71,6 +71,11 @@ export class Recorder {
     this.#details = { ...this.#details, ...details };
   }
 
+  /** For a start that the cube confirmed or corrected just afterwards. */
+  replaceStart(startState: CaptureCubeState | null): void {
+    this.#start = { ...this.#start, startState };
+  }
+
   /** From the start until `nowHostMs`, or until it stopped. */
   durationMs(nowHostMs: number): number {
     return (this.#end?.endedAtHostMs ?? later(this.#latestMs, nowHostMs)) - this.#start.startedAtHostMs;

@@ -141,7 +141,7 @@ test("simulated cube: connect, turn, record, save, load and replay to the same e
 describe("made-up GAN cube on the real library", () => {
   let cube: FakeGanCube;
 
-  function useCube(generation: 2 | 4) {
+  function useCube(generation: 2 | 3 | 4) {
     cube = new FakeGanCube(generation, puzzle, { canListen: false });
     const value = new FakeBluetooth(async () => cube.device);
     Object.defineProperty(navigator, "bluetooth", { configurable: true, value });
@@ -181,11 +181,11 @@ describe("made-up GAN cube on the real library", () => {
       expect(notice()).toContain("may be missing");
       expect(state().recording.discontinuities).toBe(1);
     } else {
-      // This driver keeps quiet about the gap and holds back every later turn. Only asking shows it.
-      expect(picture()).not.toBe(cube.facelets);
-      await tap("Check cube");
-      await pass(1000);
-      expect(status()).toContain("moves still arriving");
+      // This driver keeps quiet about the gap and holds back every later turn. A regular check shows it.
+      expect(picture()).toBe(cube.facelets);
+      await pass(3000);
+      expect(status()).toContain("In sync, but 13 turns are missing");
+      expect(state().recording.discontinuities).toBe(0);
     }
     expect(picture()).toBe(cube.facelets);
 
@@ -213,6 +213,53 @@ describe("made-up GAN cube on the real library", () => {
       "lost", "connecting", "connected",
     ]);
     await replayAndCompare(text, capture);
+  });
+
+  // The first turn after a check, so that nothing but the next check can show the loss.
+  test.each([2, 3, 4] as const)("Gen%i: the last turn is lost, and the picture is right a second later", async (generation) => {
+    useCube(generation);
+    cube.sendsHistory = true;
+    await connectFirst();
+    await tap("Start recording");
+    await turn("R");
+    cube.turn("U", { lose: true });
+    await pass(500);
+    expect(picture()).not.toBe(cube.facelets);
+    await pass(600);
+    expect(picture()).toBe(cube.facelets);
+    await pass(3000);
+    // Gen2 sends it again only with the next turn. The others are asked for it by the driver.
+    expect(status()).toContain(generation === 2 ? "In sync, but a turn is missing" : "Connected and in sync");
+    await turn("F");
+    expect(status()).toContain("Connected and in sync");
+    expect(notice()).toBe("");
+    expect(state().cube).toMatchObject({ moveCount: 3, missedMoves: 0, discontinuities: 0 });
+    cube.turn("L", { lose: true });
+    await tap("Stop recording");
+    await tab("Record");
+    await pass(100);
+    expect(fact("Cube at end")).toBe("✓ Sent by the cube");
+    await tap("Save file");
+    const { text, capture } = await savedFile();
+    expect(capture.endState?.facelets).toBe(cube.facelets);
+    await replayAndCompare(text, capture);
+  });
+
+  test.each([2, 3, 4] as const)("Gen%i: 200 fast turns with checks all arrive, once each", async (generation) => {
+    useCube(generation);
+    await connectFirst();
+    await tap("Start recording");
+    const { asked } = cube;
+    const faces = ["U", "R'", "F", "D'", "L", "B"] as const;
+    for (let i = 0; i < 200; i++) {
+      cube.turn(faces[(i * 7 + (i >> 2)) % 6]);
+      await pass(125);
+    }
+    await pass(1500);
+    expect(cube.asked - asked).toBeGreaterThanOrEqual(5);
+    expect(state().cube).toMatchObject({ moveCount: 200, missedMoves: 0, discontinuities: 0, sync: "synced" });
+    expect(state().log.events.flatMap((event) => (event.type === "move" ? [event.move] : []))).toEqual(cube.done);
+    expect(picture()).toBe(cube.facelets);
   });
 
   test("a wrong address: says so, asks again with it filled in, and then remembers the right one", async () => {

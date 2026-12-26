@@ -58,6 +58,8 @@ export interface LabMacPrompt {
  * - "waiting": asked, and no facelets have arrived since.
  * - "unanswered": none arrived within `STATE_REQUEST_TIMEOUT_MS`. A late answer, a new
  *   request or a disconnection clears it.
+ * Checks that the controller makes by itself while in sync are not shown here, unless two
+ * in a row get no answer: then this is "unanswered", and "in sync" must not be claimed.
  * "accumulated" facelets do not count as an answer: they come from software.
  */
 export type LabStateRequest = "idle" | "waiting" | "unanswered";
@@ -85,7 +87,7 @@ export interface LabCube {
 }
 
 export interface LabLog {
-  /** Everything except gyro samples, oldest first. */
+  /** Everything except gyro samples, and checks in sync that found nothing new. Oldest first. */
   events: readonly DeviceEvent[];
   /** Kept apart because gyro samples would push everything else out. Oldest first. */
   gyro: readonly GyroEvent[];
@@ -110,10 +112,23 @@ export interface LabRecording extends CaptureDetails {
   durationMs: number;
   startState: CaptureCubeState | null;
   endState: CaptureCubeState | null;
+  /**
+   * Whether the cube itself confirmed `startState` and `endState` when the recording started
+   * and stopped. Null before that, and while its answer is awaited, which takes a second at
+   * most. Until then the state, the counts and the duration can still change. False if it
+   * did not answer or could not be asked: a turn lost just before would not have shown.
+   */
+  startChecked: boolean | null;
+  endChecked: boolean | null;
   /** Breaks in tracking since this recording started: the rise in `cube.discontinuities`. */
   discontinuities: number;
-  /** True once the stopped recording has been exported. Editing its details makes it false. */
+  /**
+   * True once the file was handed to the browser, which does not say whether it was saved.
+   * Editing its details makes it false.
+   */
   exported: boolean;
+  /** The user said that the exported file is in the downloads. */
+  fileSeen: boolean;
 }
 
 export interface LabReplay extends CaptureDetails, Omit<Playback, "status"> {
@@ -185,12 +200,13 @@ export interface LabActions {
   turnSimulatedCube(move: QuarterTurn): void;
 
   /**
-   * Replaces a recording that was exported. If one is waiting unexported, does nothing
-   * and shows a message. The same goes if no cube is connected, or in a replay.
+   * Replaces a recording that was exported and whose file was seen. If another is waiting,
+   * does nothing and shows a message, so ask about the file first. The same goes if no cube is connected, or in a replay.
    * Details typed while `status` is "none" are kept. Replacing an exported recording
    * clears them.
    */
   startRecording(): void;
+  /** Stops at once. `endChecked` follows within a second. */
   stopRecording(): void;
   /** Works before, during and after recording, until discarded. */
   editRecording(details: Partial<CaptureDetails>): void;
@@ -199,7 +215,9 @@ export interface LabActions {
    * a message says what, and `exported` stays false.
    */
   exportRecording(): void;
-  /** Throws away the recording, running or stopped. The screen asks first if it is unexported. */
+  /** The user has seen the exported file, so the recording may be replaced or left behind. */
+  confirmFile(): void;
+  /** Throws away the recording, running or stopped. The screen asks first unless `fileSeen`. */
   discardRecording(): void;
 
   /**

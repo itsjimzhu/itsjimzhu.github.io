@@ -329,8 +329,17 @@ describe("actions", () => {
     await tap("Save recording");
     await tap("Save file");
     await tap("Save again");
+    expectCalls(lab, ["exportRecording"], ["exportRecording"]);
     await tap("Throw away");
-    expectCalls(lab, ["exportRecording"], ["exportRecording"], ["discardRecording"]);
+    expect(document.activeElement).toBe(button("Yes, it is there"));
+    await tap("Back");
+    expectCalls(lab);
+    await tap("New recording");
+    await tap("No, save again");
+    expectCalls(lab, ["exportRecording"]);
+    await tap("New recording");
+    await tap("Yes, it is there");
+    expectCalls(lab, ["confirmFile"], ["discardRecording"]);
     expect(lab.getState().recording.status).toBe("none");
   });
 

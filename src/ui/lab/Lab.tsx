@@ -63,7 +63,7 @@ export function Lab({ lab, exit }: { lab: LabController; exit?: LabExit }) {
           </nav>
         </footer>
       </div>
-      {macPrompt && <MacPrompt lab={lab} prompt={macPrompt} lastMac={lastMac || (lab.rememberedMac() ?? "")} onSubmitMac={setLastMac} />}
+      {macPrompt && <MacPrompt lab={lab} prompt={macPrompt} lastMac={lastMac || (lab.rememberedMac() ?? "")} onTypeMac={setLastMac} />}
       {exit?.asking && <LeavePrompt lab={lab} exit={exit} />}
     </div>
   );
