@@ -22,7 +22,8 @@
  *   made by anything else, with `openRequests` and "other-request".
  *
  * He must not turn between pressing start and "doing", because those turns would be left
- * out. If it seems that he did, he is asked to start again.
+ * out. To notice even one that got lost, it starts only if the tracking is in sync, and
+ * goes on only if the cube is then still in that state. Otherwise he has to start again.
  */
 import type { QuarterTurn } from "../cube/moves";
 import type { CubeState } from "../cube/state";
@@ -55,6 +56,7 @@ export const DEFAULT_TAKING: TakingSettings = { answerMs: 1000, tries: 4, lateTu
 export type TakingPhase = "off" | "starting" | "doing" | "finishing" | "taken" | "failed";
 
 export type FailureReason =
+  | "not-synced"
   | "no-serials"
   | "disconnected"
   | "no-answer"
@@ -66,6 +68,7 @@ export type FailureReason =
 
 /** Plain English, for the screen. */
 export const FAILURES: Readonly<Record<FailureReason, string>> = {
+  "not-synced": "The state of the cube is not known yet. Keep it still for a moment, then try again.",
   "no-serials": "This cube does not number its turns, so a missed one could go unseen. Algorithms cannot be added with it.",
   disconnected: "The cube is not connected. Connect it, then do the algorithm again.",
   "no-answer": "The cube did not answer. Check that it is awake and close by, then do the algorithm again.",
@@ -136,14 +139,10 @@ export interface Taking {
   readonly heard: readonly string[];
   /** Null unless "starting" or "finishing". */
   readonly wait: Wait | null;
-  /** The tracking when he pressed start, if it was in sync. */
+  /** The tracking when he pressed start. */
   readonly pressed: Tracking | null;
-  /** A turn was reported since he pressed start. */
-  readonly moved: boolean;
   /** Where the algorithm starts. */
   readonly from: Tracking | null;
-  /** Whether it is certain that nothing was turned between pressing start and `from`. */
-  readonly still: boolean;
   /** Where it ends. */
   readonly to: Tracking | null;
   readonly take: Take | null;
@@ -183,9 +182,7 @@ export function createTaking({ tracking, openRequests = 0, nowMs = 0, settings }
     heard: [],
     wait: null,
     pressed: null,
-    moved: false,
     from: null,
-    still: false,
     to: null,
     take: null,
   };
@@ -258,7 +255,7 @@ function act(d: Draft, action: TakingAction) {
 }
 
 function leave(d: Draft, phase: TakingPhase) {
-  Object.assign(d, { phase, failure: null, wait: null, pressed: null, moved: false, from: null, still: false, to: null, take: null });
+  Object.assign(d, { phase, failure: null, wait: null, pressed: null, from: null, to: null, take: null });
 }
 
 function fail(d: Draft, reason: FailureReason) {
@@ -270,10 +267,13 @@ function begin(d: Draft) {
   leave(d, "starting");
   const { tracking } = d;
   if (d.offline) return fail(d, "disconnected");
-  if (tracking?.status === "synced") {
-    if (tracking.serial === null) return fail(d, "no-serials");
-    d.pressed = tracking;
+  if (tracking?.status !== "synced") {
+    // Without a state to compare with, a turn before "doing" that got lost would not show.
+    ask(d);
+    return fail(d, "not-synced");
   }
+  if (tracking.serial === null) return fail(d, "no-serials");
+  d.pressed = tracking;
   waitFrom(d, d.nowMs);
 }
 
@@ -285,14 +285,18 @@ function waitFrom(d: Draft, askAt: number) {
   d.wait = { stale: d.requests.length, repeats: d.heard, answers: 0, asked: false, silent: 0, useless: 0, askAt, lateAt: null };
 }
 
+function ask(d: Draft) {
+  d.requests = [...d.requests, { atMs: d.nowMs, open: true }];
+  d.outputs.push({ type: "request-facelets" });
+}
+
 function onTime(d: Draft) {
   const { wait, nowMs, settings } = d;
   if (!wait) return;
   if (wait.askAt !== null) {
     if (nowMs < wait.askAt) return;
     if (wait.silent >= settings.tries) return fail(d, "no-answer");
-    d.requests = [...d.requests, { atMs: nowMs, open: true }];
-    d.outputs.push({ type: "request-facelets" });
+    ask(d);
     d.wait = { ...wait, asked: true, silent: wait.silent + 1, askAt: nowMs + settings.answerMs };
   } else if (wait.lateAt !== null && nowMs >= wait.lateAt) {
     fail(d, "turns-missing");
@@ -352,16 +356,11 @@ function onCube(d: Draft, event: DeviceEvent, tracking: Tracking) {
 }
 
 function onStarting(d: Draft, event: MoveEvent | FaceletsEvent, tracking: Tracking) {
-  if (event.type === "move") d.moved = true;
-  const since = d.pressed && movesBetween(d.pressed, tracking);
-  const turned = since && (since.status === "incomplete" ? since.reason === "awaiting-moves" : since.moves.length > 0);
-  if (turned) return fail(d, "turned-early");
+  const since = movesBetween(d.pressed!, tracking);
+  if (since.status === "incomplete" ? since.reason !== "not-synced" : since.moves.length > 0) return fail(d, "turned-early");
   if (event.type === "move" || !isNewEnough(d)) return;
-
   // Nothing has been done since `tracking` itself, so this asks whether the cube sent it.
   if (movesBetween(tracking, tracking).status !== "complete") return askAgain(d);
-  d.still = since !== null && since.status !== "incomplete";
-  if (!d.still && d.moved) return fail(d, "turned-early");
   d.phase = "doing";
   d.from = tracking;
   d.wait = null;
@@ -369,9 +368,6 @@ function onStarting(d: Draft, event: MoveEvent | FaceletsEvent, tracking: Tracki
 
 function onTurning(d: Draft, event: MoveEvent | FaceletsEvent, tracking: Tracking) {
   const from = d.from!;
-  // It was made before `from`, and nothing shows that he had not pressed start by then.
-  if (event.type === "move" && !d.still && ((from.serial! - event.deviceSerial!) & 255) < 64) return fail(d, "turned-early");
-
   const link = movesBetween(from, tracking);
   const reason = link.status === "incomplete" ? link.reason : null;
   // These cannot come right again, so say so now.

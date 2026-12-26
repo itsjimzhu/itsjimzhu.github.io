@@ -168,11 +168,24 @@ describe("time", () => {
     expect(steps(long)).toBe(0);
   });
 
-  test("the turns as they are is always a reading", () => {
-    const word = wordOf(Array.from({ length: 60 }, (_, i) => (["R", "L", "L", "U", "D", "D"] as const)[i % 6]));
-    const search = readings(word, true);
+  const read = (word: Word, wides: boolean) => {
+    const search = readings(word, wides);
     let result = search.next();
     while (!result.done) result = search.next();
-    expect(result.value.length).toBeGreaterThan(0);
+    return result.value;
+  };
+
+  test("the turns as they are is always a reading", () => {
+    const word = wordOf(Array.from({ length: 60 }, (_, i) => (["R", "L", "L", "U", "D", "D"] as const)[i % 6]));
+    expect(read(word, true).length).toBeGreaterThan(0);
+  });
+
+  test("a reading leaves the cube as it was held", () => {
+    // R L' alone would turn it if it were M.
+    expect(read(wordOf(turnsOf("M U")), false)).toEqual([{ word: wordOf(turnsOf("M U")), cost: 3 }]);
+    const both = read(wordOf(turnsOf("M U M'")), false);
+    expect(both.map(({ cost }) => cost)).toEqual([3]);
+    expect(both[0].word).toHaveLength(3);
+    expect(both[0].word).not.toEqual(wordOf(turnsOf("M U M'")));
   });
 });

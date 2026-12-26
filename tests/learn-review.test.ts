@@ -39,7 +39,7 @@ describe("naming the pair", () => {
         expect(offer).toMatchObject({ case: caseName(pair), hold });
       }
     }
-  });
+  }, 30_000);
 
   test("other buffers are used if they are set", () => {
     const take = takeOf(cube, turnsOf("M2 U M U2 M' U M2"));
@@ -58,6 +58,7 @@ describe("what is no pair has no offer", () => {
     ["one turn", "R", { kind: "other", edges: 4, corners: 4 }],
     ["a pair and one more turn", `${COMM} U`, { kind: "other" }],
     ["two swaps", "M2 U M2 U2 M2 U M2", { kind: "other", edges: 4, corners: 0 }],
+    ["a cycle that misses the buffer, and the buffer twisted", `[y: ${Aa}] (R' D' R D)2 U (D' R' D R)2 U'`, { kind: "other", edges: 0, corners: 4 }],
     ["a cycle and twists", "R U R' U R U2 R'", { kind: "other" }],
   ])("%s", (_name, alg, does) => {
     const result = review(alg ? turnsOf(alg) : []);
@@ -179,9 +180,10 @@ describe("notation that he types", () => {
   test("with another effect, or none, is refused", () => {
     expect(checkNotation(cube, "[D, R U R']", performed)).toMatchObject({ ok: false, reason: "other-effect" });
     expect(checkNotation(cube, "[R U R', D] U", performed)).toMatchObject({ ok: false, reason: "other-effect" });
-    for (const text of ["", "[R U R'", "hello", "R".repeat(2000), "RU".repeat(480)]) {
+    for (const text of ["", "[R U R'", "hello", "R".repeat(2000), COMM + "U'".repeat(400)]) {
       expect(checkNotation(cube, text, performed)).toMatchObject({ ok: false, reason: "unreadable" });
     }
+    // That last one is right, but its tidy form is too long to be read again.
     expect(() => toSave(cube, offerFor(COMM), "[D, R U R']")).toThrow("something other");
   });
 

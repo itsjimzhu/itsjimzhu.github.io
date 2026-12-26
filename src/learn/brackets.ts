@@ -184,12 +184,6 @@ function bracketCost(a: Word, b: Word, c: Word): number {
   return 1.1 * sizeA + 0.1 * halfTurns + sizeB + sizeC + (Math.min(sizeB, sizeC) > 1 ? 0.6 : 0) + (isInsert(b) && isInsert(c) ? 0 : 1.5);
 }
 
-/** In [F2, R B R' F] the last F does nothing, because it comes just before F2 or its inverse. */
-function hasIdleEnd(b: Word, c: Word): boolean {
-  const [endB, endC] = [b[b.length - 1], c[c.length - 1]];
-  return axisOf(endB) === axisOf(endC) && (b.length === 1 || c.length === 1);
-}
-
 /** Every [A: [B, C]] that spells exactly this word, in no particular order. */
 function* bracketsOf({ word, cost }: Reading): Generator<void, Bracket[]> {
   const found = new Map<string, Bracket>();
@@ -205,7 +199,7 @@ function* bracketsOf({ word, cost }: Reading): Generator<void, Bracket[]> {
       if (!ringsMayMatch(ring(rest), ring(undoB))) continue;
       const middle = (rest.length - b.length) / 2;
       for (const c of cuts(rest, Math.floor(middle) - 1, Math.ceil(middle) + 1)) {
-        if (hasIdleEnd(b, c) || !sameWord(join(invert(c), rest, c), undoB)) continue;
+        if (!sameWord(join(invert(c), rest, c), undoB)) continue;
         const total = cost + bracketCost(a, b, c);
         for (const wides of [false, true]) {
           const parts = [a, b, c].map((part) => spell(part, wides));

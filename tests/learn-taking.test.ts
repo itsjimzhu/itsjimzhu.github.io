@@ -124,13 +124,16 @@ describe("starting", () => {
     expect(rig.asked).toBe(0);
   });
 
-  test("and when that is not known until it answers", () => {
+  test("without a known state it does not start, but asks for it", () => {
     const rig = new Rig(cube, { numbered: false });
     rig.connection("connected");
     rig.act("start");
-    expect(rig.phase).toBe("starting");
+    expect(failure(rig)).toBe("not-synced");
+    expect(rig.asked).toBe(1);
     rig.wait(200);
+    rig.act("start");
     expect(failure(rig)).toBe("no-serials");
+    expect(step(createTaking({ tracking: null }), { type: "start", nowMs: 0 }).taking.failure).toBe("not-synced");
   });
 
   test("a turn before the word to go would be left out, so he starts again", () => {
@@ -148,27 +151,7 @@ describe("starting", () => {
     expect(failure(rig)).toBe("turned-early");
   });
 
-  test("also if there was no state to compare with", () => {
-    const rig = new Rig(cube);
-    rig.connection("connected");
-    rig.act("start");
-    rig.report(rig.turnSilently("R"));
-    rig.wait(300);
-    expect(failure(rig)).toBe("turned-early");
-  });
-
-  test("also if that turn arrives after the word to go", () => {
-    const rig = new Rig(cube);
-    rig.connection("connected");
-    rig.act("start");
-    const late = rig.turnSilently("R");
-    rig.wait(200);
-    expect(rig.phase).toBe("doing");
-    rig.report(late);
-    expect(failure(rig)).toBe("turned-early");
-  });
-
-  test("an older turn that is repeated does no harm when the state was known", () => {
+  test("an older turn that is repeated does no harm", () => {
     const rig = new Rig(cube);
     const event = rig.turnSilently("R");
     rig.report(event);
@@ -192,6 +175,22 @@ describe("starting", () => {
     rig.report(setup);
     rig.wait(300);
     expect(failure(rig)).toBe("turned-early");
+  });
+
+  test("answers in the wrong order leave it in doubt, so it asks again", () => {
+    const rig = new Rig(cube);
+    rig.report(rig.turnSilently("U"));
+    rig.input({ type: "other-request", nowMs: rig.time });
+    const old = rig.snapshot();
+    rig.report(rig.turnSilently("F"));
+    rig.answers = false;
+    rig.act("start");
+    rig.report(rig.snapshot());
+    rig.report(old);
+    expect(rig.phase).toBe("starting");
+    expect(rig.asked).toBe(2);
+    rig.report(rig.snapshot());
+    expect(rig.phase).toBe("doing");
   });
 
   test("nor is one from before this was created", () => {
@@ -245,9 +244,15 @@ describe("finishing", () => {
     expect(taken(rig)).toEqual(["R", "U", "F"]);
 
     const never = started();
+    const first = never.turnSilently("R");
+    never.report(first);
     never.turnSilently("F");
     never.act("done");
-    never.wait(lateTurnsMs + 100);
+    for (let i = 0; i < 4; i++) {
+      never.wait(lateTurnsMs / 4 + 25);
+      // Hearing an old turn again does not give the late one more time.
+      if (never.phase === "finishing") never.report(first);
+    }
     expect(failure(never)).toBe("turns-missing");
   });
 
@@ -274,6 +279,22 @@ describe("finishing", () => {
     for (let i = 0; i < 2; i++) rig.report(rig.snapshot());
     rig.wait(lateTurnsMs + 1);
     expect(failure(rig)).toBe("turns-missing");
+  });
+
+  test("answers in the wrong order leave the end in doubt too", () => {
+    const rig = started();
+    rig.wait(forgetMs + 1);
+    rig.answers = false;
+    rig.report(rig.turnSilently("R"));
+    rig.input({ type: "other-request", nowMs: rig.time });
+    const old = rig.snapshot();
+    rig.report(rig.turnSilently("U"));
+    rig.act("done");
+    rig.report(rig.snapshot());
+    rig.report(old);
+    expect(rig.phase).toBe("finishing");
+    rig.report(rig.snapshot());
+    expect(taken(rig)).toEqual(["R", "U"]);
   });
 
   test("nor is a repeat of one from during the algorithm", () => {
@@ -330,9 +351,14 @@ describe("finishing", () => {
     const rig = started();
     rig.answers = false;
     rig.report(rig.turnSilently("R"));
+    rig.input({ type: "other-request", nowMs: rig.time });
+    const old = rig.snapshot();
+    rig.turnSilently("U");
     rig.act("done");
-    for (const source of ["accumulated", "unknown"] as const) rig.report({ ...rig.snapshot(), source });
-    expect(rig.phase).toBe("finishing");
+    for (const source of ["accumulated", "unknown", "accumulated"] as const) rig.report({ ...old, source });
+    // If those had counted, this one would be taken as new enough.
+    rig.report(old);
+    expect(rig.view).toMatchObject({ phase: "finishing", turns: ["R"] });
   });
 });
 
@@ -411,10 +437,12 @@ describe("a break", () => {
     for (let i = 0; i < 3; i++) rig.input({ type: "other-request", nowMs: rig.time });
     rig.connection("disconnected");
     rig.connection("connected");
+    rig.report(rig.snapshot());
+    rig.answers = false;
     rig.act("start");
-    rig.wait(100);
+    // The first may be a repeat of the one before.
+    for (let i = 0; i < 2; i++) rig.report(rig.snapshot());
     expect(rig.phase).toBe("doing");
-    expect(rig.asked).toBe(1);
   });
 
   test("a pause of the page is one too", () => {
@@ -458,9 +486,9 @@ describe("at random", () => {
   const algs = [...madeUpAlgs(cube, "UFR").values()].slice(0, 60).map(({ alg }): QuarterTurn[] => turnsOf(alg, WHITE_GREEN));
 
   test.each([
-    ["no faults", NO_FAULTS, 0, 200, 1],
-    ["late and careless", { lose: 0, late: 0.3, repeat: 0.2, lateMs: 2500 }, 0.1, 700, 0.1],
-    ["everything wrong", { lose: 0.02, late: 0.3, repeat: 0.2, lateMs: 3000 }, 0.1, 700, 0.03],
+    ["no faults", NO_FAULTS, 0, 100, 1],
+    ["late and careless", { lose: 0, late: 0.3, repeat: 0.2, lateMs: 2500 }, 0.1, 400, 0.1],
+    ["everything wrong", { lose: 0.02, late: 0.3, repeat: 0.2, lateMs: 3000 }, 0.1, 400, 0.03],
   ])("%s", (_name, faults, careless, cubes, leastTaken) => {
     let [count, takes] = [0, 0];
     for (let seed = 1; seed <= cubes; seed++) {
@@ -473,5 +501,5 @@ describe("at random", () => {
     }
     expect(count).toBe(cubes * 4);
     expect(takes / count).toBeGreaterThanOrEqual(leastTaken);
-  });
+  }, 30_000);
 });

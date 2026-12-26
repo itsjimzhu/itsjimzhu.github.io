@@ -281,6 +281,12 @@ export function* attempts(cube: KPuzzle, algs: readonly (readonly QuarterTurn[])
       rig.input({ type: "other-request", nowMs: rig.time });
       rig.request();
     }
+    // The page asks for as long as the state is not known, but he need not wait for that.
+    for (let i = 0; i < 10 && rig.tracking.status !== "synced" && !rig.chance(careless); i++) {
+      rig.input({ type: "other-request", nowMs: rig.time });
+      rig.request();
+      rig.wait(500);
+    }
 
     const from = rig.made.length;
     rig.act(round === 0 ? "start" : "again");
