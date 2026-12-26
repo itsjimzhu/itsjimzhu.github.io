@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mollerz memberships</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/mollerz/mollerz.css" />
+  </head>
+  <body>
+    <main>
+      <p><a class="tap" href="./">← Smart Cube Trainer</a></p>
+      <h1>Mollerz memberships</h1>
+      <p>
+        World Cube Association (WCA) competitors with a Platinum, Opal or Diamond membership.
+        Results as of <time data-export-date></time>.
+      </p>
+      <noscript><p>This page needs JavaScript to show the list.</p></noscript>
+      <ul id="counts" aria-label="Members in each tier"></ul>
+
+      <details>
+        <summary>How memberships work</summary>
+        <p>
+          Bronze takes an official result in every current WCA event. Each of these five
+          achievements then moves you up one tier, in any order:
+        </p>
+        <ul>
+          <li><strong>Averages:</strong> an average in every speedsolving event.</li>
+          <li>
+            <strong>Means:</strong> a mean in 3x3, 4x4 and 5x5 blindfolded (BLD) and in fewest
+            moves (FMC).
+          </li>
+          <li><strong>Podium:</strong> a top-three finish at a World Championship, in any event.</li>
+          <li><strong>World record:</strong> a single or average world record, in any event.</li>
+          <li><strong>Events won:</strong> a win in the final of every current event.</li>
+        </ul>
+        <p>
+          The tiers go Bronze, Silver, Gold, Platinum, Opal, Diamond. So Platinum has three of the
+          five, Opal has four and Diamond has all five. Podiums and records in retired events count.
+        </p>
+      </details>
+
+      <p>
+        <label for="search">Search by name, WCA ID or country</label>
+        <input id="search" type="search" autocomplete="off" spellcheck="false" />
+      </p>
+      <p id="shown" role="status"></p>
+
+      <!-- The roles repeat what the elements mean, because the phone layout changes their display. -->
+      <table id="members" role="table" aria-label="Mollerz memberships by tier">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">Name</th>
+            <th role="columnheader" scope="col">WCA ID</th>
+            <th role="columnheader" scope="col">Country</th>
+            <th role="columnheader" scope="col">Speedsolving averages</th>
+            <th role="columnheader" scope="col">BLD and FMC means</th>
+            <th role="columnheader" scope="col">World Championship podium</th>
+            <th role="columnheader" scope="col">World record</th>
+            <th role="columnheader" scope="col">Events won</th>
+          </tr>
+        </thead>
+      </table>
+
+      <footer>
+        <p>
+          Mollerz memberships were devised by James Molloy. This page replaces
+          <a href="https://sam596.github.io/WCA-Stats/mollerzmembership/Platinum">the original list</a>,
+          which is no longer updated.
+        </p>
+        <p>
+          This information is based on competition results owned and maintained by the World Cube
+          Association, published at
+          <a href="https://worldcubeassociation.org/results">https://worldcubeassociation.org/results</a>
+          as of <time data-export-date></time>.
+        </p>
+      </footer>
+    </main>
+    <script type="module" src="/src/mollerz/page.ts"></script>
+  </body>
+</html>

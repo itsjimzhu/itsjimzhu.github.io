@@ -14,6 +14,7 @@ const allowed: Record<string, string[]> = {
   device: ["cube"],
   capture: ["cube", "device"],
   ui: ["app/types", "capture/types", "device/types", "cube", "checks", "react", "react-dom", "cubing"],
+  mollerz: [],
   app: ["ui", "capture", "device", "cube", "checks", "react", "react-dom", "cubing"],
 };
 
@@ -60,6 +61,9 @@ test("the rules catch the imports they are meant to", () => {
   expect(violations("capture/replay.ts", 'import type { A } from "../device/types";')).toEqual([]);
   expect(violations("app/x.ts", 'import type { KPuzzle } from "cubing/kpuzzle";')).toEqual([]);
   expect(violations("main.tsx", 'import { a } from "smartcube-web-bluetooth";')).toHaveLength(1);
+  expect(violations("app/x.tsx", 'import { a } from "../mollerz/members";')).toHaveLength(1);
+  expect(violations("mollerz/x.ts", 'import { a } from "../cube/moves";')).toHaveLength(1);
+  expect(violations("mollerz/x.ts", 'import a from "./members.json";')).toEqual([]);
   expect(violations("x.ts", "export const x = 1;")).toHaveLength(1);
 });
 

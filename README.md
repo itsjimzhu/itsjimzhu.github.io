@@ -15,6 +15,9 @@ npm run build
 Pull requests are tested and built. Each push to `main` is also deployed to
 <https://itsjimzhu.github.io/>.
 
+To refresh the Mollerz memberships page, update the local WCA results export, run the
+owner's `mollerz.py` on it (not in this repo), and replace `src/mollerz/members.json` with its output.
+
 The previous Jekyll site is kept on the `backup/jekyll-site` branch.
 
 Do not commit cube MAC addresses, personal details, raw captures or full personal

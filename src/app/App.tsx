@@ -5,6 +5,9 @@ export function App() {
     <main>
       <h1>Smart Cube Trainer</h1>
       <DeploymentCheck />
+      <p>
+        <a href="./mollerz.html">Mollerz memberships</a>
+      </p>
     </main>
   );
 }

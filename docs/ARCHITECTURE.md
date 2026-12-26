@@ -11,10 +11,12 @@ A static web app: everything runs in the browser. Requirements are in [SPEC.md](
 | `src/capture/` | Recording, reading and writing capture files, and replaying them | `cube`, `device` |
 | `src/ui/` | React screens, one folder per area, with their own styles | `react`, `react-dom`, `cubing`, `cube`, `src/checks.ts`, and the three contracts below |
 | `src/app/` | The controller and `App.tsx`, which join the others together | everything above |
+| `src/mollerz/` | The Mollerz memberships page: its data, code and styles | nothing |
 
 - Only `src/device/bluetooth.ts` may import `smartcube-web-bluetooth`. It turns library events into ours, so no other code depends on the library.
 - Replaying is in `src/capture/`, not `src/device/`, because it reads capture files.
 - `src/main.tsx` only mounts the app. `src/checks.ts` is the deployment check's logic. Nothing else goes directly in `src/`.
+- `mollerz.html` is a separate page and Vite entry. No other folder may import `src/mollerz/`, so the app never loads the member data.
 - `src/style.css` and `index.html` are for the whole app. Styles for one area belong in its folder under `src/ui/`.
 - `tests/architecture.test.ts` enforces these rules.
 
