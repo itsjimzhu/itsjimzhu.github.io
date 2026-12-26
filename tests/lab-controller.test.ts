@@ -717,7 +717,7 @@ describe("a page that was asleep", () => {
     actions.startRecording();
     const { asks } = device;
     sleep(kit);
-    expect(state().cube).toMatchObject({ sync: "lost", request: "waiting", current: { facelets: after("R") } });
+    expect(state().cube).toMatchObject({ sync: "lost", syncReason: "missing-moves", request: "waiting", current: { facelets: after("R") } });
     expect(device.asks).toBe(asks + 1);
     turn(device, 2, "U");
     expect(state().cube.sync).toBe("lost");

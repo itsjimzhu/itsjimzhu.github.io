@@ -1,6 +1,7 @@
 # Smart Cube Trainer
 
-Browser-based trainer for Bluetooth smart cubes. Currently only a deployment check.
+Browser-based trainer for Bluetooth smart cubes. So far it has a deployment check and
+the Smart Cube Lab, which shows, records and replays a cube's moves.
 
 Requirements and preferences are in [docs/SPEC.md](docs/SPEC.md), and the code
 layout is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

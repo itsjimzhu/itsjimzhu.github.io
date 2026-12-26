@@ -42,7 +42,7 @@ describe("states say what is going on and what to do next", () => {
     ["reading", "Connected, reading the cube", "Hold the cube still"],
     ["connected", "Connected and in sync", "Turn the cube"],
     ["moves-arriving", "In sync, moves still arriving", "Wait a moment"],
-    ["out-of-sync", "Out of sync: moves were missed", "Stop turning, then tap Check cube"],
+    ["out-of-sync", "Out of sync: moves may be missing", "Stop turning, then tap Check cube"],
     ["unanswered", "The cube is not answering", "disconnect and connect again"],
     ["lost-connection", "Connection lost", "then tap Connect cube"],
     ["failed", "Could not connect", "then tap Connect cube"],

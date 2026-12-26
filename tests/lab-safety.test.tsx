@@ -172,7 +172,7 @@ describe("honest status", () => {
 
   test.each<[SyncReason, string]>([
     ["missing-moves", "Tracking broke, so moves may be missing"],
-    ["disconnected", "Contact with the cube was interrupted, so moves may be missing"],
+    ["disconnected", "The cube reconnected, so moves may be missing"],
   ])("a break after %s says so", (syncReason, text) => {
     const lab = show("connected");
     withCube(lab, { sync: "lost", syncReason });

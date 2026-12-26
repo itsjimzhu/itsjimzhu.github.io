@@ -269,23 +269,33 @@ describe("made-up GAN cube on the real library", () => {
     expect(status()).toContain("Connected and in sync");
   });
 
-  test("while the page sleeps the cube is turned: not in sync until it has been asked", async () => {
+  // 250 brings the count nearly all the way round, so it looks like a few moves back.
+  test.each([20, 250])("while the page sleeps the cube is turned %i times: not in sync until it has been asked", async (count) => {
     useCube(4);
     await connectFirst();
+    await tap("Start recording");
+    await turn("F");
     const hide = (hidden: boolean) => {
       vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
       act(() => void document.dispatchEvent(new Event("visibilitychange")));
     };
     hide(true);
-    // The browser drops these, and the count goes nearly all the way round.
-    for (let i = 0; i < 250; i++) cube.turn(i % 2 ? "R" : "U", { lose: true });
+    // The browser drops these.
+    for (let i = 0; i < count; i++) cube.turn(i % 2 ? "R" : "U", { lose: true });
     await pass(10_000);
     hide(false);
-    expect(status()).toContain("checking the cube again");
+    expect(status()).toContain("Out of sync: moves may be missing");
     expect(document.querySelector("figcaption")!.textContent).toContain("It may be wrong");
     await pass(100);
     expect(picture()).toBe(cube.facelets);
-    expect(notice()).toContain("Contact with the cube was interrupted");
+    expect(notice()).toContain("moves may be missing during this recording");
+    await tap("Stop recording");
+    await tap("Save recording");
+    await tap("Save file");
+    const { text, capture } = await savedFile();
+    expect(capture.endState?.facelets).toBe(cube.facelets);
+    // A replay cannot know of the sleep. See Replaying in capture/types.ts for the other case.
+    if (count === 20) await replayAndCompare(text, capture);
   });
 
   test("the address is only in its one storage key, and the name only where it is shown", async () => {

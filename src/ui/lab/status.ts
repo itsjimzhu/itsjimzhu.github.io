@@ -32,7 +32,8 @@ export type StatusInputs = ReturnType<typeof statusInputs>;
 
 /** Titles while out of sync. A reason that is not listed says just "Out of sync". */
 const LOST_BECAUSE: Partial<Record<SyncReason, string>> = {
-  "missing-moves": "Out of sync: moves were missed",
+  // Also after the page was asleep, when nobody knows whether any were.
+  "missing-moves": "Out of sync: moves may be missing",
   "snapshot-mismatch": "Out of sync: the cube disagrees",
   "invalid-facelets": "Out of sync: unreadable state",
 };
@@ -128,8 +129,7 @@ function describeSync(s: StatusInputs, broke: boolean): Status {
   if (s.sync === "unknown" || s.reason === "disconnected") {
     return {
       tone: "busy",
-      // Also after the page was asleep, when the connection may not have ended.
-      title: s.sync === "unknown" ? "Connected, reading the cube" : "Connected, checking the cube again",
+      title: s.sync === "unknown" ? "Connected, reading the cube" : "Connected again, reading the cube",
       next: waiting ? "Hold the cube still for a moment." : "Hold the cube still, then tap Check cube.",
     };
   }

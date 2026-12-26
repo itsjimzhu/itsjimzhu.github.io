@@ -40,7 +40,10 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 - Devices report only what they observe. `src/device/tracker.ts` is the one place that works out the cube's state and whether it is in sync.
 - To save the moves done between two points, use `movesBetween` in `src/device/tracker.ts`. Never collect move events yourself: they can be late, repeated or missing. Save only a "complete" list, which needs a fresh snapshot at both points.
 - The controller runs the tracker, one per device object. It gives the recorder the start and end states, so the recorder does not track.
-- While connected and not in sync, the controller asks the cube for a snapshot.
+- While connected and not in sync, the controller asks the cube for a snapshot. After the page was hidden or asleep for long, it tells the tracker with `afterPause`, then asks.
+- The cube's address is kept only by `src/app/macStore.ts`, in this browser. It reaches the device and the address prompt, and never `LabState`, an event or a file.
+- `src/app/lab.ts` is the controller. `src/app/browser.ts` gives it the real browser: timers, downloads, the screen lock, and a warning before an unsaved recording is lost.
+- The Lab is at `#lab`, always with the home page before it in the history, so that the back gesture can be stopped.
 - A replay delivers recorded events unchanged, and tracking starts from the capture's `startState` and `device`. So the same capture always gives the same result.
 
 ## Cube state

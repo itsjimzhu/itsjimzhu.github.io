@@ -14,7 +14,7 @@ import type { QuarterTurn } from "../cube/moves";
 import { toFacelets, type KPuzzle } from "../cube/state";
 import { callSafely } from "../device/delivery";
 import { SimulatedCube, type Clock, type SimulatedCubeOptions } from "../device/simulated";
-import { startTracking, track, type Tracking } from "../device/tracker";
+import { afterPause, startTracking, track, type Tracking } from "../device/tracker";
 import type { CubeDevice, DeviceEvent, DeviceKind, MacRequest } from "../device/types";
 import { normaliseMac, type MacStore } from "./macStore";
 import {
@@ -56,8 +56,8 @@ export const MAX_FILE_BYTES = 64_000_000;
 
 /**
  * Pace of the snapshots asked for while not in sync. Missing moves often turn up by
- * themselves within the first wait. The tracker can need 6 snapshots, so slow down only
- * after that. A cube that does not answer is asked slowly too.
+ * themselves within the first wait. The tracker can need 4 snapshots, so slow down only
+ * well after that. A cube that does not answer is asked slowly too.
  */
 const FIRST_ASK_MS = 500;
 const ASK_MS = 1000;
@@ -812,14 +812,6 @@ function trackedCube(tracking: Tracking, old: LabCube): Partial<LabCube> {
     discontinuities,
     lastReportMatched: old.lastReport?.source === "device" ? snapshotMatched : null,
   };
-}
-
-/**
- * A long sleep of the page counts as a reconnection, because the browser may have dropped
- * events: the state is not trusted, or joined to later moves, until the next snapshot.
- */
-function afterPause(tracking: Tracking): Tracking {
-  return track(tracking, { type: "connection", status: "connected", info: null, reason: null, seq: 0, hostReceivedMs: 0, deviceMs: null });
 }
 
 /** A saved address is used without asking, so say how to change it where it may be to blame. */

@@ -21,9 +21,12 @@
  * `device`, then `track` every event in order. Sync status is not in the file: tracking
  * works it out again, but counts `discontinuities` from 0 and does not know the reason
  * for the status at the start.
- * - With a `startState`, the result is the state that was recorded in `endState`. The
+ * - With a `startState`, the result is the state that was recorded in `endState`. One
  *   exception is an event that disagrees with moves from before the recording: the live
  *   session could notice that and say "lost", but a replay does not have those moves.
+ *   Another is a long sleep of the page. The live session then distrusts its state until
+ *   the next snapshot, but a sleep is not an event, so a replay does not know of it. If
+ *   very many turns went unseen meanwhile, a replay can stay on the state before them.
  * - Without one, the status is "unknown" until a snapshot. A move that the live session
  *   was holding when recording began is not in the file. So the replay can become
  *   "synced" at another event, and be "synced" on another state than the live session
