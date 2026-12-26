@@ -1,7 +1,8 @@
-import { memo } from "react";
+import { memo, useEffect, useState } from "react";
 import type { LabController, LabState } from "../../app/types";
 import { formatDuration } from "./format";
 import { describeStatus, statusInputs, type Tone } from "./status";
+import { CAUSE_TEXT, type Cause } from "./trouble";
 import { useLab } from "./useLab";
 
 const ICONS: Record<Tone, string> = { good: "✓", busy: "…", problem: "!", idle: "○" };
@@ -19,16 +20,38 @@ function recordingStage({ recording }: LabState): keyof typeof RECORDING_TEXT {
   return recording.status === "stopped" && recording.exported ? "saved" : recording.status;
 }
 
-export const StatusHeader = memo(function StatusHeader({ lab }: { lab: LabController }) {
+/** A snapshot often overtakes a move for a moment. Saying so each time would flicker. */
+const ARRIVING_DELAY_MS = 500;
+
+function useLasting(value: boolean): boolean {
+  const [lasting, setLasting] = useState(value);
+  useEffect(() => {
+    if (!value) return setLasting(false);
+    const timer = setTimeout(() => setLasting(true), ARRIVING_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [value]);
+  return value && lasting;
+}
+
+interface StatusHeaderProps {
+  lab: LabController;
+  /** What the notice is about, or null for no notice. */
+  cause: Cause | null;
+  breaks: number;
+  onCloseNotice: () => void;
+}
+
+export const StatusHeader = memo(function StatusHeader({ lab, cause, breaks, onCloseNotice }: StatusHeaderProps) {
   const inputs = useLab(lab, statusInputs);
+  const awaitingMoves = useLasting(inputs.awaitingMoves);
   const progress = useLab(lab, (state) => state.connection.progress);
   const name = useLab(lab, (state) => state.connection.deviceName);
   const stage = useLab(lab, recordingStage);
-  const { tone, title, next } = describeStatus(inputs);
+  const { tone, title, next } = describeStatus({ ...inputs, awaitingMoves }, cause !== null);
   const connecting = inputs.kind !== "replay" && inputs.connection === "connecting";
 
   return (
-    <header className="lab-header" data-tone={tone}>
+    <header className="lab-header" data-tone={tone} data-alarm={inputs.recording && (cause !== null || tone === "problem")}>
       <h1 className="lab-hidden">Smart Cube Lab</h1>
       <div className="lab-status" role="status" aria-label="Cube status">
         <span className="lab-icon" aria-hidden="true">
@@ -38,6 +61,23 @@ export const StatusHeader = memo(function StatusHeader({ lab }: { lab: LabContro
           <strong>{title}</strong>
           <p>{next}</p>
         </div>
+      </div>
+      <div className="lab-notice" data-shown={cause !== null}>
+        <div role="alert" aria-label="Tracking notice">
+          {cause && (
+            <p key={`${cause}${breaks}`}>
+              ! {CAUSE_TEXT[cause]}
+              {inputs.recording && " during this recording"}
+              {inputs.kind === "replay" && " in this replay"}.{breaks > 1 && ` ${breaks} breaks so far.`}
+              {inputs.recording && " You can carry on. It is still worth saving."}
+            </p>
+          )}
+        </div>
+        {cause && !inputs.recording && (
+          <button type="button" aria-label="Close tracking notice" onClick={onCloseNotice}>
+            OK
+          </button>
+        )}
       </div>
       {connecting && progress && <p className="lab-progress">{progress}</p>}
       <ul className="lab-chips" aria-label="Cube and recording">

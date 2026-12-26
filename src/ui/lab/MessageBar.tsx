@@ -15,7 +15,7 @@ export function MessageBar({ lab }: { lab: LabController }) {
           {message.kind === "problem" ? "!" : "i"}
         </span>
       )}
-      <div role="alert">{message?.kind === "problem" && text}</div>
+      <div role="alert" aria-label="Problem">{message?.kind === "problem" && text}</div>
       <div role="status" aria-label="Message">
         {message?.kind === "info" && text}
       </div>

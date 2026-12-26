@@ -1,37 +1,90 @@
 import { memo, useState } from "react";
-import type { LabController, LabState } from "../../app/types";
+import type { LabController } from "../../app/types";
 import type { CaptureCubeState, CaptureDetails } from "../../capture/types";
 import { formatDuration } from "./format";
+import { CheckButton, canRecord, useStartRecording } from "./StartRecording";
+import { CAUSE_TEXT, type Cause } from "./trouble";
 import { useLab } from "./useLab";
 
-function canRecord({ connection }: LabState): boolean {
-  return connection.status === "connected" && connection.kind !== "replay";
+interface RecordPanelProps {
+  lab: LabController;
+  /** The worst thing that happened to tracking during this recording. */
+  cause: Cause | null;
 }
 
-export const RecordPanel = memo(function RecordPanel({ lab }: { lab: LabController }) {
+export const RecordPanel = memo(function RecordPanel({ lab, cause }: RecordPanelProps) {
   const status = useLab(lab, (state) => state.recording.status);
   const exported = useLab(lab, (state) => state.recording.exported);
   const ready = useLab(lab, canRecord);
+  const synced = useLab(lab, (state) => state.cube.sync === "synced");
   const inReplay = useLab(lab, (state) => state.connection.kind === "replay");
-  let text = "Tap Start recording, then turn the cube.";
+  const [editing, setEditing] = useState(false);
+  // A change makes it unsaved, which shows the fields anyway. Saving then locks them again.
+  if (editing && !exported) setEditing(false);
+
+  let text = "Type a label, tap Start recording, then turn the cube.";
+  if (!synced) text = "! The cube is not in sync. Tap Check cube before you start.";
   if (!ready) text = "Connect a cube before you record.";
   if (inReplay) text = "Leave the replay and connect a cube before you record.";
   if (status === "recording") text = "Recording. Tap Stop recording when you are done.";
   if (status === "stopped") {
-    text = exported ? "✓ Saved as a file. A new recording replaces this one." : "! Not saved yet. Tap Save file to keep it.";
+    text = exported ? "✓ Saved as a file. Tap New recording for the next test." : "! Not saved yet. Tap Save file to keep it.";
   }
   return (
     <section className="lab-panel" data-panel="record" aria-labelledby="lab-record-title">
       <h2 id="lab-record-title">Record</h2>
       <p>{text}</p>
+      {status !== "none" && <Breaks lab={lab} cause={cause} />}
       {status !== "none" && <Totals lab={lab} />}
-      <DetailField lab={lab} field="label" name="Label" hint="Such as: slow M slices" />
-      <DetailField lab={lab} field="expectedAlgorithm" name="Moves you plan to do" hint="Such as: R U R' U'" />
-      <DetailField lab={lab} field="notes" name="Notes" hint="Anything odd that happened" />
+      {status === "stopped" && exported && !editing ? (
+        <SavedDetails lab={lab} onEdit={() => setEditing(true)} />
+      ) : (
+        <>
+          {editing && <p>You are changing the saved recording. Save the file again afterwards.</p>}
+          <DetailField lab={lab} field="label" name="Label" hint="Such as: slow M slices" />
+          <DetailField lab={lab} field="expectedAlgorithm" name="Moves you plan to do" hint="Such as: R U R' U'" />
+          <DetailField lab={lab} field="notes" name="Notes" hint="Anything odd that happened" />
+        </>
+      )}
       <p className="lab-small">Files leave out the cube's name and address. Text you type here is kept.</p>
     </section>
   );
 });
+
+/** Stays with the recording until it is replaced or thrown away. */
+function Breaks({ lab, cause }: RecordPanelProps) {
+  const breaks = useLab(lab, (state) => state.recording.discontinuities);
+  if (breaks === 0 && !cause) return null;
+  return (
+    <p className="lab-warn">
+      ! {CAUSE_TEXT[cause ?? "missed"]} during this recording. It is still worth saving. Say what you did in the notes.
+    </p>
+  );
+}
+
+/** Not in fields, so that typing the next label cannot change this one. */
+function SavedDetails({ lab, onEdit }: { lab: LabController; onEdit: () => void }) {
+  const details = useLab(lab, ({ recording }) => ({
+    Label: recording.label,
+    "Planned moves": recording.expectedAlgorithm,
+    Notes: recording.notes,
+  }));
+  return (
+    <>
+      <dl className="lab-facts" aria-label="Saved details">
+        {Object.entries(details).map(([name, value]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{value ?? "None"}</dd>
+          </div>
+        ))}
+      </dl>
+      <button type="button" onClick={onEdit}>
+        Edit saved details
+      </button>
+    </>
+  );
+}
 
 function stateText(state: CaptureCubeState | null): string {
   if (!state) return "! Not known";
@@ -42,6 +95,7 @@ function stateText(state: CaptureCubeState | null): string {
 function Totals({ lab }: { lab: LabController }) {
   const time = useLab(lab, (state) => formatDuration(state.recording.durationMs));
   const count = useLab(lab, (state) => state.recording.eventCount);
+  const breaks = useLab(lab, (state) => state.recording.discontinuities);
   const start = useLab(lab, (state) => stateText(state.recording.startState));
   const end = useLab(lab, (state) =>
     state.recording.status === "recording" ? "Known when you stop" : stateText(state.recording.endState),
@@ -55,6 +109,10 @@ function Totals({ lab }: { lab: LabController }) {
       <div>
         <dt>Events</dt>
         <dd>{count}</dd>
+      </div>
+      <div>
+        <dt>Breaks in tracking</dt>
+        <dd>{breaks === 0 ? "None" : `! ${breaks}`}</dd>
       </div>
       <div>
         <dt>Cube at start</dt>
@@ -106,19 +164,23 @@ export function RecordActions({ lab }: { lab: LabController }) {
   const status = useLab(lab, (state) => state.recording.status);
   const exported = useLab(lab, (state) => state.recording.exported);
   const ready = useLab(lab, canRecord);
+  const { start, question } = useStartRecording(lab);
   const [asking, setAsking] = useState(false);
+  if (asking && (exported || status === "none")) setAsking(false);
   const { actions } = lab;
 
   if (status === "none") {
+    if (question) return question;
     return (
       <div className="lab-actions">
-        <button type="button" className="lab-primary" disabled={!ready} onClick={() => actions.startRecording()}>
+        <button type="button" className="lab-primary" disabled={!ready} onClick={start}>
           Start recording
         </button>
+        <CheckButton lab={lab} />
       </div>
     );
   }
-  if (asking && !exported) {
+  if (asking) {
     // "Keep it" is where "Throw away" was, so a double tap cannot lose a recording.
     return (
       <div role="group" aria-labelledby="lab-discard">
@@ -151,8 +213,9 @@ export function RecordActions({ lab }: { lab: LabController }) {
           Stop recording
         </button>
       )}
+      {status === "recording" && <CheckButton key="check" lab={lab} />}
       {status === "stopped" && exported && (
-        <button key="new" type="button" className="lab-primary" disabled={!ready} onClick={() => actions.startRecording()}>
+        <button key="new" type="button" className="lab-primary" onClick={() => actions.discardRecording()}>
           New recording
         </button>
       )}

@@ -19,7 +19,7 @@ export function turnFacelets(facelets: string, move: QuarterTurn): string {
 }
 
 export const emptyState: LabState = {
-  connection: { kind: null, status: "disconnected", progress: null, deviceName: null, info: null },
+  connection: { kind: null, status: "disconnected", progress: null, deviceName: null, info: null, endReason: null },
   macPrompt: null,
   cube: {
     current: null,
@@ -45,6 +45,7 @@ export const emptyState: LabState = {
     durationMs: 0,
     startState: null,
     endState: null,
+    discontinuities: 0,
     exported: false,
   },
   replay: {
@@ -137,7 +138,7 @@ const now: CaptureCubeState = { facelets: scrambled, source: "device", deviceSer
 const samples = Array.from({ length: 50 }, (_, i) => gyroSample(i));
 
 function connection(parts: Partial<LabConnection>): LabConnection {
-  return { kind: "bluetooth", status: "connected", progress: null, deviceName: NAME, info: infoOf("bluetooth"), ...parts };
+  return { kind: "bluetooth", status: "connected", progress: null, deviceName: NAME, info: infoOf("bluetooth"), endReason: null, ...parts };
 }
 
 const connected: LabState = {
@@ -165,7 +166,7 @@ const withCube = (parts: Partial<LabCube>): LabState => ({ ...connected, cube: {
 function ended(reason: ConnectionEvent["reason"]): LabState {
   return {
     ...withCube({ sync: "lost", syncReason: "disconnected", missedMoves: null }),
-    connection: connection({ status: "disconnected", info: null }),
+    connection: connection({ status: "disconnected", info: null, endReason: reason }),
     batteryPercent: null,
     gyro: null,
     log: { events: [...history, connectionEvent(19, { reason })], gyro: samples },
@@ -177,6 +178,9 @@ const connecting: LabState = {
   connection: connection({ status: "connecting", info: null, progress: "Reading the cube's address" }),
   log: { events: [connectionEvent(0, { status: "connecting" })], gyro: [] },
 };
+
+/** The cube's report differed from our state, and we adopted it. */
+const disagreed: Partial<LabCube> = { syncReason: "snapshot-mismatch", lastReportMatched: false, discontinuities: 1 };
 
 const recording = (parts: Partial<LabRecording>): LabState => ({
   ...connected,
@@ -224,18 +228,26 @@ export const scenarios = {
     log: { events: history.slice(0, 2), gyro: [] },
   },
   connected,
+  unreadable: {
+    ...connected,
+    cube: { ...emptyState.cube, syncReason: "invalid-facelets" },
+    gyro: null,
+    log: { events: history.slice(0, 2), gyro: [] },
+  },
+  disagreed: withCube(disagreed),
   "moves-arriving": withCube({ missedMoves: 1, lastReportMatched: null }),
   "out-of-sync": withCube({ sync: "lost", syncReason: "missing-moves", missedMoves: 2 }),
   unanswered: withCube({ request: "unanswered" }),
   "lost-connection": ended("lost"),
   failed: {
     ...emptyState,
-    connection: connection({ status: "disconnected", info: null }),
+    connection: connection({ status: "disconnected", info: null, endReason: "failed" }),
     log: { events: [connectionEvent(0, { status: "connecting" }), connectionEvent(1, { reason: "failed" })], gyro: [] },
     message: { id: 2, kind: "problem", text: "The cube did not answer in time." },
   },
   cancelled: {
     ...emptyState,
+    connection: connection({ status: "disconnected", info: null, endReason: "cancelled" }),
     log: { events: [connectionEvent(0, { status: "connecting" }), connectionEvent(1, { reason: "cancelled" })], gyro: [] },
   },
   simulated: {
@@ -247,8 +259,22 @@ export const scenarios = {
     log: { events: [], gyro: [] },
   },
   recording: recording({}),
+  "recording-disagreed": { ...recording({ discontinuities: 1 }), cube: withCube(disagreed).cube },
+  "recording-out-of-sync": {
+    ...recording({}),
+    cube: withCube({ sync: "lost", syncReason: "missing-moves", missedMoves: 2 }).cube,
+  },
+  "recording-simulated-lost": {
+    ...ended("lost"),
+    connection: connection({ kind: "simulated", deviceName: null, status: "disconnected", info: null, endReason: "lost" }),
+    recording: recording({}).recording,
+  },
   "recording-lost": { ...ended("lost"), recording: recording({}).recording },
   "recording-stopped": recording({ status: "stopped", endState: now }),
+  "recording-stopped-disagreed": {
+    ...recording({ status: "stopped", endState: now, discontinuities: 1 }),
+    cube: withCube(disagreed).cube,
+  },
   "recording-saved": {
     ...recording({ status: "stopped", endState: now, exported: true }),
     message: { id: 3, kind: "info", text: "Saved to your downloads." },

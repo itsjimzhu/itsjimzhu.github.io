@@ -6,7 +6,10 @@ import { MacPrompt } from "./MacPrompt";
 import { MessageBar } from "./MessageBar";
 import { RecordActions, RecordPanel } from "./RecordPanel";
 import { LoadButton, ReplayActions, ReplayPanel } from "./ReplayPanel";
+import { CheckButton, useStartRecording } from "./StartRecording";
 import { StatusHeader } from "./StatusHeader";
+import { useDoubleTapGuard } from "./taps";
+import { useTrouble } from "./trouble";
 import { useLab } from "./useLab";
 import "./lab.css";
 
@@ -21,14 +24,20 @@ type Tab = keyof typeof TABS;
 export function Lab({ lab }: { lab: LabController }) {
   const [tab, setTab] = useState<Tab>("cube");
   const macPrompt = useLab(lab, (state) => state.macPrompt);
+  const connected = useLab(lab, (state) => state.connection.status === "connected");
+  // Kept only until it works, so that a retry can show it.
+  const [lastMac, setLastMac] = useState("");
+  if (connected && lastMac) setLastMac("");
+  const trouble = useTrouble(lab);
+  const guard = useDoubleTapGuard();
   return (
-    <div className="lab">
+    <div className="lab" onClickCapture={guard}>
       <div className="lab-screen" data-tab={tab} inert={macPrompt !== null}>
-        <StatusHeader lab={lab} />
+        <StatusHeader lab={lab} cause={trouble.cause} breaks={trouble.breaks} onCloseNotice={trouble.close} />
         <div className="lab-panels">
           <CubePanel lab={lab} />
           <LogPanel lab={lab} />
-          <RecordPanel lab={lab} />
+          <RecordPanel lab={lab} cause={trouble.recordingCause} />
           <ReplayPanel lab={lab} />
         </div>
         <footer className="lab-dock">
@@ -49,7 +58,7 @@ export function Lab({ lab }: { lab: LabController }) {
           </nav>
         </footer>
       </div>
-      {macPrompt && <MacPrompt lab={lab} prompt={macPrompt} />}
+      {macPrompt && <MacPrompt lab={lab} prompt={macPrompt} lastMac={lastMac} onSubmitMac={setLastMac} />}
     </div>
   );
 }
@@ -76,14 +85,16 @@ function Actions({ lab, tab, onShow }: ActionsProps) {
 }
 
 function CubeActions({ lab, withTurns, onSave }: { lab: LabController; withTurns: boolean; onSave: () => void }) {
-  const { kind, status, info } = useLab(lab, (state) => state.connection);
-  const request = useLab(lab, (state) => state.cube.request);
+  const { kind, status } = useLab(lab, (state) => state.connection);
   const recording = useLab(lab, ({ recording: { status: stage, exported } }) => (exported ? "none" : stage));
+  const { start, question } = useStartRecording(lab);
   const { actions } = lab;
 
   if (status === "connecting") {
+    // Cancel is on the right, away from Connect cube, so it can work at once.
     return (
       <div className="lab-actions">
+        <span className="lab-gap" />
         <button key="cancel" type="button" onClick={() => actions.disconnect()}>
           Cancel
         </button>
@@ -96,6 +107,8 @@ function CubeActions({ lab, withTurns, onSave }: { lab: LabController; withTurns
     </button>
   );
   if (status === "disconnected") {
+    // A simulated cube cannot come back, and a new cube would end its recording.
+    if (kind === "simulated" && recording === "recording") return <div className="lab-actions">{stop}</div>;
     return (
       <div className="lab-actions">
         <button key="connect" type="button" className="lab-primary" onClick={() => actions.connect()}>
@@ -111,13 +124,14 @@ function CubeActions({ lab, withTurns, onSave }: { lab: LabController; withTurns
       </div>
     );
   }
+  if (question) return question;
   return (
     <>
       {withTurns && kind === "simulated" && <TurnPad lab={lab} />}
       <div className="lab-actions">
         {recording === "recording" && stop}
         {recording === "none" && (
-          <button key="record" type="button" className="lab-primary" onClick={() => actions.startRecording()}>
+          <button key="record" type="button" className="lab-primary" onClick={start}>
             Start recording
           </button>
         )}
@@ -126,11 +140,7 @@ function CubeActions({ lab, withTurns, onSave }: { lab: LabController; withTurns
             Save recording
           </button>
         )}
-        {info?.capabilities.commands.requestFacelets && (
-          <button key="check" type="button" aria-busy={request === "waiting"} onClick={() => actions.requestState()}>
-            {request === "waiting" ? "Checking…" : "Check cube"}
-          </button>
-        )}
+        <CheckButton key="check" lab={lab} />
         <button key="disconnect" type="button" onClick={() => actions.disconnect()}>
           Disconnect
         </button>

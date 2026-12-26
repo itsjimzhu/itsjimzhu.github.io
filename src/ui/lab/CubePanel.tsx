@@ -1,8 +1,10 @@
-import { memo } from "react";
+import { memo, useEffect, useState } from "react";
 import type { LabController, LabState } from "../../app/types";
+import type { DeviceKind, GyroEvent } from "../../device/types";
 import { SOLVED_FACELETS } from "../../cube/facelets";
 import { FACES } from "../../cube/moves";
 import { CubeNet } from "./CubeNet";
+import { MacHelp } from "./MacPrompt";
 import { useLab } from "./useLab";
 
 export const CubePanel = memo(function CubePanel({ lab }: { lab: LabController }) {
@@ -12,6 +14,7 @@ export const CubePanel = memo(function CubePanel({ lab }: { lab: LabController }
         Cube
       </h2>
       <Picture lab={lab} />
+      <AddressHelp lab={lab} />
       <LastMove lab={lab} />
       <Tracking lab={lab} />
       <Gyro lab={lab} />
@@ -20,18 +23,42 @@ export const CubePanel = memo(function CubePanel({ lab }: { lab: LabController }
   );
 });
 
+const PICTURE_OF: Record<DeviceKind, string> = {
+  bluetooth: "Live cube",
+  simulated: "Simulated cube",
+  replay: "Recorded cube",
+};
+
 function Picture({ lab }: { lab: LabController }) {
   const facelets = useLab(lab, (state) => state.cube.current?.facelets ?? null);
   const sync = useLab(lab, (state) => state.cube.sync);
+  const kind = useLab(lab, (state) => state.connection.kind);
   const trusted = facelets !== null && sync === "synced";
   let caption = "No cube state yet";
-  if (facelets) caption = trusted ? "Live cube" : "! Last known state. It may be wrong.";
-  if (trusted && facelets === SOLVED_FACELETS) caption = "Live cube: solved";
+  if (facelets) caption = trusted ? PICTURE_OF[kind ?? "bluetooth"] : "! Last known state. It may be wrong.";
+  if (trusted && facelets === SOLVED_FACELETS) caption += ": solved";
   return (
     <figure className="lab-picture" data-trusted={trusted}>
       <CubeNet facelets={facelets} />
-      <figcaption>{caption}</figcaption>
+      <figcaption>
+        {caption}
+        {facelets && kind === "bluetooth" && (
+          <span className="lab-small">To compare, hold your cube with white on top and green in front.</span>
+        )}
+      </figcaption>
     </figure>
+  );
+}
+
+/** Here too, because the address has to be looked up while no cube is connected. */
+function AddressHelp({ lab }: { lab: LabController }) {
+  const shown = useLab(lab, ({ connection: { kind, status } }) => status === "disconnected" && kind !== "replay");
+  if (!shown) return null;
+  return (
+    <details className="lab-details">
+      <summary>Find your cube's MAC address</summary>
+      <MacHelp />
+    </details>
   );
 }
 
@@ -52,10 +79,11 @@ function LastMove({ lab }: { lab: LabController }) {
   );
 }
 
-function reportText({ lastReport, lastReportMatched }: LabState["cube"]): string {
+function reportText({ lastReport, lastReportMatched, sync }: LabState["cube"]): string {
   if (!lastReport) return "None yet";
   if (lastReport.source !== "device") return "From software, so it proves nothing";
   if (lastReportMatched === null) return "Received, nothing to compare";
+  if (lastReportMatched && sync !== "synced") return "Matched, but that was before sync was lost";
   return lastReportMatched ? "✓ Matched our moves" : "! Did not match our moves";
 }
 
@@ -95,10 +123,23 @@ function gyroRate({ log }: LabState): number | null {
   return span > 0 ? Math.round(((times.length - 1) * 1000) / span) : null;
 }
 
+/** Samples normally come many times a second. */
+const GYRO_STOPPED_MS = 1000;
+
+function useStopped(gyro: GyroEvent | null): boolean {
+  const [last, setLast] = useState<GyroEvent | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setLast(gyro), GYRO_STOPPED_MS);
+    return () => clearTimeout(timer);
+  }, [gyro]);
+  return gyro !== null && last === gyro;
+}
+
 /** The only part of this panel that gyro samples render again. */
 function Gyro({ lab }: { lab: LabController }) {
   const gyro = useLab(lab, (state) => state.gyro);
   const rate = useLab(lab, gyroRate);
+  const stopped = useStopped(gyro);
   const supported = useLab(lab, (state) => state.connection.info?.capabilities.gyro ?? null);
   if (!gyro) {
     return (
@@ -123,7 +164,7 @@ function Gyro({ lab }: { lab: LabController }) {
           {angularVelocity
             ? (["x", "y", "z"] as const).map((axis) => `${axis} ${angularVelocity[axis].toFixed(1)}`).join(", ")
             : "not reported"}
-          {rate !== null && `. About ${rate} samples a second`}
+          {stopped ? ". No new samples now" : rate !== null && `. About ${rate} samples a second`}
         </p>
       </div>
     </>

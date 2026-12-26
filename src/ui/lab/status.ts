@@ -1,4 +1,5 @@
 import type { LabState } from "../../app/types";
+import type { SyncReason } from "../../device/types";
 
 /** Shown with an icon and words as well as a colour. */
 export type Tone = "good" | "busy" | "problem" | "idle";
@@ -11,12 +12,11 @@ export interface Status {
 }
 
 /** The parts of `LabState` that decide the status, and nothing that changes often. */
-export function statusInputs(state: LabState) {
-  const { connection, cube, replay, recording } = state;
+export function statusInputs({ connection, cube, replay, recording }: LabState) {
   return {
     kind: connection.kind,
     connection: connection.status,
-    ended: connection.status === "disconnected" ? endReason(state) : null,
+    ended: connection.endReason,
     sync: cube.sync,
     reason: cube.syncReason,
     request: cube.request,
@@ -29,22 +29,21 @@ export function statusInputs(state: LabState) {
 
 export type StatusInputs = ReturnType<typeof statusInputs>;
 
-/** `LabConnection` does not say why a connection ended, but the log does. */
-function endReason({ log }: LabState) {
-  for (let i = log.events.length - 1; i >= 0; i--) {
-    const event = log.events[i];
-    if (event.type === "connection") return event.reason;
-  }
-  return null;
-}
+/** Titles while out of sync. A reason that is not listed says just "Out of sync". */
+const LOST_BECAUSE: Partial<Record<SyncReason, string>> = {
+  "missing-moves": "Out of sync: moves were missed",
+  "snapshot-mismatch": "Out of sync: the cube disagrees",
+  "invalid-facelets": "Out of sync: unreadable state",
+};
 
-export function describeStatus(s: StatusInputs): Status {
+/** `broke` means that a notice about a disagreement or a break is showing. */
+export function describeStatus(s: StatusInputs, broke: boolean): Status {
   if (s.kind === "replay") return describeReplay(s);
   if (s.connection === "connecting") {
     return { tone: "busy", title: "Connecting", next: "Pick your cube if Chrome asks. Keep it close and turn a face to wake it." };
   }
   if (s.connection === "disconnected") return describeEnd(s);
-  return describeSync(s);
+  return describeSync(s, broke);
 }
 
 function describeReplay({ replay }: StatusInputs): Status {
@@ -57,6 +56,14 @@ function describeReplay({ replay }: StatusInputs): Status {
 
 function describeEnd(s: StatusInputs): Status {
   const carryOn = s.recording ? " The recording is still running." : "";
+  if (s.kind === "simulated" && s.recording) {
+    // Any new cube, even a simulated one, would end the recording.
+    return {
+      tone: "problem",
+      title: s.ended === "lost" ? "Connection lost" : "No cube connected",
+      next: `Tap Stop recording and save it before you use another cube.${carryOn}`,
+    };
+  }
   if (s.ended === "lost" && s.kind === "simulated") {
     return { tone: "problem", title: "Connection lost", next: `Tap Connect cube, or start a new simulated cube.${carryOn}` };
   }
@@ -80,7 +87,7 @@ function describeEnd(s: StatusInputs): Status {
   return { tone: "idle", title: "No cube connected", next: `Turn a face to wake your cube, then tap Connect cube.${carryOn}` };
 }
 
-function describeSync(s: StatusInputs): Status {
+function describeSync(s: StatusInputs, broke: boolean): Status {
   if (s.request === "unanswered") {
     return {
       tone: "problem",
@@ -90,6 +97,7 @@ function describeSync(s: StatusInputs): Status {
   }
   if (s.sync === "synced") {
     if (s.awaitingMoves) return { tone: "busy", title: "In sync, moves still arriving", next: "Wait a moment before you start." };
+    if (broke) return { tone: "problem", title: "In sync again", next: "The picture now shows what the cube reported." };
     return { tone: "good", title: "Connected and in sync", next: "Turn the cube. The picture should follow." };
   }
   if (!s.canAsk) {
@@ -100,6 +108,15 @@ function describeSync(s: StatusInputs): Status {
     };
   }
   const waiting = s.request === "waiting";
+  if (s.sync === "unknown" && s.reason === "invalid-facelets") {
+    return {
+      tone: "problem",
+      title: "The cube's state could not be read",
+      next: waiting
+        ? "Hold the cube still. Asking it again."
+        : "Hold the cube still, then tap Check cube. If that keeps failing, disconnect and connect again.",
+    };
+  }
   if (s.sync === "unknown" || s.reason === "disconnected") {
     return {
       tone: "busy",
@@ -107,16 +124,9 @@ function describeSync(s: StatusInputs): Status {
       next: waiting ? "Hold the cube still for a moment." : "Hold the cube still, then tap Check cube.",
     };
   }
-  const why = {
-    "missing-moves": "Out of sync: moves were missed",
-    "snapshot-mismatch": "Out of sync: the cube disagrees",
-    "invalid-facelets": "Out of sync: unreadable state",
-    snapshot: "Out of sync",
-    connected: "Out of sync",
-  };
   return {
     tone: "problem",
-    title: s.reason ? why[s.reason] : "Out of sync",
+    title: (s.reason && LOST_BECAUSE[s.reason]) ?? "Out of sync",
     next: waiting ? "Stop turning. Asking the cube for its state." : "Stop turning, then tap Check cube.",
   };
 }

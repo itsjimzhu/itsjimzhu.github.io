@@ -49,7 +49,7 @@ body:has(.lab) { margin: 0; }
 .lab :is(button, input, textarea, summary):focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 
 /* Status */
-.lab-header { padding: 0.6rem 1rem; border-bottom: 0.3rem solid var(--grey); background: #f3f4f6; }
+.lab-header { flex: none; max-height: 45%; overflow-y: auto; padding: 0.6rem 1rem; border-bottom: 0.3rem solid var(--grey); background: #f3f4f6; }
 .lab-header:is([data-tone="good"], [data-tone="busy"]) { border-color: var(--blue); background: var(--blue-pale); }
 .lab-header[data-tone="problem"] { border-color: var(--orange); background: var(--orange-pale); }
 .lab-status { display: flex; gap: 0.75rem; align-items: flex-start; }
@@ -69,6 +69,14 @@ body:has(.lab) { margin: 0; }
 :is([data-tone="good"], [data-tone="busy"], [data-kind="info"]) > * .lab-icon, [data-kind="info"] > .lab-icon { background: var(--blue); }
 [data-tone="problem"] > * .lab-icon, [data-kind="problem"] > .lab-icon { background: var(--orange-dark); }
 .lab-progress { margin-top: 0.25rem !important; padding-left: 2.75rem !important; font-weight: 600; }
+/* A recording in trouble must be noticed from arm's length: the whole header is filled. */
+.lab-header[data-alarm="true"] { color: #fff; border-color: var(--ink); background: var(--orange-dark); }
+.lab-header[data-alarm="true"] .lab-icon { color: var(--orange-dark); background: #fff; }
+.lab-header[data-alarm="true"] .lab-chips { color: var(--ink); }
+.lab-notice { display: none; align-items: center; gap: 0.6rem; margin-top: 0.4rem; padding: 0.4rem 0.6rem; font-weight: 600; background: #fff; border: 3px solid var(--orange); border-radius: 0.6rem; }
+.lab-notice[data-shown="true"] { display: flex; }
+.lab-notice > [role="alert"] { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+[data-alarm="true"] > .lab-notice { font-size: 1.25rem; color: var(--ink); }
 .lab-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem !important; }
 .lab-chips:empty { display: none; }
 .lab .lab-chips li { padding: 0.1rem 0.6rem; font-size: 0.9rem; background: #fff; border: 1px solid var(--grey); border-radius: 1rem; }
@@ -92,6 +100,7 @@ body:has(.lab) { margin: 0; }
 
 .lab-picture { width: 100%; max-width: 30rem; }
 .lab-picture figcaption { margin-top: 0.4rem; font-weight: 600; text-align: center; }
+.lab-picture figcaption > span { display: block; font-weight: 400; }
 /* Without the 0, letters stop the columns shrinking and the net is too wide for a small phone. */
 .lab-net { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2px; line-height: 1; }
 .lab-net span {
@@ -125,6 +134,11 @@ body:has(.lab) { margin: 0; }
 .lab-axes dd { font-size: 1.15rem; font-weight: 600; }
 .lab-details summary { min-height: 48px; padding: 0.75rem 0; font-weight: 600; }
 
+.lab-help { display: grid; gap: 0.5rem; }
+.lab .lab-help ol { display: grid; gap: 0.4rem; padding-left: 1.5rem; list-style: decimal; }
+.lab-help code { overflow-wrap: anywhere; user-select: all; }
+.lab-warn { padding: 0.5rem 0.6rem !important; font-weight: 600; background: var(--orange-pale); border: 3px solid var(--orange); border-radius: 0.6rem; }
+
 .lab-moves { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .lab-moves :is(th, td) { padding: 0.35rem 0.25rem; text-align: right; border-bottom: 1px solid var(--line); }
 .lab-moves :is(th, td):first-child { text-align: left; }
@@ -151,17 +165,19 @@ body:has(.lab) { margin: 0; }
 .lab-position progress { width: 100%; height: 1rem; accent-color: var(--blue); }
 
 /* Controls, at the bottom for the thumb */
-.lab-dock { display: grid; gap: 0.5rem; padding: 0.5rem 0.75rem; border-top: 1px solid var(--line); background: #fff; }
+.lab-dock { flex: none; max-height: 60%; overflow-y: auto; display: grid; gap: 0.5rem; padding: 0.5rem 0.75rem; border-top: 1px solid var(--line); background: #fff; }
 .lab-actions, .lab-choices { display: flex; gap: 0.5rem; }
-.lab :is(.lab-actions, .lab-choices, .lab-tabs) > button { flex: 1 1 0; }
-.lab .lab-actions > button { min-height: 56px; }
+.lab :is(.lab-actions, .lab-choices, .lab-tabs) > :is(button, .lab-gap) { flex: 1 1 0; }
+/* With large text, a button moves to the next line before it gets too wide. */
+.lab-actions, .lab-choices, .lab-tabs { flex-wrap: wrap; }
+.lab .lab-actions > button { min-width: min-content; min-height: 56px; }
 .lab-dock [role="group"] > p { margin-bottom: 0.5rem; }
 .lab-choices > button[aria-pressed="true"] { color: #fff; background: var(--blue); border-color: var(--blue); }
 .lab-choices > button[aria-pressed="true"]::before { content: "✓ "; }
 .lab-turns { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.35rem; }
 .lab .lab-turns > button { min-width: 0; padding: 0; font-size: 1.3rem; }
 .lab-tabs { display: flex; gap: 0.25rem; }
-.lab .lab-tabs > button { min-height: 48px; border-color: transparent; border-radius: 0; border-bottom: 4px solid transparent; }
+.lab .lab-tabs > button { flex-basis: auto; min-height: 48px; padding-inline: 0; border-color: transparent; border-radius: 0; border-bottom: 4px solid transparent; }
 .lab .lab-tabs > [aria-current] { color: var(--blue); border-bottom-color: var(--blue); }
 
 .lab-message { display: none; align-items: center; gap: 0.6rem; padding: 0.4rem 0.6rem; border: 2px solid var(--blue); border-radius: 0.6rem; background: var(--blue-pale); }
@@ -174,7 +190,15 @@ body:has(.lab) { margin: 0; }
 .lab-dialog { display: grid; gap: 0.75rem; max-width: 32rem; margin: 0 auto; padding: 1rem; background: #fff; border-radius: 0 0 1rem 1rem; }
 .lab-dialog [id] { display: grid; gap: 0.5rem; }
 
-@media (min-width: 900px) {
+/* A phone on its side: the status and controls go beside the panel, not above and below it. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .lab-screen { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 22rem); }
+  .lab-panels { grid-area: 1 / 1 / 3 / 2; }
+  .lab-header { max-height: 45vh; }
+  .lab-dock { max-height: none; align-content: safe end; }
+}
+
+@media (min-width: 900px) and (min-height: 481px) {
   .lab-screen { max-width: 76rem; margin: 0 auto; }
   /* The cube is always on the left. The log is beside it unless another section is open. */
   .lab .lab-panel[data-panel="cube"], [data-tab="cube"] [data-panel="log"] { display: flex; }

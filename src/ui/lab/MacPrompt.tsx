@@ -2,9 +2,35 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { LabController, LabMacPrompt } from "../../app/types";
 import { MessageBar } from "./MessageBar";
 
+/** Follows the GAN MAC address FAQ: https://gist.github.com/afedotov/52057533a8b27a0277598160c384ae71 */
+export function MacHelp({ connecting, deviceName }: { connecting?: boolean; deviceName?: string | null }) {
+  return (
+    <div className="lab-help">
+      <ol>
+        {connecting && <li>Tap Cancel first. A connected cube may not show up in a scan.</li>}
+        <li>Turn a face to wake the cube, and close other cube apps.</li>
+        <li>
+          Open a new Chrome tab. Copy this address into it: <code>chrome://bluetooth-internals/#devices</code>
+        </li>
+        <li>Start a scan. Find {deviceName ?? "your cube's name"} and copy what is in the Address column.</li>
+        <li>Come back here, tap Connect cube, and paste it when asked.</li>
+      </ol>
+      <p>If that page does not work on your phone, the free Android app nRF Connect can also scan and show the address.</p>
+    </div>
+  );
+}
+
+interface MacPromptProps {
+  lab: LabController;
+  prompt: LabMacPrompt;
+  /** What was entered last time, to check on a retry. */
+  lastMac: string;
+  onSubmitMac: (mac: string) => void;
+}
+
 /** At the top of the screen, so the on-screen keyboard does not cover it. */
-export function MacPrompt({ lab, prompt }: { lab: LabController; prompt: LabMacPrompt }) {
-  const [mac, setMac] = useState("");
+export function MacPrompt({ lab, prompt, lastMac, onSubmitMac }: MacPromptProps) {
+  const [mac, setMac] = useState(prompt.isRetry ? lastMac : "");
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
 
@@ -31,6 +57,7 @@ export function MacPrompt({ lab, prompt }: { lab: LabController; prompt: LabMacP
         aria-describedby={`${id}-help`}
         onSubmit={(event) => {
           event.preventDefault();
+          onSubmitMac(mac.trim());
           lab.actions.submitMac(mac.trim());
         }}
       >
@@ -38,8 +65,12 @@ export function MacPrompt({ lab, prompt }: { lab: LabController; prompt: LabMacP
         <div id={`${id}-help`}>
           {prompt.isRetry && <p>! The last address may be wrong. Check it and try again.</p>}
           <p>
-            {prompt.deviceName ? `${prompt.deviceName} needs` : "The cube needs"} its address to connect. It stays in this
-            browser and is left out of recordings.
+            {prompt.deviceName ? `${prompt.deviceName} needs` : "The cube needs"} its address to connect. This browser
+            remembers it only after a connection succeeds. It is left out of recordings.
+          </p>
+          <p>
+            <strong>Do not have it?</strong> Tap Cancel first, find and copy the address, then connect again. The steps are
+            below, and on the Cube screen after you cancel.
           </p>
         </div>
         <label className="lab-field">
@@ -57,6 +88,17 @@ export function MacPrompt({ lab, prompt }: { lab: LabController; prompt: LabMacP
             enterKeyHint="go"
           />
         </label>
+        {mac !== "" && (
+          <button
+            type="button"
+            onClick={() => {
+              setMac("");
+              input.current?.focus();
+            }}
+          >
+            Clear the address
+          </button>
+        )}
         <MessageBar lab={lab} />
         <div className="lab-actions">
           <button type="submit" className="lab-primary" disabled={mac.trim() === ""}>
@@ -68,10 +110,7 @@ export function MacPrompt({ lab, prompt }: { lab: LabController; prompt: LabMacP
         </div>
         <details className="lab-details">
           <summary>Where to find it</summary>
-          <p>
-            In Chrome, open <code>chrome://bluetooth-internals/#devices</code>, start a scan, and look for the cube's name.
-            Its address is beside it.
-          </p>
+          <MacHelp connecting deviceName={prompt.deviceName} />
         </details>
       </form>
     </div>

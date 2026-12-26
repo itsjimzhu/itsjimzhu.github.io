@@ -25,6 +25,7 @@ const noButton = (name: string | RegExp) => expect(screen.queryByRole("button", 
 const tap = (name: string | RegExp) => userEvent.click(button(name));
 const open = (tab: "Cube" | "Log" | "Record" | "Replay") =>
   userEvent.click(within(screen.getByRole("navigation", { name: "Lab sections" })).getByRole("button", { name: tab }));
+const caption = () => document.querySelector("figcaption")!.textContent;
 const status = () => screen.getByRole("status", { name: "Cube status" }).textContent;
 
 /** Checks the calls so far, then forgets them. */
@@ -89,7 +90,7 @@ describe("cube", () => {
     show("connected");
     const net = screen.getByRole("img", { name: /^Cube stickers\. Up: / });
     expect(net.textContent).toHaveLength(54);
-    expect(screen.getByText("Live cube")).toBeTruthy();
+    expect(caption()).toBe("Live cubeTo compare, hold your cube with white on top and green in front.");
     expect(screen.getByText("Last move").nextSibling?.textContent).toBe("U'");
     expect(screen.getByText("Moves missing now").nextSibling?.textContent).toBe("0");
     expect(screen.getByText("Breaks in tracking").nextSibling?.textContent).toBe("0");
@@ -123,7 +124,7 @@ describe("cube", () => {
 
   test("an untrusted or missing state is marked in words", () => {
     const lab = show("out-of-sync");
-    expect(screen.getByText("! Last known state. It may be wrong.")).toBeTruthy();
+    expect(caption()).toContain("! Last known state. It may be wrong.");
     act(() => lab.set({ cube: emptyState.cube }));
     expect(screen.getByText("No cube state yet")).toBeTruthy();
     expect(screen.getByRole("img", { name: "Blank cube" })).toBeTruthy();
@@ -201,10 +202,14 @@ describe("log", () => {
 
 describe("actions", () => {
   test("connect, and use a simulated cube", async () => {
-    const lab = show("empty");
+    const lab = show("failed");
     await tap("Connect cube");
+    expect(screen.queryByText("The cube did not answer in time.")).toBeNull();
+    await tap("Cancel");
+    expect(status()).toContain("Connecting cancelled");
+    expectCalls(lab, ["connect"], ["disconnect"]);
     await tap("Use simulated cube");
-    expectCalls(lab, ["connect"], ["startSimulatedCube"]);
+    expectCalls(lab, ["startSimulatedCube"]);
   });
 
   test("connect is called inside the click, as the Bluetooth chooser needs", () => {
@@ -222,16 +227,15 @@ describe("actions", () => {
   test("check the cube, record and disconnect", async () => {
     const lab = show("connected");
     await tap("Check cube");
+    expect(button("Checking…").getAttribute("aria-busy")).toBe("true");
     await tap("Start recording");
     await tap("Disconnect");
     expectCalls(lab, ["requestState"], ["startRecording"], ["disconnect"]);
-    act(() => lab.set({ cube: { ...lab.getState().cube, request: "waiting" } }));
-    expect(button("Checking…").getAttribute("aria-busy")).toBe("true");
   });
 
   test("all 12 turns of the simulated cube, which the picture follows", async () => {
     const lab = show("simulated");
-    expect(screen.getByText("Live cube: solved")).toBeTruthy();
+    expect(screen.getByText("Simulated cube: solved")).toBeTruthy();
     const turns = within(screen.getByRole("group", { name: "Turn the simulated cube" })).getAllByRole("button");
     for (const turn of turns) await userEvent.click(turn);
     expectCalls(
@@ -239,7 +243,7 @@ describe("actions", () => {
       ...FACES.map((face): FakeLab["calls"][number] => ["turnSimulatedCube", face]),
       ...FACES.map((face): FakeLab["calls"][number] => ["turnSimulatedCube", `${face}'`]),
     );
-    expect(screen.getByText("Live cube")).toBeTruthy();
+    expect(caption()).toBe("Simulated cube");
     expect(screen.getByText("Last move").nextSibling?.textContent).toBe("B'");
     expect(button("U', up face anticlockwise")).toBeTruthy();
   });
@@ -301,16 +305,13 @@ describe("actions", () => {
     expect(screen.getByText("● Recording 1:14")).toBeTruthy();
     await tap("Stop recording");
     expectCalls(lab, ["stopRecording"]);
-    act(() => lab.set({ recording: scenarios["recording-stopped"].recording }));
     expect(screen.getByRole("status", { name: "Recording status" }).textContent).toContain("not saved yet");
     await tap("Save recording");
     await tap("Save file");
-    expectCalls(lab, ["exportRecording"]);
-    act(() => lab.set({ recording: scenarios["recording-saved"].recording }));
-    await tap("New recording");
     await tap("Save again");
     await tap("Throw away");
-    expectCalls(lab, ["startRecording"], ["exportRecording"], ["discardRecording"]);
+    expectCalls(lab, ["exportRecording"], ["exportRecording"], ["discardRecording"]);
+    expect(lab.getState().recording.status).toBe("none");
   });
 
   test.each<ScenarioName>(["recording", "recording-stopped"])("%s: asks before throwing it away", async (name) => {
@@ -370,7 +371,7 @@ describe("actions", () => {
 
   test("messages are announced again when repeated, and can be closed", async () => {
     const lab = show("failed");
-    const alert = screen.getByRole("alert");
+    const alert = screen.getByRole("alert", { name: "Problem" });
     const first = alert.firstElementChild;
     expect(alert.textContent).toBe("The cube did not answer in time.");
     act(() => lab.set({ message: { ...lab.getState().message!, id: 99 } }));
