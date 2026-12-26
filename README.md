@@ -2,6 +2,8 @@
 
 Browser-based trainer for Bluetooth smart cubes. Currently only a deployment check.
 
+Requirements and preferences are in [docs/SPEC.md](docs/SPEC.md).
+
 ```sh
 npm ci
 npm run dev
