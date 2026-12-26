@@ -262,6 +262,17 @@ describe("made-up GAN cube on the real library", () => {
     expect(picture()).toBe(cube.facelets);
   });
 
+  // The count that the cube sends starts again after 255.
+  test.each([3, 4] as const)("Gen%i: turns lost after the 256th are still sent again", async (generation) => {
+    useCube(generation);
+    cube.sendsHistory = true;
+    await connectFirst();
+    for (let i = 0; i < 300; i++) await turn(i % 2 ? "R" : "U", { lose: i > 250 && i % 5 === 0 });
+    await pass(3000);
+    expect(state().cube).toMatchObject({ moveCount: 300, missedMoves: 0, discontinuities: 0, sync: "synced" });
+    expect(picture()).toBe(cube.facelets);
+  });
+
   test("a wrong address: says so, asks again with it filled in, and then remembers the right one", async () => {
     useCube(4);
     await tap("Connect cube");

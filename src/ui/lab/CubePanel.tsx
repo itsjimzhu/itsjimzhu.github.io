@@ -52,7 +52,7 @@ function Picture({ lab }: { lab: LabController }) {
 }
 
 /** Here too, because the address has to be looked up while no cube is connected. */
-function AddressHelp({ lab }: { lab: LabController }) {
+export function AddressHelp({ lab }: { lab: LabController }) {
   const shown = useLab(
     lab,
     ({ bluetoothSupported, connection: { kind, status } }) => bluetoothSupported && status === "disconnected" && kind !== "replay",
@@ -67,7 +67,7 @@ function AddressHelp({ lab }: { lab: LabController }) {
 }
 
 /** Folded away, so that a slip of the thumb does not cost typing the address again. */
-function SavedAddress({ lab, onForget }: { lab: LabController; onForget: () => void }) {
+export function SavedAddress({ lab, onForget }: { lab: LabController; onForget: () => void }) {
   const saved = useLab(lab, (state) => state.macRemembered);
   if (!saved) return null;
   return (

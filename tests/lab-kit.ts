@@ -2,7 +2,8 @@
 import { SmartCubeLab, type LabOptions } from "../src/app/lab";
 import { createMacStore } from "../src/app/macStore";
 import type { LabState } from "../src/app/types";
-import { loadCube } from "../src/cube/state";
+import type { QuarterTurn } from "../src/cube/moves";
+import { applyMove, loadCube, solvedState, toFacelets } from "../src/cube/state";
 import type {
   CommandResult,
   ConnectionEvent,
@@ -98,6 +99,40 @@ export class ScriptedCube implements CubeDevice {
   #say(status: ConnectionStatus, reason: ConnectionEvent["reason"]) {
     this.status = status;
     this.emit({ type: "connection", status, info: this.info, reason });
+  }
+}
+
+export const ANSWER_MS = 40;
+
+/** Has a real state, loses turns when told to, and answers after `ANSWER_MS`. */
+export class AnsweringCube extends ScriptedCube {
+  truth = solvedState(cube);
+  serial = 0;
+  answers = true;
+  /** Requests sent and not answered yet, and the most there ever were. */
+  open = 0;
+  mostOpen = 0;
+  get facelets() {
+    return toFacelets(this.truth);
+  }
+  override async send(command: CubeCommand) {
+    this.sent.push(command);
+    if (command === "requestFacelets" && this.answers && this.answer.status === "sent") {
+      this.mostOpen = Math.max(this.mostOpen, ++this.open);
+      this.clock.setTimeout(() => {
+        this.open--;
+        if (this.status === "connected") this.report();
+      }, ANSWER_MS);
+    }
+    return this.answer;
+  }
+  report() {
+    this.emit({ type: "facelets", facelets: this.facelets, source: "device", deviceSerial: this.serial & 255 });
+  }
+  turn(move: QuarterTurn, { lose = false } = {}) {
+    this.truth = applyMove(this.truth, move);
+    this.serial++;
+    if (!lose) this.emit({ type: "move", move, hostMoveMs: this.clock.now(), deviceSerial: this.serial & 255 });
   }
 }
 

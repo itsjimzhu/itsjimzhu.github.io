@@ -9,6 +9,9 @@
  * Every request for a snapshot goes through `#send`, so there is never more than one on
  * its way: an answer does not say which request it belongs to. Other parts of the app ask
  * with `confirmNow`, or pause the automatic requests with `pauseChecks` and send their own.
+ *
+ * There is one for the whole app, and the cube stays connected from page to page. Pages that
+ * need more than `LabState` follow the cube with `followCube`.
  */
 import { readCapture, writeCapture } from "../capture/file";
 import { captureState, Recorder } from "../capture/recorder";
@@ -198,6 +201,30 @@ interface Asker {
   readonly settle: (answer: Confirmation | null) => void;
 }
 
+/** What `followCube` tells. Live cubes only, and no gyro samples. */
+export type CubeNews =
+  /** `tracking` is what `track` gave for this event. */
+  | { readonly type: "event"; readonly event: DeviceEvent; readonly tracking: Tracking }
+  /** The page was asleep, so turns may be lost. `tracking` is what `afterPause` gave. */
+  | { readonly type: "slept"; readonly tracking: Tracking }
+  /**
+   * That device object is gone, and nothing more comes from it, not even "disconnected".
+   * Give up what was going on and start afresh, with null as the tracking. What follows is
+   * about another one.
+   */
+  | { readonly type: "replaced" };
+
+export interface Following {
+  /** The tracking now, which every later news builds on. Null if there is no live cube. */
+  readonly tracking: Tracking | null;
+  /** Nothing is told after this, not even what is waiting to be told. */
+  stop(): void;
+}
+
+interface Follower {
+  readonly listener: (news: CubeNews) => void;
+}
+
 interface OpenReplay {
   capture: CaptureFile;
   fileName: string;
@@ -271,6 +298,10 @@ export class SmartCubeLab implements LabController {
   #request: Request | null = null;
   #askers: Asker[] = [];
   #pauses = new Set<Pause>();
+  #followers = new Set<Follower>();
+  /** Still to be told, oldest first, each with who followed when it happened. */
+  #news: { news: CubeNews; to: readonly Follower[] }[] = [];
+  #telling = false;
   /** When each request without an answer so far was sent, oldest first. */
   #open: number[] = [];
 
@@ -351,9 +382,12 @@ export class SmartCubeLab implements LabController {
    * Asks the cube for its state now, for code that must be sure of it: at the start of an
    * attempt, when its target is reached, or before saving an algorithm.
    *
-   * The answer is always to a request sent after this call. If another is on its way, a new
-   * one follows it. Null if there is no such answer: no cube that can be asked, two requests
-   * unanswered for 3 seconds each, the cube lost or replaced, or the page asleep meanwhile.
+   * It sends a request after this call, or once one that is on its way is dealt with, and takes
+   * the next state from the cube as the answer. That can be an older state, which the cube sent
+   * by itself just before or for a request over 3 seconds ago: then `confirmed` is about that one.
+   * Null if there is no answer: no cube that can be asked, two requests unanswered for 3 seconds
+   * each, the cube lost or replaced, or the page asleep meanwhile. A null can take about 9
+   * seconds, because a request from before the call may have to run out first.
    * It never rejects. `cube.request` does not show it while in sync.
    *
    * Pass the `tracking` of two answers to `movesBetween` to get the moves done between them.
@@ -395,6 +429,52 @@ export class SmartCubeLab implements LabController {
     };
   };
 
+  /**
+   * Tells of everything that happens to a live cube, in order, until `stop`. For the trainer
+   * and for adding an algorithm, which need each event with its tracking.
+   *
+   * An event is told once `getState()` shows it and the regular checks have dealt with it, and
+   * a sleep before the cube is asked again. So the listener may call anything here. What that
+   * causes is told after everyone has heard the current news. An error in a listener is
+   * reported as uncaught, and stops nobody.
+   *
+   * A replay is not told of, because its events are not happening now. Neither is a sleep
+   * while no cube is connected: "connected" follows that anyway, with nothing in sync.
+   */
+  followCube = (listener: (news: CubeNews) => void): Following => {
+    this.#noticePause();
+    const follower: Follower = { listener };
+    this.#followers.add(follower);
+    const session = this.#session;
+    return {
+      tracking: session && session.kind !== "replay" ? session.tracking : null,
+      stop: () => void this.#followers.delete(follower),
+    };
+  };
+
+  /**
+   * Call this when the user leaves a page of the app. A connected Bluetooth cube stays as it
+   * is. Everything else that belongs to the page goes:
+   * - The recording and its details, so ask first if it is not saved.
+   * - A replay, which is no cube, and would keep another page from connecting one.
+   * - The simulated cube, which can only be turned in the Lab. Elsewhere it would pass for
+   *   the real one, and nothing the user turns would arrive.
+   * - An attempt to connect, because the next page may not show its prompt or its failure.
+   * - A pause of the checks that the page forgot to end: a lost turn would never be noticed.
+   */
+  leavePage(): void {
+    this.#noticePause();
+    // Or a file still being read would replace the cube later.
+    this.#loading = null;
+    this.#discardRecording();
+    this.#pauses.clear();
+    const { kind, status } = this.#state.connection;
+    if (kind === "replay" || kind === "simulated") this.#letGo();
+    else if (status === "connecting") this.#disconnect();
+    this.#clearMessage();
+    this.#keepAsking();
+  }
+
   /** Call this whenever the page is hidden or shown. */
   setHidden(hidden: boolean): void {
     if (hidden === (this.#hiddenAt !== null)) return;
@@ -417,6 +497,7 @@ export class SmartCubeLab implements LabController {
     this.#beatTimer.stop();
     this.#beating = false;
     this.#set({ ...NO_SESSION, recording: NOTHING.recording, message: null });
+    this.#tellNews();
   }
 
   // State
@@ -462,6 +543,23 @@ export class SmartCubeLab implements LabController {
     if (topics.length === 0 || topics.includes(this.#topic!)) this.#set({ message: null });
   }
 
+  // Followers
+
+  /** `to` is who followed before it happened. Anyone later knows of it from their `tracking`. */
+  #addNews(news: CubeNews, to: readonly Follower[] = [...this.#followers]): void {
+    if (to.length > 0) this.#news.push({ news, to });
+  }
+
+  /** If a listener causes more, that waits its turn, so that all hear the same order. */
+  #tellNews(): void {
+    if (this.#telling) return;
+    this.#telling = true;
+    for (let next = this.#news.shift(); next; next = this.#news.shift()) {
+      for (const follower of next.to) if (this.#followers.has(follower)) callSafely(follower.listener, next.news);
+    }
+    this.#telling = false;
+  }
+
   // Devices
 
   /** Replaces the current device. A running recording stops, and is kept. */
@@ -489,13 +587,15 @@ export class SmartCubeLab implements LabController {
       cube: { ...NOTHING.cube, ...trackedCube(session.tracking, NOTHING.cube) },
       ...changes,
     });
+    this.#tellNews();
     return session;
   }
 
-  /** Lets go of the device. The state still shows it, so replace that too. */
+  /** Lets go of the device. The state still shows it, so replace that too, and then `#tellNews`. */
   #leaveSession(): void {
     const session = this.#session;
     this.#session = null;
+    if (session && session.kind !== "replay") this.#addNews({ type: "replaced" });
     this.#replay = null;
     this.#loading = null;
     this.#stopAsking();
@@ -510,8 +610,11 @@ export class SmartCubeLab implements LabController {
     // Before looking for a pause, which asks anew: this cannot be the answer to that.
     const asked = this.#request;
     this.#noticePause();
+    // Whoever heard of the pause may have changed the cube.
+    if (session !== this.#session) return;
     const old = this.#state;
     const live = session.kind !== "replay";
+    const followers = [...this.#followers];
     // Stop was tapped before this, so it is not part of the recording.
     if (event.type === "connection") this.#finishRecording(null);
     const tracking = (session.tracking = track(session.tracking, event));
@@ -564,7 +667,11 @@ export class SmartCubeLab implements LabController {
       changes.recording = { ...old.recording, ...this.#recorded() };
     }
     this.#set(changes, event.type === "gyro");
-    if (live) this.#follow(session, event, tracking, asked);
+    if (!live) return;
+    this.#follow(session, event, tracking, asked);
+    if (event.type === "gyro" || session !== this.#session) return;
+    this.#addNews({ type: "event", event, tracking }, followers);
+    this.#tellNews();
   }
 
   /** What a live cube's event leads to, once the state shows it. */
@@ -638,9 +745,15 @@ export class SmartCubeLab implements LabController {
   #disconnect(): void {
     this.#loading = null;
     if (this.#state.connection.kind !== "replay") return void this.#session?.device.disconnect();
+    this.#letGo();
+  }
+
+  /** As if there had never been a cube. */
+  #letGo(): void {
     this.#leaveSession();
     this.#clearMessage("replay", "connection");
     this.#set(NO_SESSION);
+    this.#tellNews();
   }
 
   #startSimulatedCube(): void {
@@ -847,6 +960,7 @@ export class SmartCubeLab implements LabController {
     this.#slept = false;
     const session = this.#session;
     if (!session || !hasLiveCube(this.#state)) return;
+    const followers = [...this.#followers];
     // Its end was before the sleep.
     this.#finishRecording(null);
     this.#stopAsking();
@@ -857,7 +971,10 @@ export class SmartCubeLab implements LabController {
       cube: { ...cube, ...trackedCube(session.tracking, cube), request: "idle" },
       ...(recording.status === "recording" && { recording: { ...recording, ...this.#recorded() } }),
     });
-    if (this.#canAsk() && this.#pauses.size === 0) this.#send();
+    // Changing the state just now may have led to another cube.
+    if (session === this.#session) this.#addNews({ type: "slept", tracking: session.tracking }, followers);
+    this.#tellNews();
+    if (this.#canAsk() && this.#pauses.size === 0 && !this.#request) this.#send();
   }
 
   // Recording

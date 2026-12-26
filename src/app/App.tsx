@@ -1,79 +1,75 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useState, type MouseEvent } from "react";
+import { CubeConnection } from "../ui/lab/CubeConnection";
 import { DOUBLE_TAP_MS } from "../ui/lab/taps";
 import { DeploymentCheck } from "../ui/DeploymentCheck";
-import { hasUnsavedRecording, type SmartCubeLab } from "./lab";
+import { ComingPage } from "./ComingPage";
 import { LabPage } from "./LabPage";
+import { NeedsCube, NeedsDatabase } from "./Needs";
+import { usePages, type Pages } from "./pages";
+import { Shared } from "./shared";
 
-const LAB = "#lab";
-/** Marks a history entry that has the home page right before it. */
-const OVER_HOME = { overHome: true };
-
-const inLab = () => location.hash === LAB;
-
-/**
- * The home page, and the Lab at #lab. The home page is always the entry before the Lab,
- * so Android's back gesture leads there, and can be stopped if a recording would be lost.
- */
+/** Home and the pages. It owns what they share, so the cube stays connected between them. */
 export function App() {
-  const [showLab, setShowLab] = useState(inLab);
-  const [asking, setAsking] = useState(false);
-  const lab = useRef<SmartCubeLab | null>(null);
-  const leavingAnyway = useRef(false);
-  const leftAt = useRef(-Infinity);
+  const [shared] = useState(() => new Shared());
+  /** Back closes the address prompt first, on every page. */
+  const closePrompt = useCallback(() => {
+    const lab = shared.getState().cube?.lab;
+    if (!lab?.getState().macPrompt) return true;
+    lab.actions.cancelMac();
+    return false;
+  }, [shared]);
+  const pages = usePages(closePrompt);
+  const { page, leave, leaveAnyway, beforeLeave } = pages;
+  const exit = { leave, leaveAnyway, beforeLeave };
 
   useEffect(() => {
-    if (!inLab() || history.state?.overHome) return;
-    // Opened from a bookmark.
-    history.replaceState(null, "", location.pathname + location.search);
-    history.pushState(OVER_HOME, "", LAB);
-  }, []);
+    shared.setCubeUsed(page === "lab" || page === "practice" || page === "add");
+    return () => shared.leavePage();
+  }, [shared, page]);
+  useEffect(() => () => shared.close(), [shared]);
 
-  useEffect(() => {
-    const onPopState = () => {
-      if (!inLab() && !leavingAnyway.current && lab.current?.getState().macPrompt) {
-        // Back closes what is open first.
-        history.forward();
-        lab.current.actions.cancelMac();
-        return;
-      }
-      if (!inLab() && lab.current && !leavingAnyway.current && hasUnsavedRecording(lab.current.getState())) {
-        // Too late to stop it, so go back in. The Lab is still open meanwhile.
-        history.forward();
-        setAsking(true);
-        return;
-      }
-      leavingAnyway.current = false;
-      if (!inLab()) setAsking(false);
-      if (!inLab()) leftAt.current = performance.now();
-      setShowLab(inLab());
-    };
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, []);
+  switch (page) {
+    case "home":
+      return <Home pages={pages} />;
+    case "lab":
+      return (
+        <NeedsCube shared={shared} title="Smart Cube Lab" leave={leave}>
+          {(cube) => <LabPage {...cube} {...exit} />}
+        </NeedsCube>
+      );
+    case "algorithms":
+      return (
+        <NeedsDatabase shared={shared} title="Algorithms" leave={leave}>
+          {/* SC-005B: <LibraryPage db={db} leave={leave} /> */}
+          {(_db) => <ComingPage title="Algorithms" leave={leave} />}
+        </NeedsDatabase>
+      );
+    case "practice":
+    case "add": {
+      const title = page === "practice" ? "Practice" : "Add an algorithm";
+      return (
+        <NeedsDatabase key={page} shared={shared} title={title} leave={leave}>
+          {(_db) => (
+            <NeedsCube shared={shared} title={title} leave={leave}>
+              {/* The real pages take `PageProps`: {...cube} {...exit} db={db} */}
+              {({ lab }) => (
+                <ComingPage title={title} leave={leave}>
+                  <CubeConnection lab={lab} />
+                </ComingPage>
+              )}
+            </NeedsCube>
+          )}
+        </NeedsDatabase>
+      );
+    }
+  }
+}
 
-  const onOpen = useCallback((opened: SmartCubeLab | null) => void (lab.current = opened), []);
-  const exit = useMemo(
-    () => ({
-      asking,
-      leave() {
-        if (lab.current && hasUnsavedRecording(lab.current.getState())) setAsking(true);
-        else history.back();
-      },
-      stay: () => setAsking(false),
-      leaveAnyway() {
-        // A second tap would go back past the home page.
-        if (leavingAnyway.current) return;
-        leavingAnyway.current = true;
-        history.back();
-      },
-    }),
-    [asking],
-  );
-
-  /** The second tap of a double tap in the Lab lands here, and was not meant for this page. */
+function Home({ pages }: { pages: Pages }) {
+  /** The second tap of a double tap on another page lands here, and was not meant for this one. */
   function dropSecondTap(event: MouseEvent) {
     // `detail` is 0 for a key press.
-    if (event.detail === 0 || performance.now() - leftAt.current > DOUBLE_TAP_MS) return;
+    if (event.detail === 0 || performance.now() - pages.arrivedHomeAt() > DOUBLE_TAP_MS) return;
     event.preventDefault();
     event.stopPropagation();
   }
@@ -82,16 +78,14 @@ export function App() {
     // Leave opening it in a new tab to the browser.
     if (event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
-    history.pushState(OVER_HOME, "", LAB);
-    setShowLab(true);
+    pages.open("lab");
   }
 
-  if (showLab) return <LabPage onOpen={onOpen} exit={exit} />;
   return (
     <main onClickCapture={dropSecondTap}>
       <h1>Smart Cube Trainer</h1>
       <p>
-        <a className="big-link" href={LAB} onClick={openLab}>
+        <a className="big-link" href="#lab" onClick={openLab}>
           Open the Smart Cube Lab
         </a>
       </p>

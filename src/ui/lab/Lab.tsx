@@ -1,9 +1,9 @@
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import type { LabController } from "../../app/types";
 import { CubePanel, TurnPad } from "./CubePanel";
 import { LeavePrompt, type LabExit } from "./LeavePrompt";
 import { LogPanel } from "./LogPanel";
-import { MacPrompt } from "./MacPrompt";
+import { MacPrompt, useTypedMac } from "./MacPrompt";
 import { MessageBar } from "./MessageBar";
 import { RecordActions, RecordPanel } from "./RecordPanel";
 import { LoadButton, ReplayActions, ReplayPanel } from "./ReplayPanel";
@@ -25,14 +25,7 @@ type Tab = keyof typeof TABS;
 export function Lab({ lab, exit }: { lab: LabController; exit?: LabExit }) {
   const [tab, setTab] = useState<Tab>("cube");
   const macPrompt = useLab(lab, (state) => state.macPrompt);
-  const connected = useLab(lab, (state) => state.connection.status === "connected");
-  // Kept only until it works, so that the next prompt can show it.
-  const [lastMac, setLastMac] = useState("");
-  if (connected && lastMac) setLastMac("");
-  const forgetMac = useCallback(() => {
-    setLastMac("");
-    lab.actions.forgetMac();
-  }, [lab]);
+  const { lastMac, setLastMac, forgetMac } = useTypedMac(lab);
   const trouble = useTrouble(lab);
   const guard = useDoubleTapGuard();
   return (
@@ -63,7 +56,7 @@ export function Lab({ lab, exit }: { lab: LabController; exit?: LabExit }) {
           </nav>
         </footer>
       </div>
-      {macPrompt && <MacPrompt lab={lab} prompt={macPrompt} lastMac={lastMac || (lab.rememberedMac() ?? "")} onTypeMac={setLastMac} />}
+      {macPrompt && <MacPrompt lab={lab} prompt={macPrompt} lastMac={lastMac} onTypeMac={setLastMac} />}
       {exit?.asking && <LeavePrompt lab={lab} exit={exit} />}
     </div>
   );

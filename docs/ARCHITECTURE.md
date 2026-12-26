@@ -34,6 +34,18 @@ Read the comments in these files before building against them. Changing one affe
 | `src/capture/types.ts` | The capture file format, version 1, and `ReplayDevice` |
 | `src/app/types.ts` | `LabState`, `LabActions` and `LabController`: what the Lab screens render and call |
 
+## The app and its pages
+
+`App.tsx` owns what the pages share, in `src/app/shared.ts`: one controller with its cube, and one open database. Each is made when a page first needs it, and closed with the app. `src/app/page.ts` is the contract for a page.
+
+- `src/app/pages.ts` decides which page is shown: home, `#lab`, `#practice`, `#algorithms` or `#add`. Home is always the history entry before a page, also for a bookmark or an address typed while the app is open, so that the back gesture leads there and can be stopped. Do not call `history` anywhere else.
+- To ask before a page is left, or to close what is open first, give `beforeLeave` a check. The app closes the address prompt by itself.
+- `NeedsCube` and `NeedsDatabase` give a page its parts, or say why it cannot have them. If the browser closes the database, `NeedsDatabase` replaces the page with a request to reload. The Lab does not use it.
+- When a page is left, `leavePage()` on the controller keeps a connected Bluetooth cube and drops the rest: a recording, a replay, the simulated cube, an attempt to connect, and a forgotten pause of the checks. So a replay or simulated cube never reaches another page, and a recording is never open outside the Lab.
+- The regular checks go on while a cube is connected, whatever the page. The screen is kept awake only on pages that use the cube.
+- Any other page than the Lab shows the connection with `src/ui/lab/CubeConnection.tsx`.
+- `mollerz.html` is a separate page, so opening it closes the app and disconnects the cube.
+
 ## Data flow
 
 ```text
@@ -49,9 +61,10 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 - While connected and not in sync, the controller asks the cube for a snapshot. After the page was hidden or asleep for long, it tells the tracker with `afterPause`, then asks.
 - It also asks while in sync, because a lost turn shows only in the next event: 1 second after the last turn, and otherwise 5 seconds after the last snapshot, whoever asked for that. If there is no answer in 3 seconds it asks once more. If that fails too, `cube.request` is "unanswered", the screens stop saying "in sync", and it asks every 5 seconds after that. It does not do so in a replay or while the page is hidden.
 - Every request for a snapshot goes through one place in `src/app/lab.ts`, so there is never more than one on its way. Do not send `requestFacelets` anywhere else.
-- To be sure of the state now, call `confirmNow()` on the controller, for example at the start of an attempt, when its target is reached, or before saving an algorithm. It resolves with `{ tracking, confirmed }`, always from a request sent after the call, or with null if there was no such answer. A null can take 6 seconds, so set your own limit if someone is waiting. Give the `tracking` of two answers to `movesBetween`.
+- To be sure of the state now, call `confirmNow()` on the controller, for example at the start of an attempt, when its target is reached, or before saving an algorithm. It sends a request after the call, or once one that is on its way is dealt with, and resolves with `{ tracking, confirmed }` from the next state the cube sends, or with null if none came. A null can take about 9 seconds, because an earlier request may have to run out first, so set your own limit if someone is waiting. Give the `tracking` of two answers to `movesBetween`.
   - `confirmed` means that tracking is in sync on exactly the state the cube sent. It does not prove that every turn was reported: `movesBetween` tells that.
-  - An answer does not name its request. One that is over 3 seconds late can be taken for the answer to the next request.
+  - An answer does not name its request. So one that is over 3 seconds late, or a state that the cube sent by itself just before, can be taken for the answer. Then `confirmed` is about that older state.
+- To follow the cube, use `followCube(listener)` on the controller. It gives the tracking now, then each event with its tracking, "slept" after a sleep, and "replaced" when the device object is gone. It leaves out gyro samples and replays. Never subscribe to a device or run a second tracker. The trainer needs "event" only. `src/learn/taking.ts` needs all three: on "replaced", cancel and make a new one. Call `stop()` when the page goes.
 - Adding an algorithm counts requests, so nothing may ask behind its back. `pauseChecks(onOtherRequest)` stops every request the controller makes by itself, also when out of sync, after reconnecting and after a sleep. It returns `{ request, resume }`:
   - `request()` sends the caller's own requests through the same place. It never sends more than it was called, and never repeats one by itself.
   - `onOtherRequest` is called just before any other request goes out, such as Check cube or the start of a recording, and at once for earlier ones that may still be answered. For `src/learn/`, report each as "request-sent".
@@ -59,7 +72,6 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 - A recording is confirmed the same way at its start and end, for up to a second each. See `startChecked` and `endChecked` in `src/app/types.ts`.
 - The cube's address is kept only by `src/app/macStore.ts`, in this browser. It reaches the device and the address prompt, and never `LabState`, an event or a file.
 - `src/app/lab.ts` is the controller. `src/app/browser.ts` gives it the real browser: timers, downloads, the screen lock, and a warning before an unsaved recording is lost.
-- The Lab is at `#lab`, always with the home page before it in the history, so that the back gesture can be stopped.
 - A replay delivers recorded events unchanged, and tracking starts from the capture's `startState` and `device`. So the same capture always gives the same result.
 
 ## Cube state

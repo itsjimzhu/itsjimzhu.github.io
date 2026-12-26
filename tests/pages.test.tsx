@@ -1,0 +1,547 @@
+// @vitest-environment jsdom
+// The pages of the app, and what stays the same between them. The cube, its address and all data are made up.
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { IDBFactory } from "fake-indexeddb";
+import { StrictMode } from "react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { App } from "../src/app/App";
+import * as browser from "../src/app/browser";
+import { usePages } from "../src/app/pages";
+import { loadCube } from "../src/cube/state";
+import { DATABASE_NAME, StorageError } from "../src/storage/database";
+import { FakeBluetooth } from "./fake-browser";
+import { FAKE_MAC, FakeGanCube } from "./fake-gan-cube";
+
+const puzzle = await loadCube();
+
+let opened: browser.OpenLab[];
+beforeEach(() => {
+  history.pushState(null, "", "/");
+  localStorage.clear();
+  globalThis.indexedDB = new IDBFactory();
+  opened = [];
+  const { openLab } = browser;
+  vi.spyOn(browser, "openLab").mockImplementation((cube) => (opened.push(openLab(cube)), opened.at(-1)!));
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(navigator, "bluetooth");
+  Reflect.deleteProperty(navigator, "wakeLock");
+});
+
+const always = () => true;
+const show = () => render(<StrictMode><App /></StrictMode>);
+const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+const tap = (name: string) => fireEvent.click(button(name));
+const home = () => screen.findByRole("link", { name: "Open the Smart Cube Lab" });
+const lab = () => screen.findByRole("navigation", { name: "Lab sections" });
+const TITLES = { practice: "Practice", algorithms: "Algorithms", add: "Add an algorithm" };
+type Coming = keyof typeof TITLES;
+const COMING = Object.keys(TITLES) as Coming[];
+const ready = async (page: Coming) => {
+  await screen.findByText("This page is not ready yet.");
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(TITLES[page]);
+};
+const arrive = (page: "lab" | Coming) => (page === "lab" ? lab() : ready(page));
+/** As when a bookmark is opened, or an address typed, while the app is open. */
+const address = (page: string) => void (location.hash = page);
+const question = () => screen.queryByRole("alertdialog");
+const state = () => opened.at(-1)!.lab.getState();
+const pause = (ms: number) => act(() => new Promise<void>((done) => setTimeout(done, ms)));
+
+async function openLab() {
+  fireEvent.click(await home());
+  await lab();
+}
+async function record() {
+  tap("Use simulated cube");
+  await waitFor(() => button("Start recording"));
+  tap("Start recording");
+  await waitFor(() => expect(state().recording.status).toBe("recording"));
+}
+/** The next tap on Connect cube finds this made-up one. */
+function useCube() {
+  const cube = new FakeGanCube(4, puzzle, { canListen: false });
+  cube.connectMs = 5;
+  const choose = vi.fn(async () => cube.device);
+  const value = Object.assign(new FakeBluetooth(choose), { getAvailability: async () => true });
+  Object.defineProperty(navigator, "bluetooth", { configurable: true, value });
+  return { cube, choose };
+}
+async function connect() {
+  tap("Connect cube");
+  fireEvent.change(await screen.findByRole("textbox", { name: "MAC address" }), { target: { value: FAKE_MAC } });
+  tap("Connect");
+  await waitFor(() => expect(state().cube.sync).toBe("synced"), { timeout: 3000 });
+}
+
+describe("getting to a page and back", () => {
+  test.each(["lab", ...COMING] as const)("a bookmark to #%s: back and Home lead home, and a reload and forward come back", async (page) => {
+    history.replaceState(null, "", `/#${page}`);
+    const { length } = history;
+    show();
+    await arrive(page);
+    expect(history.length).toBe(length + 1);
+    // A reload keeps the entries.
+    cleanup();
+    show();
+    await arrive(page);
+    expect(history.length).toBe(length + 1);
+    history.back();
+    await home();
+    expect(location.hash).toBe("");
+    history.forward();
+    await arrive(page);
+    tap(page === "lab" ? "Home, leave the Lab" : "Home");
+    await home();
+    expect(location.hash).toBe("");
+    expect(history.length).toBe(length + 1);
+  });
+
+  test("an address typed at home needs no second home page before it", async () => {
+    show();
+    await home();
+    const { length } = history;
+    address("practice");
+    await ready("practice");
+    expect(history.length).toBe(length + 1);
+    history.back();
+    await home();
+  });
+
+  test("an address typed on another page has home before it too", async () => {
+    show();
+    await openLab();
+    address("practice");
+    await ready("practice");
+    history.back();
+    await home();
+    expect(location.hash).toBe("");
+    history.back();
+    await lab();
+  });
+
+  test("the same address again changes nothing, and back still leads home", async () => {
+    show();
+    await openLab();
+    location.replace("#lab");
+    await pause(20);
+    await lab();
+    history.back();
+    await home();
+  });
+
+  test("an unknown address shows home", async () => {
+    history.replaceState(null, "", "/#synthetic");
+    show();
+    await home();
+  });
+
+  test("a double tap on Home goes back once", async () => {
+    show();
+    await openLab();
+    const back = vi.spyOn(history, "back");
+    tap("Home, leave the Lab");
+    tap("Home, leave the Lab");
+    await home();
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+
+  test("nothing links to the new pages yet", async () => {
+    show();
+    await home();
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["#lab", "./mollerz.html"]);
+  });
+});
+
+describe("beforeLeave", () => {
+  test("asks the newest check first, stops at the first no, and forgets one that has ended", async () => {
+    const { result } = renderHook(() => usePages(always));
+    const asked: string[] = [];
+    let mayGo = false;
+    const add = (name: string) => result.current.beforeLeave(() => (asked.push(name), mayGo));
+    act(() => result.current.open("add"));
+    add("page");
+    const endDialog = add("dialog");
+    act(() => result.current.leave());
+    expect(asked).toEqual(["dialog"]);
+    endDialog();
+    act(() => result.current.leave());
+    expect(asked).toEqual(["dialog", "page"]);
+    expect(location.hash).toBe("#add");
+    mayGo = true;
+    act(() => result.current.leave());
+    await waitFor(() => expect(result.current.page).toBe("home"));
+  });
+
+  test("leaveAnyway asks nobody", async () => {
+    const { result } = renderHook(() => usePages(always));
+    const check = vi.fn(() => false);
+    act(() => result.current.open("add"));
+    result.current.beforeLeave(check);
+    act(() => result.current.leaveAnyway());
+    await waitFor(() => expect(result.current.page).toBe("home"));
+    expect(check).not.toHaveBeenCalled();
+  });
+
+  // jsdom does not report this move, so say it as Chromium does.
+  test("the same address again replaces the entry, which gets its number back", () => {
+    const { result } = renderHook(() => usePages(always));
+    act(() => result.current.open("add"));
+    const { length } = history;
+    const numbered: unknown = history.state;
+    history.replaceState(null, "", "#add");
+    act(() => void window.dispatchEvent(new PopStateEvent("popstate", { state: null })));
+    expect(history.state).toEqual(numbered);
+    expect(history.length).toBe(length);
+  });
+});
+
+describe("leaving with an unsaved recording", () => {
+  const ways: [string, () => void][] = [
+    ["Home", () => tap("Home, leave the Lab")],
+    ["back", () => history.back()],
+    ["another address", () => address("practice")],
+    ["the home page's address", () => address("")],
+  ];
+  test.each(ways)("by %s: asks, staying keeps it, and leaving drops it", async (_, go) => {
+    show();
+    await openLab();
+    await record();
+    for (let round = 0; round < 2; round++) {
+      go();
+      await waitFor(() => expect(question()).not.toBeNull());
+      await waitFor(() => expect(location.hash).toBe("#lab"));
+      await pause(20);
+      tap("Stay here");
+      expect(question()).toBeNull();
+      expect(state().recording.status).toBe("recording");
+    }
+    go();
+    await waitFor(() => expect(question()).not.toBeNull());
+    await waitFor(() => expect(location.hash).toBe("#lab"));
+    tap("Leave and lose it");
+    await home();
+    expect(location.hash).toBe("");
+    expect(state().recording.status).toBe("none");
+  });
+
+  test("by forward, to an address typed before", async () => {
+    show();
+    await openLab();
+    await record();
+    address("practice");
+    await waitFor(() => expect(question()).not.toBeNull());
+    await waitFor(() => expect(location.hash).toBe("#lab"));
+    tap("Stay here");
+    history.forward();
+    await waitFor(() => expect(question()).not.toBeNull());
+    await waitFor(() => expect(location.hash).toBe("#lab"));
+    tap("Leave and lose it");
+    await home();
+  });
+
+  test("the question does not say that the cube is disconnected", async () => {
+    show();
+    await openLab();
+    await record();
+    tap("Home, leave the Lab");
+    expect(question()!.textContent).toContain("Leaving the Lab throws it away.");
+    expect(question()!.textContent).not.toMatch(/disconnect/);
+  });
+});
+
+describe("one cube for all pages", () => {
+  test("connected in the Lab, it is the same connection on every page and back in the Lab", async () => {
+    const { cube, choose } = useCube();
+    show();
+    await openLab();
+    await connect();
+    act(() => cube.turn("R"));
+    for (const page of COMING) {
+      tap(page === COMING[0] ? "Home, leave the Lab" : "Home");
+      await home();
+      address(page);
+      await ready(page);
+      if (page !== "algorithms") expect(screen.getByRole("status", { name: "Cube status" }).textContent).toContain("Connected and in sync");
+    }
+    act(() => cube.turn("U"));
+    tap("Home");
+    await openLab();
+    expect(screen.getByRole("status", { name: "Cube status" }).textContent).toContain("Connected and in sync");
+    expect(document.querySelector(".lab-net")!.textContent).toBe(cube.facelets);
+    expect(state().cube).toMatchObject({ moveCount: 2, discontinuities: 0 });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect([cube.connection, choose.mock.calls.length]).toEqual([1, 1]);
+    expect(opened).toHaveLength(1);
+    tap("Disconnect");
+    await waitFor(() => expect(cube.gatt.connected).toBe(false));
+  });
+
+  test("closing the app lets go of it", async () => {
+    const { cube } = useCube();
+    show();
+    await openLab();
+    await connect();
+    cleanup();
+    await waitFor(() => expect(cube.gatt.connected).toBe(false));
+  });
+
+  test("a cube can be connected on another page, where back closes the address prompt first", async () => {
+    const { cube } = useCube();
+    history.replaceState(null, "", "/#practice");
+    show();
+    await ready("practice");
+    tap("Connect cube");
+    const field = () => screen.findByRole<HTMLInputElement>("textbox", { name: "MAC address" });
+    fireEvent.change(await field(), { target: { value: "AA:BB:CC" } });
+    // Nothing behind it can be used, and the focus is in it.
+    expect(button("Home").closest("[inert]")).not.toBeNull();
+    expect((await field()).closest("[inert]")).toBeNull();
+    expect(document.activeElement).toBe(await field());
+    history.back();
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "MAC address" })).toBeNull());
+    await waitFor(() => expect(location.hash).toBe("#practice"));
+    expect(document.querySelector("[inert]")).toBeNull();
+    expect(screen.getByRole("status", { name: "Cube status" }).textContent).toContain("Connecting cancelled");
+    tap("Connect cube");
+    expect((await field()).value).toBe("AA:BB:CC");
+    fireEvent.change(await field(), { target: { value: "wrong" } });
+    tap("Connect");
+    expect(screen.getByRole("dialog").textContent).toContain("That is not a MAC address");
+    fireEvent.change(await field(), { target: { value: FAKE_MAC } });
+    tap("Connect");
+    await waitFor(() => expect(state().cube.sync).toBe("synced"), { timeout: 3000 });
+    expect(document.querySelector("[inert]")).toBeNull();
+    const { connection } = cube;
+    tap("Home");
+    await openLab();
+    expect(cube.connection).toBe(connection);
+    expect(state().connection.status).toBe("connected");
+  });
+
+  test("without Web Bluetooth, another page says where it works and offers nothing that cannot", async () => {
+    history.replaceState(null, "", "/#practice");
+    show();
+    await ready("practice");
+    const status = screen.getByRole("status", { name: "Cube status" }).textContent;
+    expect(status).toContain("This browser cannot connect to a cube");
+    expect(status).not.toContain("simulated");
+    expect(screen.queryByRole("button", { name: "Connect cube" })).toBeNull();
+  });
+
+  test("the simulated cube goes when the Lab is left, so it never passes for a real one", async () => {
+    show();
+    await openLab();
+    tap("Use simulated cube");
+    await waitFor(() => button("Disconnect"));
+    tap("Home, leave the Lab");
+    await home();
+    expect(state().connection).toMatchObject({ kind: null, status: "disconnected" });
+    await openLab();
+    button("Use simulated cube");
+  });
+
+  test("a notice that was closed in the Lab does not come back, but a new break does", async () => {
+    const { cube } = useCube();
+    show();
+    await openLab();
+    await connect();
+    const lose = async () => {
+      act(() => cube.gatt.disconnect());
+      await waitFor(() => button("Connect cube"));
+      tap("Connect cube");
+      await waitFor(() => expect(state().cube.sync).toBe("synced"), { timeout: 3000 });
+    };
+    await lose();
+    const notice = () => screen.getByRole("alert", { name: "Tracking notice" }).textContent;
+    expect(notice()).toContain("may be missing");
+    tap("Close tracking notice");
+    tap("Home, leave the Lab");
+    await openLab();
+    expect(notice()).toBe("");
+    tap("Home, leave the Lab");
+    await home();
+    address("practice");
+    await ready("practice");
+    await lose();
+    tap("Home");
+    await openLab();
+    expect(notice()).toContain("may be missing");
+    expect(notice()).not.toContain("breaks so far");
+  });
+});
+
+test("the screen is kept awake only on pages that use the cube", async () => {
+  let held = 0;
+  const request = async () => {
+    held++;
+    return Object.assign(new EventTarget(), { released: false, async release(this: { released: boolean }) {
+      if (!this.released) held--;
+      this.released = true;
+    } });
+  };
+  Object.defineProperty(navigator, "wakeLock", { configurable: true, value: { request } });
+  useCube();
+  show();
+  await openLab();
+  await connect();
+  await waitFor(() => expect(held).toBe(1));
+  tap("Home, leave the Lab");
+  await home();
+  await waitFor(() => expect(held).toBe(0));
+  for (const [page, count] of [["practice", 1], ["algorithms", 0], ["add", 1]] as const) {
+    address(page);
+    await ready(page);
+    await waitFor(() => expect(held).toBe(count));
+    await pause(20);
+    expect(held).toBe(count);
+    tap("Home");
+    await home();
+  }
+  await waitFor(() => expect(held).toBe(0));
+});
+
+test("no listener, timer or request is left after leaving a page, or doubled after opening each ten times", async () => {
+  const listeners = new Map<string, number>();
+  for (const target of [window, document]) {
+    const { addEventListener, removeEventListener } = target;
+    // Those of the test tools and React stay, so only the difference counts.
+    const known = new Set<unknown>();
+    const count = (type: string, by: number) => listeners.set(type, (listeners.get(type) ?? 0) + by);
+    vi.spyOn(target, "addEventListener").mockImplementation((type: string, listener: unknown, options?: unknown) => {
+      if (!known.has(listener)) count(type, 1);
+      known.add(listener);
+      addEventListener.call(target, type, listener as EventListener, options as boolean);
+    });
+    vi.spyOn(target, "removeEventListener").mockImplementation((type: string, listener: unknown, options?: unknown) => {
+      if (known.delete(listener)) count(type, -1);
+      removeEventListener.call(target, type, listener as EventListener, options as boolean);
+    });
+  }
+  vi.useFakeTimers();
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const { cube } = useCube();
+  show();
+  await pass(100);
+  fireEvent.click(screen.getByRole("link", { name: "Open the Smart Cube Lab" }));
+  await pass(100);
+  tap("Connect cube");
+  await pass(1000);
+  fireEvent.change(screen.getByRole("textbox", { name: "MAC address" }), { target: { value: FAKE_MAC } });
+  tap("Connect");
+  await pass(1000);
+  tap("Home, leave the Lab");
+  await pass(1000);
+  const measure = async () => {
+    screen.getByRole("link", { name: "Open the Smart Cube Lab" });
+    const { asked } = cube;
+    await pass(30_000);
+    return { asked: cube.asked - asked, timers: vi.getTimerCount(), listeners: Object.fromEntries([...listeners].filter(([, n]) => n > 0)) };
+  };
+  const before = await measure();
+  // One check every 5 seconds, for the connection.
+  expect(before.asked).toBe(6);
+  for (const page of ["lab", ...COMING]) {
+    for (let i = 0; i < 10; i++) {
+      address(page);
+      await pass(100);
+      expect(screen.queryByRole("link", { name: "Open the Smart Cube Lab" })).toBeNull();
+      tap(page === "lab" ? "Home, leave the Lab" : "Home");
+      await pass(100);
+    }
+    expect(await measure(), page).toEqual(before);
+  }
+  expect(opened.at(-1)!.lab.getState().connection.status).toBe("connected");
+  cleanup();
+  await pass(100);
+  expect(vi.getTimerCount()).toBe(0);
+  expect(listeners.get("visibilitychange")).toBe(0);
+  expect(listeners.get("popstate")).toBe(0);
+});
+
+describe("the saved data", () => {
+  test("is opened once, when a page first needs it, and not by the Lab", async () => {
+    const open = vi.spyOn(indexedDB, "open");
+    show();
+    await openLab();
+    tap("Home, leave the Lab");
+    await home();
+    expect(open).not.toHaveBeenCalled();
+    for (const page of [...COMING, ...COMING]) {
+      address(page);
+      await ready(page);
+      tap("Home");
+      await home();
+    }
+    expect(open).toHaveBeenCalledTimes(1);
+    // Closing the app closes it, so nothing blocks this.
+    cleanup();
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.deleteDatabase(DATABASE_NAME);
+      request.onsuccess = () => resolve();
+      request.onblocked = () => reject(new Error("still open"));
+    });
+  });
+
+  test("says why it cannot be opened, can be tried again, and the Lab works without it", async () => {
+    vi.spyOn(indexedDB, "open").mockImplementationOnce(() => {
+      throw new DOMException("synthetic", "SecurityError");
+    });
+    history.replaceState(null, "", "/#algorithms");
+    render(<App />);
+    expect((await screen.findByText(/not letting the app save data/)).closest("[role=alert]")).not.toBeNull();
+    expect(screen.queryByText("This page is not ready yet.")).toBeNull();
+    tap("Try again");
+    await ready("algorithms");
+    tap("Home");
+    await openLab();
+    tap("Use simulated cube");
+    await waitFor(() => button("Disconnect"));
+  });
+
+  test("asks for a reload if it belongs to a newer version", async () => {
+    await new Promise<void>((resolve) => {
+      const request = indexedDB.open(DATABASE_NAME, 99);
+      request.onsuccess = () => (request.result.close(), resolve());
+    });
+    history.replaceState(null, "", "/#practice");
+    show();
+    await screen.findByText(/belongs to a newer version/);
+    button("Reload the page");
+    tap("Home");
+    await home();
+  });
+
+  test("closed by another tab: says so on each page that needs it, keeps the cube, and the Lab goes on", async () => {
+    const { cube } = useCube();
+    show();
+    await openLab();
+    await connect();
+    tap("Home, leave the Lab");
+    await home();
+    address("practice");
+    await ready("practice");
+    // Another tab with a newer version. It is not blocked, because this one lets go.
+    await act(async () => {
+      await new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open(DATABASE_NAME, 99);
+        request.onsuccess = () => (request.result.close(), resolve());
+        request.onblocked = () => reject(new StorageError("blocked"));
+      });
+    });
+    await screen.findByText(/connection to the saved data was closed/);
+    button("Reload the page");
+    expect(screen.queryByText("This page is not ready yet.")).toBeNull();
+    tap("Home");
+    await home();
+    address("algorithms");
+    await screen.findByText(/connection to the saved data was closed/);
+    tap("Home");
+    await openLab();
+    expect(screen.getByRole("status", { name: "Cube status" }).textContent).toContain("Connected and in sync");
+    expect(cube.connection).toBe(1);
+  });
+});
