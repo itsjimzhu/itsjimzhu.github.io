@@ -7,6 +7,7 @@ A static web app: everything runs in the browser. Requirements are in [SPEC.md](
 | Folder | Holds | May import |
 |---|---|---|
 | `src/cube/` | Moves, facelets and cube state | `cubing` |
+| `src/algs/` | What algorithms do, 3-style pairs, lettering and sheet checking | `cubing`, `cube` |
 | `src/device/` | The Bluetooth and simulated cubes, and the state tracker | `cube` |
 | `src/capture/` | Recording, reading and writing capture files, and replaying them | `cube`, `device` |
 | `src/ui/` | React screens, one folder per area, with their own styles | `react`, `react-dom`, `cubing`, `cube`, `src/checks.ts`, and the three contracts below |
@@ -48,6 +49,10 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 - `cubing` loads its 3x3x3 definition on demand. Await `loadCube()` once, then every other function is synchronous.
 - Only the 18 outer-face moves are accepted. A device's facelets go through `parseFacelets`, which rejects unreachable states.
 - Guesses about slices, wide moves or rotations must never feed back into this state.
+
+## Algorithms and pairs
+
+`src/algs/` is pure functions: no screens, storage or timing. `parseAlg` reads notation and enforces the limits before expanding anything, so never pass a user's text to `cubing` directly. Effects come in two types, and TypeScript keeps them apart: `HeldEffect` is by position, as the person sees it, and `CubeEffect` is by colour, as the cube reports it. Converting between them needs the hold, and there is no default hold in this folder: pass the user's setting. Use `pairTarget` for the change to wait for and `pairBetween` to name what was done. Both use sticker names; letters are only for display and input, through `lettering.ts`. `checkSheet` reports on a CSV sheet and never changes it.
 
 ## Dependencies
 

@@ -11,10 +11,11 @@ const sources = import.meta.glob<string>("../src/**/*.{ts,tsx}", {
 /** Folder: what its files may import, as other src folders or packages. */
 const allowed: Record<string, string[]> = {
   cube: ["cubing"],
+  algs: ["cubing", "cube"],
   device: ["cube"],
   capture: ["cube", "device"],
   ui: ["app/types", "capture/types", "device/types", "cube", "checks", "react", "react-dom", "cubing"],
-  app: ["ui", "capture", "device", "cube", "checks", "react", "react-dom", "cubing"],
+  app: ["ui", "capture", "device", "algs", "cube", "checks", "react", "react-dom", "cubing"],
 };
 
 /** The only files directly in src/, and what they may import. */
@@ -54,6 +55,8 @@ test("the rules catch the imports they are meant to", () => {
   expect(violations("cube/x.ts", 'import { useState } from "react";')).toHaveLength(1);
   expect(violations("device/types.ts", 'import type { A } from "smartcube-web-bluetooth";')).toHaveLength(1);
   expect(violations("device/bluetooth.ts", 'import { a } from "smartcube-web-bluetooth";')).toEqual([]);
+  expect(violations("algs/x.ts", 'import type { A } from "../device/types";')).toHaveLength(1);
+  expect(violations("algs/x.ts", 'import { loadCube } from "../cube/state";')).toEqual([]);
   expect(violations("ui/x.tsx", 'import { a } from "../device/bluetooth";')).toHaveLength(1);
   expect(violations("capture/x.ts", 'const a = await import("../ui/x");')).toHaveLength(1);
   expect(violations("device/replay.ts", 'import type { A } from "../capture/types";')).toHaveLength(1);
