@@ -1,7 +1,7 @@
 /** Training sessions and their attempts. Bad records are bugs, so they throw a `StorageError`. */
 import { Invalid, checkAttempt, checkSession } from "./check";
 import { StorageError, done, transact } from "./database";
-import type { Attempt, Session } from "./types";
+import type { Algorithm, Attempt, Session } from "./types";
 
 function build<T>(read: () => T): T {
   try {
@@ -30,12 +30,19 @@ export async function endSession(db: IDBDatabase, id: string, endedAt: string): 
   });
 }
 
-/** Resolves once it is safely saved. Its session must have been started. */
+/**
+ * Resolves once it is safely saved. Its session must have been started. Its algorithm may
+ * have been deleted meanwhile, but one that is still here must be for the same case.
+ */
 export async function addAttempt(db: IDBDatabase, given: Omit<Attempt, "id">): Promise<Attempt> {
   const attempt = build(() => checkAttempt({ ...given, id: crypto.randomUUID() }, "The attempt"));
-  return transact(db, "readwrite", ["sessions", "attempts"], async (tx) => {
+  return transact(db, "readwrite", ["algorithms", "sessions", "attempts"], async (tx) => {
     if ((await done(tx.objectStore("sessions").count(attempt.sessionId))) === 0) {
       throw new Invalid("The attempt belongs to a session that is not saved.");
+    }
+    if (attempt.algorithmId !== null) {
+      const algorithm = await done<Algorithm | undefined>(tx.objectStore("algorithms").get(attempt.algorithmId));
+      if (algorithm && algorithm.case !== attempt.case) throw new Invalid("The attempt's algorithm is for another case.");
     }
     tx.objectStore("attempts").put(attempt);
     return attempt;

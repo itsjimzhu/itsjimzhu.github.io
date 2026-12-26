@@ -1,7 +1,7 @@
 /** Saving algorithms from a checked sheet. Existing algorithms are never changed. */
 import type { CellResult, SheetCell, SheetReport } from "../algs/sheet";
 import type { KPuzzle } from "../cube/state";
-import { allAlgorithms, buildAlgorithm, isRepeat, listAlgorithms, toRow } from "./algorithms";
+import { allAlgorithms, buildAlgorithm, listAlgorithms, repeatOf, toRow } from "./algorithms";
 import { caseOf } from "./cases";
 import { resultOf } from "./check";
 import { transact } from "./database";
@@ -26,6 +26,11 @@ export interface SheetPreview {
   /** Already saved for the case, or the same as an earlier cell. */
   unchanged: SheetCell[];
   refused: SheetRefusal[];
+  /**
+   * Cells above, new or unchanged, whose algorithm leaves the whole cube turned. They can
+   * be saved, but warn the user: the next pair is misjudged unless they turn back.
+   */
+  endsTurned: SheetCell[];
   /** Legal pairs whose cell is blank. */
   missing: number;
   /** Both from the report. */
@@ -53,7 +58,9 @@ function refusal(cell: SheetCell): string {
 /** Saves nothing. */
 export async function previewSheet(db: IDBDatabase, cube: KPuzzle, report: SheetReport): Promise<SheetPreview> {
   const { headingProblems, looksSwapped } = report;
-  const preview: SheetPreview = { additions: [], unchanged: [], refused: [], missing: 0, headingProblems, looksSwapped };
+  const preview: SheetPreview = {
+    additions: [], unchanged: [], refused: [], endsTurned: [], missing: 0, headingProblems, looksSwapped,
+  };
   const saved = await listAlgorithms(db);
   const createdAt = new Date().toISOString();
 
@@ -70,7 +77,10 @@ export async function previewSheet(db: IDBDatabase, cube: KPuzzle, report: Sheet
       if (!built.ok) {
         // The sheet has checked the rest, so only the length can be wrong.
         preview.refused.push({ cell, reason: "too-long", message: "This is too long to save." });
-      } else if (isRepeat(built.value, [...saved, ...preview.additions.map(({ algorithm }) => algorithm)])) {
+        continue;
+      }
+      if (cell.endsTurned) preview.endsTurned.push(cell);
+      if (repeatOf(built.value, [...saved, ...preview.additions.map(({ algorithm }) => algorithm)])) {
         preview.unchanged.push(cell);
       } else {
         const alongside = saved.filter((other) => other.case === name);
@@ -91,7 +101,7 @@ export async function saveSheet(db: IDBDatabase, additions: readonly SheetAdditi
     const mains = new Set(saved.filter(({ isMain }) => isMain).map((algorithm) => algorithm.case));
     const added: Algorithm[] = [];
     for (const { algorithm } of additions) {
-      if (isRepeat(algorithm, saved) || saved.some(({ id }) => id === algorithm.id)) continue;
+      if (repeatOf(algorithm, saved) || saved.some(({ id }) => id === algorithm.id)) continue;
       const row = { ...algorithm, isMain: !mains.has(algorithm.case) };
       mains.add(row.case);
       saved.push(row);

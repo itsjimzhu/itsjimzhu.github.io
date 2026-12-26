@@ -1,15 +1,18 @@
-import { beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { IDBDatabase as FakeDatabase } from "fake-indexeddb";
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { DEFAULT_SCHEME } from "../src/algs/lettering";
+import { checkSheet } from "../src/algs/sheet";
 import { loadCube, type KPuzzle } from "../src/cube/state";
 import {
   addAlgorithm, deleteAlgorithm, editAlgorithm, listAlgorithms, setMainAlgorithm, type NewAlgorithm,
 } from "../src/storage/algorithms";
+import { MAX_MS, MAX_TURNS } from "../src/storage/check";
 import { done, transact } from "../src/storage/database";
 import { addAttempt, endSession, listAttempts, listSessions, startSession } from "../src/storage/history";
 import { DEFAULT_SETTINGS, readSettings, saveSettings } from "../src/storage/settings";
 import { previewSheet, saveSheet } from "../src/storage/sheet";
-import type { Attempt } from "../src/storage/types";
-import { AA_BRACKET, AB, Aa, Ab, BA, freshBrowser, fromCube, newAttempt, newSession, open, sheet, typed } from "./storage-helpers";
+import type { Attempt, Settings } from "../src/storage/types";
+import { AA_BRACKET, AA_TURNED, AB, Aa, Ab, BA, defaultLettering, freshBrowser, fromCube, newAttempt, newSession, open, sheet, typed } from "./storage-helpers";
 
 let cube: KPuzzle;
 let db: IDBDatabase;
@@ -20,50 +23,76 @@ beforeEach(async () => {
   freshBrowser();
   db = await open();
 });
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 async function add(given: NewAlgorithm) {
   const result = await addAlgorithm(db, cube, given);
   if (!result.ok) throw new Error(result.message);
   return result.value;
 }
+/** As a page does that has just read them. */
+const save = async (changes: Partial<Settings>) => saveSettings(db, changes, (await readSettings(db)).settings);
 const mains = async (name: string) => (await listAlgorithms(db, name)).filter(({ isMain }) => isMain).map(({ id }) => id);
 
 describe("settings", () => {
   test("start from the spec's defaults", async () => {
-    expect(await readSettings(db)).toEqual({ settings: DEFAULT_SETTINGS, saved: [], problems: [] });
-    expect(DEFAULT_SETTINGS).toMatchObject({ buffers: { edge: "UF", corner: "UFR" }, hold: { top: "U", front: "F" } });
+    expect(await readSettings(db)).toEqual({ settings: DEFAULT_SETTINGS, saved: [], damaged: [], problems: [] });
+    expect(DEFAULT_SETTINGS).toMatchObject({ edgeBuffer: "UF", cornerBuffer: "UFR", hold: { top: "U", front: "F" } });
   });
 
   test("are saved separately", async () => {
-    await saveSettings(db, { hold: { top: "D", front: "F" } });
-    await saveSettings(db, { buffers: { edge: "DF", corner: "ULB" } });
+    await save({ hold: { top: "D", front: "F" } });
+    await save({ cornerBuffer: "ULB" });
     const { settings, saved } = await readSettings(db);
-    expect(settings).toEqual({ ...DEFAULT_SETTINGS, hold: { top: "D", front: "F" }, buffers: { edge: "DF", corner: "UBL" } });
-    expect(saved).toEqual(["buffers", "hold"]);
+    expect(settings).toEqual({ ...DEFAULT_SETTINGS, hold: { top: "D", front: "F" }, cornerBuffer: "UBL" });
+    expect(saved).toEqual(["cornerBuffer", "hold"]);
+  });
+
+  test("that are the same as the default still count as chosen", async () => {
+    expect(await save({ edgeBuffer: "UF" })).toEqual({ ok: true, value: DEFAULT_SETTINGS });
+    expect((await readSettings(db)).saved).toEqual(["edgeBuffer"]);
   });
 
   test("that are wrong are not saved", async () => {
     const twice = { ...DEFAULT_SCHEME, edge: { ...DEFAULT_SCHEME.edge, UB: "B" } };
     for (const wrong of [
       { hold: { top: "U", front: "D" } as const },
-      { buffers: { edge: "UFR", corner: "UFR" } },
+      { edgeBuffer: "UFR" },
+      { cornerBuffer: "UF" },
       { lettering: twice },
-      { hold: { top: "D", front: "F" } as const, buffers: { edge: "UF", corner: "XYZ" } },
+      { hold: { top: "D", front: "F" } as const, cornerBuffer: "XYZ" },
     ]) {
-      expect(await saveSettings(db, wrong)).toMatchObject({ ok: false });
+      expect(await save(wrong)).toMatchObject({ ok: false });
     }
     expect((await readSettings(db)).saved).toEqual([]);
   });
 
+  test("from an old page do not undo a newer change", async () => {
+    const seen = (await readSettings(db)).settings;
+    const other = await open();
+    expect(await saveSettings(db, { edgeBuffer: "DF" }, seen)).toMatchObject({ ok: true });
+    // Another setting is no conflict.
+    expect(await saveSettings(other, { cornerBuffer: "UBL" }, seen)).toMatchObject({ ok: true });
+    const refused = await saveSettings(other, { edgeBuffer: "UB", hold: { top: "D", front: "F" } }, seen);
+    expect(refused).toEqual({ ok: false, message: expect.stringContaining("has been changed since") });
+    const now = await readSettings(db);
+    expect(now.settings).toEqual({ ...DEFAULT_SETTINGS, edgeBuffer: "DF", cornerBuffer: "UBL" });
+    expect(await saveSettings(other, { edgeBuffer: "UB" }, now.settings)).toMatchObject({ ok: true });
+  });
+
   test("that were damaged are replaced by the default, with a message", async () => {
-    await saveSettings(db, { buffers: { edge: "DF", corner: "UFR" } });
+    await save({ edgeBuffer: "DF" });
     await transact(db, "readwrite", ["settings"], (tx) => {
       tx.objectStore("settings").put({ key: "hold", value: { top: "U" } });
     });
-    const { settings, problems } = await readSettings(db);
-    expect(settings.hold).toEqual({ top: "U", front: "F" });
-    expect(settings.buffers.edge).toBe("DF");
-    expect(problems).toEqual(['hold has no "front".']);
+    expect(await readSettings(db)).toEqual({
+      settings: { ...DEFAULT_SETTINGS, edgeBuffer: "DF" },
+      saved: ["edgeBuffer"],
+      damaged: ["hold"],
+      problems: ['hold has no "front".'],
+    });
   });
 });
 
@@ -115,25 +144,76 @@ describe("algorithms", () => {
     await add(typed(AB, Aa));
     expect(await addAlgorithm(db, cube, typed(AB, `  ${Aa}`))).toMatchObject({ ok: false });
     const second = await add(typed(AB, AA_BRACKET));
-    expect(await editAlgorithm(db, cube, second.id, Aa)).toMatchObject({ ok: false });
+    expect(await editAlgorithm(db, cube, second, Aa)).toMatchObject({ ok: false });
     expect(await listAlgorithms(db)).toHaveLength(2);
   });
 
   test("editing keeps the case, id and main one", async () => {
     const before = await add(typed(AB, Aa));
-    expect(await editAlgorithm(db, cube, before.id, Ab)).toMatchObject({ ok: false });
-    expect(await editAlgorithm(db, cube, before.id, null)).toMatchObject({ ok: false });
-    expect(await editAlgorithm(db, cube, before.id, AA_BRACKET)).toEqual({ ok: true, value: { ...before, text: AA_BRACKET } });
+    expect(await editAlgorithm(db, cube, before, Ab)).toMatchObject({ ok: false });
+    expect(await editAlgorithm(db, cube, before, null)).toMatchObject({ ok: false });
+    expect(await editAlgorithm(db, cube, before, Aa)).toEqual({ ok: true, value: before, endsTurned: false });
+    expect(await editAlgorithm(db, cube, before, AA_BRACKET)).toEqual({
+      ok: true, value: { ...before, text: AA_BRACKET }, endsTurned: false,
+    });
     await deleteAlgorithm(db, before.id);
-    await expect(editAlgorithm(db, cube, before.id, Aa)).rejects.toMatchObject({ code: "not-found" });
+    await expect(editAlgorithm(db, cube, before, Aa)).rejects.toMatchObject({ code: "not-found" });
   });
 
   test("from the cube keep their turns, times and hold", async () => {
     const given = fromCube(AB, Aa);
     const saved = await add(given);
     expect(saved).toMatchObject(given);
-    const edited = await editAlgorithm(db, cube, saved.id, Aa);
-    expect(edited).toEqual({ ok: true, value: { ...saved, text: Aa } });
+    const edited = await editAlgorithm(db, cube, saved, Aa);
+    expect(edited).toEqual({ ok: true, value: { ...saved, text: Aa }, endsTurned: false });
+  });
+
+  test("from the cube may have no times at all", async () => {
+    const given = fromCube(AB, Aa) as Extract<NewAlgorithm, { source: "cube" }>;
+    const untimed = { ...given, turnMs: given.turnMs.map(() => null), turnTiming: null };
+    expect(await add(untimed)).toMatchObject(untimed);
+  });
+
+  test("only ones from the cube have turns, times, timing or a hold", async () => {
+    const { faceTurns, turnMs, hold } = fromCube(AB, Aa) as Extract<NewAlgorithm, { source: "cube" }>;
+    for (const extra of [{ faceTurns }, { turnMs }, { turnTiming: "device" }, { hold }]) {
+      expect(await addAlgorithm(db, cube, { ...typed(AB, Aa), ...extra } as NewAlgorithm)).toMatchObject({ ok: false });
+    }
+  });
+
+  test("an edit from an old page does not undo a newer one", async () => {
+    const seen = await add(typed(AB, Aa));
+    const other = await open();
+    const newer = await editAlgorithm(db, cube, seen, AA_BRACKET);
+    const late = await editAlgorithm(other, cube, seen, `(${Aa})`);
+    expect(late).toEqual({ ok: false, message: expect.stringContaining("has been changed since") });
+    expect(await listAlgorithms(db)).toEqual([newer.ok && newer.value]);
+  });
+
+  test("an edit does not undo a newer choice of main one", async () => {
+    await add(typed(AB, Aa));
+    const seen = await add(typed(AB, AA_BRACKET));
+    await setMainAlgorithm(db, seen.id);
+    expect(await editAlgorithm(db, cube, seen, `(${Aa})`)).toMatchObject({ ok: true, value: { isMain: true } });
+    expect(await mains(AB)).toEqual([seen.id]);
+  });
+
+  test("that leave the cube turned are saved, and reported when added or edited", async () => {
+    const added = await addAlgorithm(db, cube, typed(AB, AA_TURNED));
+    expect(added).toMatchObject({ ok: true, value: { text: AA_TURNED }, endsTurned: true });
+    if (!added.ok) return;
+    expect(await editAlgorithm(db, cube, added.value, Aa)).toMatchObject({ ok: true, endsTurned: false });
+    const performed = await addAlgorithm(db, cube, fromCube(AB, Aa));
+    expect(performed).toMatchObject({ ok: true, endsTurned: false });
+    if (performed.ok) expect(await editAlgorithm(db, cube, performed.value, AA_TURNED)).toMatchObject({ ok: true, endsTurned: true });
+  });
+
+  test("with too many turns are refused", async () => {
+    const given = fromCube(AB, Aa) as Extract<NewAlgorithm, { source: "cube" }>;
+    // Four of the same turn do nothing, so only the number is wrong.
+    const long = [...given.faceTurns, ...Array(MAX_TURNS).fill("R" as const)];
+    const result = await addAlgorithm(db, cube, { ...given, faceTurns: long, turnMs: long.map((_, i) => i) });
+    expect(result).toMatchObject({ ok: false, message: expect.stringContaining("more than 10000 turns") });
   });
 
   test("from the cube must do their case in the hold given", async () => {
@@ -144,6 +224,9 @@ describe("algorithms", () => {
       { ...given, faceTurns: given.faceTurns.slice(1), turnMs: given.turnMs.slice(1) },
       { ...given, turnMs: given.turnMs.slice(1) },
       { ...given, turnMs: given.turnMs.map((t) => (t === null ? null : t + 5)) },
+      { ...given, turnTiming: null },
+      { ...given, turnMs: given.turnMs.map(() => null) },
+      { ...given, turnTiming: "guess" as never },
     ]) {
       expect(await addAlgorithm(db, cube, wrong)).toMatchObject({ ok: false });
     }
@@ -189,6 +272,38 @@ describe("sheet import", () => {
     expect(await mains(AB)).toEqual([mine.id]);
   });
 
+  test("an edited one counts as typed, but only once its text changes", async () => {
+    const [first] = await saveSheet(db, (await previewSheet(db, cube, good())).additions);
+    const same = await editAlgorithm(db, cube, first, first.text);
+    expect(same).toMatchObject({ ok: true, value: { source: "sheet" } });
+    expect(await editAlgorithm(db, cube, first, `(${first.text})`)).toMatchObject({ ok: true, value: { source: "typed" } });
+  });
+
+  test("a case that is in the sheet twice", async () => {
+    const twice = (second: string) => {
+      const result = checkSheet(cube, `,UBL,UBR\nUBR,${Aa},\nUBR,${second},`, { buffer: "UFR", lettering: defaultLettering() });
+      if (!result.ok) throw new Error(result.message);
+      return previewSheet(db, cube, result.report);
+    };
+    const repeated = await twice(Aa);
+    expect([repeated.additions.length, repeated.unchanged.map(({ row }) => row)]).toEqual([1, [3]]);
+    const different = await twice(AA_BRACKET);
+    expect(different.additions).toHaveLength(2);
+    const added = await saveSheet(db, different.additions);
+    expect(added.map(({ text, isMain }) => [text, isMain])).toEqual([[Aa, true], [AA_BRACKET, false]]);
+  });
+
+  test("lists the cells that leave the cube turned, new or not", async () => {
+    const report = sheet(cube, [["", Ab], [AA_TURNED, ""], ["x", ""]]);
+    const preview = await previewSheet(db, cube, report);
+    expect(preview.refused).toHaveLength(1);
+    expect(preview.endsTurned.map(({ text }) => text)).toEqual([AA_TURNED]);
+    await saveSheet(db, preview.additions);
+    const again = await previewSheet(db, cube, report);
+    expect(again.additions).toEqual([]);
+    expect(again.endsTurned.map(({ text }) => text)).toEqual([AA_TURNED]);
+  });
+
   test("says when it looks swapped, and refuses inverses", async () => {
     const third = [`[y': ${Aa}]`];
     const report = sheet(cube, [["", Aa, `[y2: ${Ab}]`], [Ab, "", `[y': ${Ab}]`], [`[y2: ${Aa}]`, ...third]]);
@@ -212,6 +327,65 @@ describe("history", () => {
     expect(await listSessions(db)).toEqual([{ ...session, endedAt: ended.endedAt }]);
   });
 
+  test("attempts for one case or session are also oldest first", async () => {
+    const { id } = await startSession(db, newSession());
+    const times = Array.from({ length: 10 }, (_, i) => `2026-01-31T09:3${9 - i}:00.000Z`);
+    for (const promptedAt of times) await addAttempt(db, { ...newAttempt(id), promptedAt });
+    for (const only of [{ case: AB }, { sessionId: id }]) {
+      expect((await listAttempts(db, only)).map(({ promptedAt }) => promptedAt)).toEqual([...times].reverse());
+    }
+  });
+
+  test("keep what was on offer, whether it was shown, and where a recovery began", async () => {
+    const { id } = await startSession(db, newSession());
+    const algorithm = await add(typed(AB, Aa));
+    const given = { ...newAttempt(id), algorithmId: algorithm.id, recovered: true, recoveredFrom: 1, hinted: true };
+    const saved = await addAttempt(db, given);
+    expect(saved).toMatchObject(given);
+    expect(await addAttempt(db, { ...given, recoveredFrom: 3, algorithmId: null })).toMatchObject({ recoveredFrom: 3, hinted: true });
+    await deleteAlgorithm(db, algorithm.id);
+    expect(await addAttempt(db, given)).toMatchObject({ algorithmId: algorithm.id });
+    expect((await listAttempts(db)).map(({ id }) => id)).toContain(saved.id);
+  });
+
+  test("an algorithm for another case is refused", async () => {
+    const { id } = await startSession(db, newSession());
+    const other = await add(typed(BA, Ab));
+    await expect(addAttempt(db, { ...newAttempt(id), algorithmId: other.id })).rejects.toMatchObject({
+      code: "invalid", message: "The attempt's algorithm is for another case.",
+    });
+    expect(await listAttempts(db)).toEqual([]);
+  });
+
+  test("a prompt left open for days, a corrected clock and times that go backwards are kept", async () => {
+    const { id } = await startSession(db, newSession());
+    for (const change of [
+      { recallMs: 3 * 24 * 60 * 60 * 1000 },
+      { recallMs: MAX_MS },
+      { endedAt: "2026-01-31T09:29:59.000Z" },
+      { moveMs: [0, -12.5, 180, 90] },
+    ]) {
+      expect(await addAttempt(db, { ...newAttempt(id), ...change })).toMatchObject(change);
+    }
+  });
+
+  test("an attempt may have as many turns as the limit", async () => {
+    const { id } = await startSession(db, newSession());
+    const moves = Array(MAX_TURNS).fill("R" as const);
+    expect((await addAttempt(db, { ...newAttempt(id), moves, moveMs: moves.map((_, i) => i) })).moves).toHaveLength(MAX_TURNS);
+    const more = [...moves, "R" as const];
+    await expect(addAttempt(db, { ...newAttempt(id), moves: more, moveMs: more.map((_, i) => i) })).rejects.toMatchObject({
+      message: expect.stringContaining("more than 10000 turns"),
+    });
+  });
+
+  test("saving waits for the disk", async () => {
+    const start = vi.spyOn(FakeDatabase.prototype, "transaction");
+    const { id } = await startSession(db, newSession());
+    await addAttempt(db, newAttempt(id));
+    expect(start.mock.calls.map(([, mode, options]) => [mode, options?.durability])).toEqual([["readwrite", "strict"], ["readwrite", "strict"]]);
+  });
+
   test("missing times stay null", async () => {
     const { id } = await startSession(db, newSession());
     const skipped: Omit<Attempt, "id"> = {
@@ -233,7 +407,21 @@ describe("history", () => {
       ["correct but not done", { done: BA }],
       ["incorrect but done", { outcome: "incorrect" }],
       ["recovered but skipped", { outcome: "skipped", recovered: true }],
+      ["timing without times", { moveMs: [null, null, null, null], executionMs: null }],
+      ["recovered without a start", { recovered: true }],
+      ["a start without being recovered", { recoveredFrom: 2 }],
+      ["recovered from the first turn", { recovered: true, recoveredFrom: 0 }],
+      ["recovered after the last turn", { recovered: true, recoveredFrom: 4 }],
+      ["recovered between turns", { recovered: true, recoveredFrom: 1.5 }],
+      ["no end", { endedAt: null as never }],
+      ["hint unknown", { hinted: null as never }],
+      ["not an algorithm's id", { algorithmId: "Aa" }],
       ["not a number", { recallMs: Number.NaN }],
+      ["negative recall", { recallMs: -0.1 }],
+      ["negative execution", { executionMs: -0.1 }],
+      ["recall over a year", { recallMs: MAX_MS + 1 }],
+      ["move time over a year", { moveMs: [0, null, 180, MAX_MS + 1] }],
+      ["move time a year backwards", { moveMs: [0, null, 180, -MAX_MS - 1] }],
       ["impossible cube", { startFacelets: "U".repeat(54) }],
       ["not a date", { promptedAt: "2026-02-31T09:30:00.000Z" }],
     ];
@@ -261,9 +449,9 @@ describe("history", () => {
           expect(await addAlgorithm(db, cube, { ...given, [name]: secret } as NewAlgorithm), name).toMatchObject({ ok: false });
         }
       }
-      expect(await saveSettings(db, { buffers: { edge: secret, corner: "UFR" } })).toMatchObject({ ok: false });
+      expect(await save({ edgeBuffer: secret })).toMatchObject({ ok: false });
       const letters = { ...DEFAULT_SCHEME, edge: { ...DEFAULT_SCHEME.edge, UB: secret } };
-      expect(await saveSettings(db, { lettering: letters })).toMatchObject({ ok: false });
+      expect(await save({ lettering: letters })).toMatchObject({ ok: false });
     }
     const rows = await transact(db, "readonly", ["sessions", "attempts", "algorithms", "settings"], (tx) =>
       Promise.all([...tx.objectStoreNames].map((name) => done<unknown[]>(tx.objectStore(name).getAll()))),

@@ -61,11 +61,17 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 
 - Every record goes through `check.ts` before it is saved, exported or imported. It refuses unknown fields, and no field takes free text, so a MAC address or device name has nowhere to go. Keep it that way: the MAC address must be stored somewhere else.
 - Input the user can correct gives `{ ok: false, message }`. Storage that does not work throws a `StorageError`, whose message can be shown.
+- A setting is saved only when the user chooses it. Pass `saveSettings` only what they changed. An export names the chosen ones in `settingsChosen`, and an import ignores the rest, so one device's defaults never replace another's choice.
+- `saveSettings` and `editAlgorithm` also take what the page was showing, and refuse if that has changed since, so an old tab cannot undo a newer change.
+- A saved algorithm with `endsTurned`, and the cells in a sheet preview's `endsTurned`, leave the whole cube turned: warn about them.
+- An attempt's `algorithmId` can point to an algorithm that has been deleted. A merge that keeps this device's copy of an algorithm points the imported attempts to it.
+- `check.ts` limits an attempt or algorithm to `MAX_TURNS` turns and a time to a year, and `transfer.ts` limits a file to `MAX_FILE_LENGTH`. The trainer must end an attempt before it passes the first limit, or it cannot be saved.
 - Turns are saved by colour, as the cube reports them. Algorithms from the cube carry their hold, and attempts use the hold in their session's settings.
 - A unique index allows one main algorithm per case, so a mistake or a second tab cannot save another.
-- To change the schema, add a step to `STEPS` in `database.ts`, and never edit a released one. If the records change, also raise the version in `transfer.ts`, which is separate, and keep reading older files.
+- To change the schema, add a step to `STEPS` in `database.ts`, and never edit a released one. If the records change, also raise the version in `transfer.ts`, which is separate, and keep reading older files. Both are still version 1, because nothing has been released.
 - Open the database once with `openDatabase({ onClosed })`. When another tab upgrades it, this one is closed and must ask for a reload.
 - To import a sheet: `checkSheet`, `previewSheet`, let the user look, then `saveSheet`. To import a file: `readTrainingFile`, then `importTraining`.
+- Both exports return `problems`: show them. A JSON file leaves out damaged records, and attempts whose session is damaged. The CSV still has those attempts, and its `damage` column says what is wrong.
 - Browser storage is not a backup. Call `askToKeepData`, and still remind the user to export.
 
 ## Dependencies

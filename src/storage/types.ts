@@ -14,12 +14,26 @@ import type { Hold } from "../algs/hold";
 import type { LetteringScheme } from "../algs/lettering";
 import type { QuarterTurn } from "../cube/moves";
 
+/** Each is saved, chosen and merged separately. */
 export interface Settings {
-  /** Sticker names. */
-  buffers: { edge: string; corner: string };
+  /** Sticker names, such as "UF" and "UFR". */
+  edgeBuffer: string;
+  cornerBuffer: string;
   lettering: LetteringScheme;
   hold: Hold;
 }
+
+export const SETTING_NAMES = ["edgeBuffer", "cornerBuffer", "lettering", "hold"] as const satisfies readonly (keyof Settings)[];
+export type SettingName = (typeof SETTING_NAMES)[number];
+
+/**
+ * Where a time came from.
+ * - "device": the cube's clock.
+ * - "host": when the app received the moves.
+ * - "uncertain": either, but a move was recovered later or the clocks disagree.
+ */
+export const TIMINGS = ["device", "host", "uncertain"] as const;
+export type Timing = (typeof TIMINGS)[number];
 
 export const ALGORITHM_SOURCES = ["sheet", "typed", "cube"] as const;
 
@@ -30,10 +44,12 @@ export interface Algorithm {
   /** Notation that does the case. Null only if it came from the cube without any. */
   text: string | null;
   source: (typeof ALGORITHM_SOURCES)[number];
-  /** What the cube reported, by colour. This and the next two are null unless `source` is "cube". */
+  /** What the cube reported, by colour. This and the next three are null unless `source` is "cube". */
   faceTurns: QuarterTurn[] | null;
   /** One for each turn, in ms from the first turn that has a time. Null where there is no time. */
   turnMs: (number | null)[] | null;
+  /** For `turnMs`. Null exactly when no turn has a time. */
+  turnTiming: Timing | null;
   /** How the cube was held. Without it, `faceTurns` cannot be matched to the case. */
   hold: Hold | null;
   /** The one to show for this case. At most one per case, which the database enforces. */
@@ -67,28 +83,42 @@ export interface Session {
  */
 export const OUTCOMES = ["correct", "incorrect", "skipped", "timeout", "invalid"] as const;
 
-/**
- * Where a time came from.
- * - "device": the cube's clock.
- * - "host": when the app received the moves.
- * - "uncertain": either, but a move was recovered later or the clocks disagree.
- */
-export const TIMINGS = ["device", "host", "uncertain"] as const;
-export type Timing = (typeof TIMINGS)[number];
-
 export interface Attempt {
   id: string;
   sessionId: string;
   case: string;
+  /**
+   * The main algorithm for the case when it was prompted, or null if there was none. It
+   * may have been edited or deleted since, so it need not be among the saved algorithms.
+   */
+  algorithmId: string | null;
   promptedAt: string;
+  /**
+   * When it was finished, skipped, timed out or found invalid. Like `promptedAt` this is
+   * wall time, so it can be the earlier of the two if the device's clock was corrected.
+   */
+  endedAt: string;
   outcome: (typeof OUTCOMES)[number];
   /** Correct, but judged from a pause part-way because of a false start. */
   recovered: boolean;
-  /** From the prompt to the first turn. */
+  /**
+   * The index in `moves` of the first turn of the part that was accepted. At least 1,
+   * because the false start comes before it. Null exactly when not `recovered`.
+   */
+  recoveredFrom: number | null;
+  /**
+   * An algorithm for the case was shown before the attempt ended, so it was not pure
+   * recall. Possible without an `algorithmId`: a case can have algorithms but no main one.
+   */
+  hinted: boolean;
+  /**
+   * From the prompt to the first turn, however long that was. Never negative: if the
+   * clocks put the first turn before the prompt, it is not known, so null.
+   */
   recallMs: number | null;
   /** Null exactly when `recallMs` is. */
   recallTiming: Timing | null;
-  /** From the first turn to the one that finished the case. */
+  /** From the first turn to the one that finished the case, including any false start. */
   executionMs: number | null;
   /** The case that was actually done, "other" if it was no single case, or null if not worked out. */
   done: string | null;

@@ -14,6 +14,8 @@ import { read } from "./algs-helpers";
 
 export const Aa = "x R' U R' D2 R U' R' D2 R2 x'";
 export const Ab = "x R2 D2 R U R' D2 R U' R x'";
+/** Does the same as Aa, but leaves the whole cube turned. */
+export const AA_TURNED = "x R' U R' D2 R U' R' D2 R2";
 /** Another way to write the same moves as Aa. */
 export const AA_BRACKET = "x (R' U R') D2 (R U' R') D2 R2 x'";
 export const AB = "UFR>UBL>UBR";
@@ -31,7 +33,7 @@ export const typed = (name: string, text: string): NewAlgorithm => ({ source: "t
 export function fromCube(name: string, alg: string, text: string | null = null): NewAlgorithm {
   const hold = { top: "D", front: "F" } as const;
   const faceTurns = toFaceTurns(read(alg), hold).moves.flat();
-  return { source: "cube", case: name, text, faceTurns, turnMs: faceTurns.map((_, i) => (i === 1 ? null : i * 95.5)), hold };
+  return { source: "cube", case: name, text, faceTurns, turnMs: faceTurns.map((_, i) => (i === 1 ? null : i * 95.5)), turnTiming: "device", hold };
 }
 
 export const newSession = (): Omit<Session, "id" | "endedAt"> => ({
@@ -46,9 +48,13 @@ export const newSession = (): Omit<Session, "id" | "endedAt"> => ({
 export const newAttempt = (sessionId: string): Omit<Attempt, "id"> => ({
   sessionId,
   case: AB,
+  algorithmId: null,
   promptedAt: "2026-01-31T09:30:05.000Z",
+  endedAt: "2026-01-31T09:30:06.052Z",
   outcome: "correct",
   recovered: false,
+  recoveredFrom: null,
+  hinted: false,
   recallMs: 812.5,
   recallTiming: "host",
   executionMs: 240,

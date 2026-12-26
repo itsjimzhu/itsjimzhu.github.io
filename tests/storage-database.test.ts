@@ -77,6 +77,16 @@ describe("upgrades", () => {
     old.close();
     const db = await open("test", { steps: [...STEPS, addNote] });
     expect(db.version).toBe(2);
+    db.close();
+    // The attempt that gave up still finished in the end. Had it stayed open, it would block this.
+    expect((await open("test", { steps: [...STEPS, addNote, () => {}] })).version).toBe(3);
+  });
+
+  test("say so when the user clears the site's data", async () => {
+    const onClosed = vi.fn();
+    const db = await open("test", { onClosed });
+    db.onclose?.(new Event("close"));
+    expect(onClosed).toHaveBeenCalledOnce();
   });
 });
 
@@ -107,6 +117,15 @@ describe("clear errors", () => {
     await expect(full).rejects.toMatchObject({ code: "full", message: expect.stringContaining("no space") });
     expect(await transact(db, "readonly", ["settings"], (tx) => done(tx.objectStore("settings").count()))).toBe(0);
   });
+});
+
+test("a full disk is recognised when only the transaction says so", async () => {
+  const db = await open();
+  const full = transact(db, "readwrite", ["settings"], (tx) => {
+    Object.defineProperty(tx, "error", { value: new DOMException("made up", "QuotaExceededError") });
+    throw new DOMException("made up", "AbortError");
+  });
+  await expect(full).rejects.toMatchObject({ code: "full" });
 });
 
 test("asking to keep the data never fails", async () => {

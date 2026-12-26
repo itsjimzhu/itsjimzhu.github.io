@@ -18,12 +18,15 @@ import {
   OUTCOMES,
   SESSION_CUBES,
   SESSION_MODES,
+  SETTING_NAMES,
   TIMINGS,
   type Algorithm,
   type Attempt,
   type Result,
   type Session,
+  type SettingName,
   type Settings,
+  type Timing,
 } from "./types";
 
 /** The message is plain English and says where the problem is. */
@@ -42,6 +45,9 @@ export function resultOf<T>(read: () => T): Result<T> {
     return { ok: false, message: error.message };
   }
 }
+
+/** For values built here: their fields have a fixed order, so their JSON can be compared. */
+export const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /** The object, if it has exactly these fields. */
 export function fields<K extends string>(value: unknown, where: string, names: readonly K[]): Record<K, unknown> {
@@ -85,8 +91,14 @@ function date(value: unknown, where: string): string {
   return !Number.isNaN(time.getTime()) && time.toISOString() === found ? found : fail(where, "is not a real date");
 }
 
-/** Longer than any attempt. */
-const MAX_MS = 24 * 60 * 60 * 1000;
+/**
+ * A year. A prompt can be left open for days, and that attempt must still be saved, with
+ * the time as it was. This only catches a date saved as a length of time by mistake.
+ */
+export const MAX_MS = 365 * 24 * 60 * 60 * 1000;
+
+/** In one attempt or algorithm. That is over half an hour of turning without a pause. */
+export const MAX_TURNS = 10_000;
 
 function ms(value: unknown, where: string, least = 0): number {
   if (typeof value !== "number" || !Number.isFinite(value)) fail(where, "is not a number");
@@ -94,17 +106,32 @@ function ms(value: unknown, where: string, least = 0): number {
 }
 
 function turns(value: unknown, where: string): QuarterTurn[] {
-  return list(value, where).map((turn, i) =>
+  const given = list(value, where);
+  if (given.length > MAX_TURNS) fail(where, `has more than ${MAX_TURNS} turns`);
+  return given.map((turn, i) =>
     typeof turn === "string" && isQuarterTurn(turn) ? turn : fail(`${where}[${i}]`, "is not a quarter turn"),
   );
 }
 
 /** Times measured from the first turn that has one. */
 function turnTimes(value: unknown, where: string, count: number): (number | null)[] {
-  const times = list(value, where).map((time, i) => orNull(time, (t) => ms(t, `${where}[${i}]`, -MAX_MS)));
-  if (times.length !== count) fail(where, "does not have one entry for each turn");
+  const given = list(value, where);
+  if (given.length !== count) fail(where, "does not have one entry for each turn");
+  const times = given.map((time, i) => orNull(time, (t) => ms(t, `${where}[${i}]`, -MAX_MS)));
   if ((times.find((time) => time !== null) ?? 0) !== 0) fail(where, "does not start from 0");
   return times;
+}
+
+/** The index of a turn that is not the first. */
+function laterTurn(value: unknown, where: string, count: number): number {
+  const isOne = typeof value === "number" && Number.isInteger(value) && value >= 1 && value < count;
+  return isOne ? value : fail(where, "is not the index of a turn after the first");
+}
+
+function timingOf(value: unknown, where: string, times: (number | null)[]): Timing | null {
+  const timing = orNull(value, (word) => oneOf(word, where, TIMINGS));
+  const timed = times.some((time) => time !== null);
+  return timed === (timing !== null) ? timing : fail(where, timed ? "is missing" : "is given, but no turn has a time");
 }
 
 function pairIn(value: unknown, where: string): Pair {
@@ -117,13 +144,9 @@ function hold(value: unknown, where: string): Hold {
   return isHold(found) ? found : fail(where, "has the same or opposite faces on top and in front");
 }
 
-function buffers(value: unknown, where: string): Settings["buffers"] {
-  const given = fields(value, where, ["edge", "corner"]);
-  const read = (kind: PieceKind) => {
-    const found = findSticker(text(given[kind], `${where}.${kind}`));
-    return found?.kind === kind ? stickerName(found) : fail(`${where}.${kind}`, `is not the name of a sticker on ${kind === "edge" ? "an edge" : "a corner"}`);
-  };
-  return { edge: read("edge"), corner: read("corner") };
+function buffer(kind: PieceKind, value: unknown, where: string): string {
+  const found = findSticker(text(value, where));
+  return found?.kind === kind ? stickerName(found) : fail(where, `is not the name of a sticker on ${kind === "edge" ? "an edge" : "a corner"}`);
 }
 
 function lettering(value: unknown, where: string): Settings["lettering"] {
@@ -145,18 +168,27 @@ function lettering(value: unknown, where: string): Settings["lettering"] {
 }
 
 export const checkSetting: { [K in keyof Settings]: (value: unknown, where: string) => Settings[K] } = {
-  buffers,
+  edgeBuffer: (value, where) => buffer("edge", value, where),
+  cornerBuffer: (value, where) => buffer("corner", value, where),
   lettering,
   hold,
 };
 
 export function checkSettings(value: unknown, where: string): Settings {
-  const given = fields(value, where, ["buffers", "lettering", "hold"]);
+  const given = fields(value, where, SETTING_NAMES);
   return {
-    buffers: buffers(given.buffers, `${where}.buffers`),
-    lettering: lettering(given.lettering, `${where}.lettering`),
-    hold: hold(given.hold, `${where}.hold`),
+    edgeBuffer: checkSetting.edgeBuffer(given.edgeBuffer, `${where}.edgeBuffer`),
+    cornerBuffer: checkSetting.cornerBuffer(given.cornerBuffer, `${where}.cornerBuffer`),
+    lettering: checkSetting.lettering(given.lettering, `${where}.lettering`),
+    hold: checkSetting.hold(given.hold, `${where}.hold`),
   };
+}
+
+/** Each at most once, and always in the usual order, so that equal choices give equal files. */
+export function checkSettingNames(value: unknown, where: string): SettingName[] {
+  const given = list(value, where).map((name, i) => oneOf(name, `${where}[${i}]`, SETTING_NAMES));
+  if (new Set(given).size !== given.length) fail(where, "has the same setting twice");
+  return SETTING_NAMES.filter((name) => given.includes(name));
 }
 
 /** The tidy form of notation that does the case. */
@@ -174,11 +206,16 @@ function algText(cube: KPuzzle, value: unknown, where: string, pair: Pair): stri
 
 export function checkAlgorithm(cube: KPuzzle, value: unknown, where: string): Algorithm {
   const given = fields(value, where, [
-    "id", "case", "text", "source", "faceTurns", "turnMs", "hold", "isMain", "createdAt",
+    "id", "case", "text", "source", "faceTurns", "turnMs", "turnTiming", "hold", "isMain", "createdAt",
   ]);
   const pair = pairIn(given.case, `${where}.case`);
   const source = oneOf(given.source, `${where}.source`, ALGORITHM_SOURCES);
-  const performed = { faceTurns: null, turnMs: null, hold: null } as Pick<Algorithm, "faceTurns" | "turnMs" | "hold">;
+  const performed: Pick<Algorithm, "faceTurns" | "turnMs" | "turnTiming" | "hold"> = {
+    faceTurns: null,
+    turnMs: null,
+    turnTiming: null,
+    hold: null,
+  };
   if (source === "cube") {
     const faceTurns = turns(given.faceTurns, `${where}.faceTurns`);
     const held = hold(given.hold, `${where}.hold`);
@@ -189,8 +226,9 @@ export function checkAlgorithm(cube: KPuzzle, value: unknown, where: string): Al
     }
     performed.faceTurns = faceTurns;
     performed.turnMs = turnTimes(given.turnMs, `${where}.turnMs`, faceTurns.length);
+    performed.turnTiming = timingOf(given.turnTiming, `${where}.turnTiming`, performed.turnMs);
     performed.hold = held;
-  } else if (given.faceTurns !== null || given.turnMs !== null || given.hold !== null) {
+  } else if (Object.keys(performed).some((name) => given[name as keyof typeof performed] !== null)) {
     fail(where, "has face turns, times or a hold, but did not come from the cube");
   } else if (given.text === null) {
     fail(`${where}.text`, "is missing");
@@ -227,40 +265,42 @@ export function checkSession(value: unknown, where: string): Session {
 
 export function checkAttempt(value: unknown, where: string): Attempt {
   const given = fields(value, where, [
-    "id", "sessionId", "case", "promptedAt", "outcome", "recovered", "recallMs", "recallTiming", "executionMs",
+    "id", "sessionId", "case", "algorithmId", "promptedAt", "endedAt", "outcome", "recovered", "recoveredFrom", "hinted", "recallMs", "recallTiming", "executionMs",
     "done", "moves", "moveMs", "moveTiming", "startFacelets",
   ]);
   const moves = turns(given.moves, `${where}.moves`);
-  const timing = (name: "recallTiming" | "moveTiming") =>
-    orNull(given[name], (value) => oneOf(value, `${where}.${name}`, TIMINGS));
+  const moveMs = turnTimes(given.moveMs, `${where}.moveMs`, moves.length);
   const found: Attempt = {
     id: id(given.id, `${where}.id`),
     sessionId: id(given.sessionId, `${where}.sessionId`),
     case: caseOf(pairIn(given.case, `${where}.case`)),
+    algorithmId: orNull(given.algorithmId, (value) => id(value, `${where}.algorithmId`)),
     promptedAt: date(given.promptedAt, `${where}.promptedAt`),
+    endedAt: date(given.endedAt, `${where}.endedAt`),
     outcome: oneOf(given.outcome, `${where}.outcome`, OUTCOMES),
     recovered: flag(given.recovered, `${where}.recovered`),
+    recoveredFrom: orNull(given.recoveredFrom, (value) => laterTurn(value, `${where}.recoveredFrom`, moves.length)),
+    hinted: flag(given.hinted, `${where}.hinted`),
     recallMs: orNull(given.recallMs, (value) => ms(value, `${where}.recallMs`)),
-    recallTiming: timing("recallTiming"),
+    recallTiming: orNull(given.recallTiming, (value) => oneOf(value, `${where}.recallTiming`, TIMINGS)),
     executionMs: orNull(given.executionMs, (value) => ms(value, `${where}.executionMs`)),
     done: orNull(given.done, (value) => (value === "other" ? value : caseOf(pairIn(value, `${where}.done`)))),
     moves,
-    moveMs: turnTimes(given.moveMs, `${where}.moveMs`, moves.length),
-    moveTiming: timing("moveTiming"),
+    moveMs,
+    moveTiming: timingOf(given.moveTiming, `${where}.moveTiming`, moveMs),
     startFacelets: orNull(given.startFacelets, (value) => {
       const facelets = text(value, `${where}.startFacelets`);
       return readPieces(facelets).ok ? facelets : fail(`${where}.startFacelets`, "is not a possible cube");
     }),
   };
 
-  const timed = found.moveMs.some((time) => time !== null);
   if ((found.recallMs === null) !== (found.recallTiming === null)) {
     fail(where, "must have both recallMs and recallTiming, or neither");
   }
-  if (timed !== (found.moveTiming !== null)) fail(where, "must have a moveTiming exactly when a move has a time");
-  if (found.executionMs !== null && !timed) fail(where, "has an execution time, but no move has a time");
+  if (found.executionMs !== null && !found.moveTiming) fail(where, "has an execution time, but no move has a time");
   if (found.outcome === "correct" && found.done !== found.case) fail(where, "is correct, but something else was done");
   if (found.outcome === "incorrect" && found.done === found.case) fail(where, "is incorrect, but the case was done");
   if (found.recovered && found.outcome !== "correct") fail(where, "is recovered, but not correct");
+  if (found.recovered !== (found.recoveredFrom !== null)) fail(where, "must have a recoveredFrom exactly when it is recovered");
   return found;
 }
