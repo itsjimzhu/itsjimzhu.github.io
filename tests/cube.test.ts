@@ -133,6 +133,9 @@ describe("bad facelets", () => {
     ["mirrored corner", "impossible-piece", swap(s, [[9, 20]])],
     // UF and DB become UB and DF, which already exist elsewhere.
     ["same edge twice", "duplicate-piece", swap(s, [[19, 52]])],
+    // UBR and UFL become URF and ULB, which already exist elsewhere. The colour counts,
+    // twist and parity stay right, so only the duplicate check can reject this.
+    ["same corner twice", "duplicate-piece", swap(s, [[45, 11], [11, 18], [18, 38]])],
     // URF turned clockwise in place: U shows on R, R on F and F on U.
     ["one corner twisted", "twisted-corner", swap(swap(s, [[8, 20]]), [[9, 20]])],
     ["one edge flipped", "flipped-edge", swap(s, [[7, 19]])],
