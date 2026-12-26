@@ -87,6 +87,26 @@ describe("pacing", () => {
     expect(seen).toHaveLength(4);
   });
 
+  test("the end is the highest time, even if the last event has a lower one", async () => {
+    const { device } = await open(captureAt([1300, 1200], 1000));
+    expect(device.playback.durationMs).toBe(300);
+  });
+
+  test("it asks for whole milliseconds, because browsers cut off fractions and would wake it too early", async () => {
+    const { clock, device, seen } = await open(captureAt([1003, 1017], 1020));
+    const delays: number[] = [];
+    const { setTimeout } = clock;
+    clock.setTimeout = (callback, delayMs) => {
+      delays.push(delayMs);
+      return setTimeout(callback, delayMs);
+    };
+    device.setSpeed(10);
+    device.play();
+    clock.advance(10);
+    expect(seen).toHaveLength(2);
+    expect(delays).toEqual([1, 1]);
+  });
+
   test("changing speed keeps the position, and pausing stops time", async () => {
     const { clock, device, seen } = await open(captureAt([2000], 3000));
     device.play();
@@ -176,6 +196,17 @@ describe("listeners that act during delivery", () => {
     clock.advance(2000);
     expect(later).toEqual([7, 8, 9]);
     expect(device.playback).toMatchObject({ status: "finished", speed: 10 });
+  });
+
+  test("a listener that always pauses and plays can do so for any number of events", async () => {
+    const { device, seen } = await open(captureAt(Array(20_000).fill(1000), 1000));
+    device.subscribe(() => {
+      device.pause();
+      device.play();
+    });
+    device.play();
+    expect(seen).toHaveLength(20_000);
+    expect(device.playback.status).toBe("finished");
   });
 
   test("disconnecting stops the events", async () => {
