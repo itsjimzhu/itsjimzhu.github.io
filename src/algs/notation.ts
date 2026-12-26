@@ -35,13 +35,21 @@ export type NotationProblemCode =
   | "too-many-moves"
   | "unknown-move"
   | "bracket"
-  | "repeat";
+  | "repeat"
+  /** Passed our checks, but could not be worked out. A bug here, not a mistake in the text. */
+  | "unexpected";
 
 export interface NotationProblem {
   code: NotationProblemCode;
   /** Plain English, suitable for showing next to the algorithm. */
   message: string;
 }
+
+/** For an error nobody foresaw, so that one algorithm cannot stop everything else. */
+export const UNEXPECTED_PROBLEM: NotationProblem = {
+  code: "unexpected",
+  message: "This app could not work this algorithm out.",
+};
 
 export type AlgResult = { ok: true; alg: ParsedAlg } | { ok: false; problem: NotationProblem };
 
@@ -126,6 +134,8 @@ function check(source: string): string {
         if (times > MAX_REPEATS) {
           throw new Unreadable("too-many-repeats", `A repeat count is more than ${MAX_REPEATS}.`);
         }
+        // `cubing` throws on these.
+        if (digits.startsWith("0")) throw new Unreadable("repeat", "A repeat count cannot start with 0.");
         suffix = digits + prime;
         at += whole.length;
       }
@@ -156,7 +166,7 @@ function check(source: string): string {
   return tidy;
 }
 
-/** Never throws for bad text, and never repairs brackets. */
+/** Never throws, whatever the text, and never repairs brackets. */
 export function parseAlg(source: string): AlgResult {
   if (source.length > MAX_ALG_LENGTH) {
     const message = `This is longer than ${MAX_ALG_LENGTH} characters.`;
@@ -170,7 +180,7 @@ export function parseAlg(source: string): AlgResult {
     }));
     return { ok: true, alg: { text, moves } };
   } catch (error) {
-    if (!(error instanceof Unreadable)) throw error;
+    if (!(error instanceof Unreadable)) return { ok: false, problem: UNEXPECTED_PROBLEM };
     return { ok: false, problem: { code: error.code, message: error.message } };
   }
 }

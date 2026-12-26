@@ -8,6 +8,10 @@
  *
  * Only `asReported` and `asHeld` convert between them, and both need the hold.
  *
+ * Cube states are by colour. So `state.applyTransformation` takes a `CubeEffect`, and a
+ * `HeldEffect` does not compile there: it is not a `KTransformation` to TypeScript,
+ * though it is one when running. Do not cast it. Use `asReported` or `pairTarget`.
+ *
  * Composition is as in src/cube/state.ts. In a transformation, place q receives the
  * piece from `permutation[q]`, turned by `orientationDelta[q]`.
  */
@@ -15,18 +19,21 @@ import { Move } from "cubing/alg";
 import { KTransformation, type KPuzzle } from "cubing/kpuzzle";
 import type { CubeState } from "../cube/state";
 import { ROTATION_ALGS, rotationAlg, type Hold } from "./hold";
-import type { ParsedAlg } from "./notation";
+import type { AlgMove, ParsedAlg } from "./notation";
 import { stickersPer, type Sticker } from "./stickers";
 
 declare const view: unique symbol;
-export type HeldEffect = KTransformation & { readonly [view]: "held" };
+export type HeldEffect = Pick<KTransformation, "transformationData"> & { readonly [view]: "held" };
 export type CubeEffect = KTransformation & { readonly [view]: "cube" };
 export type Effect = HeldEffect | CubeEffect;
 
 export const ORBIT = { edge: "EDGES", corner: "CORNERS" } as const;
 
-const centresAreHome = (t: KTransformation) =>
-  t.transformationData.CENTERS.permutation.every((from, place) => from === place);
+/** The only place that looks behind `HeldEffect`. */
+const raw = (effect: Effect) => effect as unknown as KTransformation;
+const held = (t: KTransformation) => t as unknown as HeldEffect;
+
+const centresOf = (t: KTransformation) => t.transformationData.CENTERS.permutation;
 
 const rotationCache = new WeakMap<KPuzzle, KTransformation[]>();
 function rotations(cube: KPuzzle): KTransformation[] {
@@ -38,22 +45,44 @@ function rotations(cube: KPuzzle): KTransformation[] {
   return found;
 }
 
+/** Each different move, kept because looking it up is slower than applying it. At most 72. */
+const moveCache = new WeakMap<KPuzzle, Map<string, KTransformation>>();
+function moveEffect(cube: KPuzzle, { family, amount }: AlgMove): KTransformation {
+  let known = moveCache.get(cube);
+  if (!known) moveCache.set(cube, (known = new Map()));
+  const key = family + amount;
+  let found = known.get(key);
+  if (!found) known.set(key, (found = cube.moveToTransformation(new Move(family, amount))));
+  return found;
+}
+
 /** Follows T with the one whole-cube rotation that puts the centres back. */
 function fixCentres(cube: KPuzzle, t: KTransformation): KTransformation {
   for (const rotation of rotations(cube)) {
-    const fixed = t.applyTransformation(rotation);
-    if (centresAreHome(fixed)) return fixed;
+    // Checking the centres first saves working out 24 whole transformations.
+    if (centresOf(rotation).every((from, place) => centresOf(t)[from] === place)) return t.applyTransformation(rotation);
   }
   throw new Error("No rotation puts the centres back.");
 }
 
-/** What the algorithm does, seen by the person doing it. The same in every hold. */
-export function algEffect(cube: KPuzzle, alg: ParsedAlg): HeldEffect {
+export interface AlgOutcome {
+  effect: HeldEffect;
+  /** True if the cube ends in another hold, as after `x` or `M`. The effect leaves this out. */
+  endsTurned: boolean;
+}
+
+/** What the algorithm does, and whether it leaves the whole cube turned. */
+export function algOutcome(cube: KPuzzle, alg: ParsedAlg): AlgOutcome {
   const total = alg.moves.reduce(
-    (t, { family, amount }) => t.applyTransformation(cube.moveToTransformation(new Move(family, amount))),
+    (t, move) => t.applyTransformation(moveEffect(cube, move)),
     cube.identityTransformation(),
   );
-  return fixCentres(cube, total) as HeldEffect;
+  return { effect: held(fixCentres(cube, total)), endsTurned: centresOf(total).some((from, place) => from !== place) };
+}
+
+/** What the algorithm does, seen by the person doing it. The same in every hold. */
+export function algEffect(cube: KPuzzle, alg: ParsedAlg): HeldEffect {
+  return algOutcome(cube, alg).effect;
 }
 
 /** A state as the transformation that reaches it from solved. */
@@ -80,13 +109,13 @@ export function effectBetween(cube: KPuzzle, start: CubeState, end: CubeState): 
 /** What the cube reports when this is done in the given hold. */
 export function asReported(cube: KPuzzle, effect: HeldEffect, hold: Hold): CubeEffect {
   const r = cube.algToTransformation(rotationAlg(hold));
-  return r.applyTransformation(effect).applyTransformation(r.invert()) as CubeEffect;
+  return r.applyTransformation(raw(effect)).applyTransformation(r.invert()) as CubeEffect;
 }
 
 /** What the person holding the cube this way sees, given what the cube reported. */
 export function asHeld(cube: KPuzzle, effect: CubeEffect, hold: Hold): HeldEffect {
   const r = cube.algToTransformation(rotationAlg(hold));
-  return r.invert().applyTransformation(effect).applyTransformation(r) as HeldEffect;
+  return held(r.invert().applyTransformation(effect).applyTransformation(r));
 }
 
 /** Compares edges and corners exactly. Centre twist cannot be seen, so it is ignored. */
@@ -100,7 +129,7 @@ export function sameEffect<E extends Effect>(a: E, b: E): boolean {
 }
 
 export function invertEffect<E extends Effect>(effect: E): E {
-  return effect.invert() as E;
+  return raw(effect).invert() as unknown as E;
 }
 
 /** Where a sticker ends up. */

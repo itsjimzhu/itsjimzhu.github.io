@@ -1,6 +1,7 @@
-import { describe, expect, test } from "vitest";
+import { Alg } from "cubing/alg";
+import { describe, expect, test, vi } from "vitest";
 import { parseAlg, type NotationProblemCode } from "../src/algs/notation";
-import { read } from "./algs-helpers";
+import { random, read } from "./algs-helpers";
 
 const spell = (text: string) => read(text).moves.map(({ family, amount }) => `${family}${amount}`).join(" ");
 
@@ -62,6 +63,12 @@ describe("refusing", () => {
     ["[R, ]", "bracket"],
     ["()", "bracket"],
     ["(R U)0", "repeat"],
+    ["(R U)00", "repeat"],
+    ["(R U)02", "repeat"],
+    ["(R U)007", "repeat"],
+    ["(R U)01'", "repeat"],
+    ["(R U) 02", "repeat"],
+    ["[R, U]03", "repeat"],
     ["(R U) 2R", "repeat"],
     ["(R U)201", "too-many-repeats"],
     ["((R U)200)2", "too-many-moves"],
@@ -74,6 +81,41 @@ describe("refusing", () => {
 
   test("a message names the part that is wrong", () => {
     expect(parseAlg("R U Q2 F")).toMatchObject({ problem: { message: '"Q2" is not a move this app knows.' } });
+  });
+
+  test("a setup counts twice towards the limit, because it is undone", () => {
+    expect(read("[(R)200 (R)49: U]").moves).toHaveLength(499);
+    expect(parseAlg("[(R)200 (R)50: U]")).toMatchObject({ ok: false, problem: { code: "too-many-moves" } });
+  });
+
+  test("random short texts never cause an exception", () => {
+    const next = random(3);
+    const pick = <T,>(from: ArrayLike<T>) => from[Math.floor(next() * from.length)];
+    const parts = ["R", "U'", "M2", "r", "Rw", "x", "[", "]", "(", ")", ",", ":", "'", " ", "0", "1", "2", "7", "\n", "[R, U]", "(R U)", "[R: ", ")2", "]'"];
+    const anything = "RUFDLBurfdlbMESxyzw[](),:'’0123456789 \t\0\uFEFF\u200B\uD83D\uDE00é/*.^{}-+_~@#";
+    let readable = 0;
+    // Counted by hand, because an `expect` for each text would take most of the time.
+    const threw: string[] = [];
+    for (let i = 0; i < 400_000; i++) {
+      const from = i % 2 ? parts : anything;
+      const text = Array.from({ length: 1 + Math.floor(next() * 9) }, () => pick<string>(from)).join("");
+      try {
+        if (parseAlg(text).ok) readable++;
+      } catch {
+        threw.push(text);
+      }
+    }
+    expect(threw).toEqual([]);
+    expect(readable).toBeGreaterThan(10_000);
+  }, 60_000);
+
+  test("an error from the library is a problem, not an exception", () => {
+    const spy = vi.spyOn(Alg, "fromString").mockImplementationOnce(() => {
+      throw new Error("made up");
+    });
+    expect(parseAlg("R U")).toMatchObject({ ok: false, problem: { code: "unexpected" } });
+    expect(spy).toHaveBeenCalledOnce();
+    spy.mockRestore();
   });
 
   test("the limits allow anything reasonable", () => {
