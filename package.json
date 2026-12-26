@@ -7,7 +7,8 @@
     "dev": "vite",
     "test": "vitest run",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:lab-preview": "vite build --config vite.lab-preview.config.ts"
   },
   "devDependencies": {
     "@testing-library/react": "16.3.3",

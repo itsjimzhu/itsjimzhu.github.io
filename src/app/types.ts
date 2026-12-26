@@ -7,6 +7,7 @@
 import type { CaptureCubeState, CaptureDetails, Playback, ReplaySpeed } from "../capture/types";
 import type { QuarterTurn } from "../cube/moves";
 import type {
+  ConnectionEvent,
   ConnectionStatus,
   DeviceEvent,
   DeviceInfo,
@@ -38,6 +39,11 @@ export interface LabConnection {
   /** Shown on screen only, never logged or exported. */
   deviceName: string | null;
   info: DeviceInfo | null;
+  /**
+   * Why the last connection or attempt ended. Null unless `status` is "disconnected",
+   * and null before the first attempt and after leaving a replay.
+   */
+  endReason: ConnectionEvent["reason"];
 }
 
 /** Set while a connection attempt is waiting for the user to enter a MAC address. */
@@ -95,10 +101,17 @@ export interface LabRecording extends CaptureDetails {
   /** "stopped" means a finished recording is waiting to be exported or discarded. */
   status: "none" | "recording" | "stopped";
   eventCount: number;
-  /** Time from start until now, or until it stopped. Never goes backwards. */
+  /**
+   * Time from start until now, or until it stopped. Never goes backwards. While
+   * recording, the controller updates it at least once a second, even if no events
+   * arrive or the cube is disconnected. If the page was paused, the next update
+   * catches up.
+   */
   durationMs: number;
   startState: CaptureCubeState | null;
   endState: CaptureCubeState | null;
+  /** Breaks in tracking since this recording started: the rise in `cube.discontinuities`. */
+  discontinuities: number;
   /** True once the stopped recording has been exported. Editing its details makes it false. */
   exported: boolean;
 }
@@ -115,6 +128,11 @@ export interface LabMessage {
   text: string;
 }
 
+/**
+ * Never changed in place. An object or array whose contents did not change is the same
+ * one as before. So a gyro sample replaces `gyro`, `log` and `log.gyro`, and
+ * `recording` while recording, but not `connection`, `cube` or `log.events`.
+ */
 export interface LabState {
   connection: LabConnection;
   macPrompt: LabMacPrompt | null;
@@ -124,6 +142,10 @@ export interface LabState {
   log: LabLog;
   recording: LabRecording;
   replay: LabReplay;
+  /**
+   * The controller clears it when it no longer applies, such as a connection problem
+   * once connected.
+   */
   message: LabMessage | null;
 }
 
@@ -155,6 +177,8 @@ export interface LabActions {
   /**
    * Replaces a recording that was exported. If one is waiting unexported, does nothing
    * and shows a message. The same goes if no cube is connected, or in a replay.
+   * Details typed while `status` is "none" are kept. Replacing an exported recording
+   * clears them.
    */
   startRecording(): void;
   stopRecording(): void;

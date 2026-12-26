@@ -1,0 +1,214 @@
+import { memo, useEffect, useState } from "react";
+import type { LabController, LabState } from "../../app/types";
+import type { DeviceKind, GyroEvent } from "../../device/types";
+import { SOLVED_FACELETS } from "../../cube/facelets";
+import { FACES } from "../../cube/moves";
+import { CubeNet } from "./CubeNet";
+import { MacHelp } from "./MacPrompt";
+import { useLab } from "./useLab";
+
+export const CubePanel = memo(function CubePanel({ lab }: { lab: LabController }) {
+  return (
+    <section className="lab-panel" data-panel="cube" aria-labelledby="lab-cube-title">
+      <h2 id="lab-cube-title" className="lab-hidden">
+        Cube
+      </h2>
+      <Picture lab={lab} />
+      <AddressHelp lab={lab} />
+      <LastMove lab={lab} />
+      <Tracking lab={lab} />
+      <Gyro lab={lab} />
+      <Details lab={lab} />
+    </section>
+  );
+});
+
+const PICTURE_OF: Record<DeviceKind, string> = {
+  bluetooth: "Live cube",
+  simulated: "Simulated cube",
+  replay: "Recorded cube",
+};
+
+function Picture({ lab }: { lab: LabController }) {
+  const facelets = useLab(lab, (state) => state.cube.current?.facelets ?? null);
+  const sync = useLab(lab, (state) => state.cube.sync);
+  const kind = useLab(lab, (state) => state.connection.kind);
+  const trusted = facelets !== null && sync === "synced";
+  let caption = "No cube state yet";
+  if (facelets) caption = trusted ? PICTURE_OF[kind ?? "bluetooth"] : "! Last known state. It may be wrong.";
+  if (trusted && facelets === SOLVED_FACELETS) caption += ": solved";
+  return (
+    <figure className="lab-picture" data-trusted={trusted}>
+      <CubeNet facelets={facelets} />
+      <figcaption>
+        {caption}
+        {facelets && kind === "bluetooth" && (
+          <span className="lab-small">To compare, hold your cube with white on top and green in front.</span>
+        )}
+      </figcaption>
+    </figure>
+  );
+}
+
+/** Here too, because the address has to be looked up while no cube is connected. */
+function AddressHelp({ lab }: { lab: LabController }) {
+  const shown = useLab(lab, ({ connection: { kind, status } }) => status === "disconnected" && kind !== "replay");
+  if (!shown) return null;
+  return (
+    <details className="lab-details">
+      <summary>Find your cube's MAC address</summary>
+      <MacHelp />
+    </details>
+  );
+}
+
+function LastMove({ lab }: { lab: LabController }) {
+  const move = useLab(lab, (state) => state.cube.lastMove?.move ?? null);
+  const count = useLab(lab, (state) => state.cube.moveCount);
+  return (
+    <dl className="lab-big">
+      <div>
+        <dt>Last move</dt>
+        <dd>{move ?? "None"}</dd>
+      </div>
+      <div>
+        <dt>Moves</dt>
+        <dd>{count}</dd>
+      </div>
+    </dl>
+  );
+}
+
+function reportText({ lastReport, lastReportMatched, sync }: LabState["cube"]): string {
+  if (!lastReport) return "None yet";
+  if (lastReport.source !== "device") return "From software, so it proves nothing";
+  if (lastReportMatched === null) return "Received. Not compared with our moves";
+  if (lastReportMatched && sync !== "synced") return "Matched, but that was before sync was lost";
+  return lastReportMatched ? "✓ Matched our moves" : "! Did not match our moves";
+}
+
+function Tracking({ lab }: { lab: LabController }) {
+  const report = useLab(lab, (state) => reportText(state.cube));
+  const missed = useLab(lab, (state) => state.cube.missedMoves);
+  const breaks = useLab(lab, (state) => state.cube.discontinuities);
+  const request = useLab(lab, (state) => state.cube.request);
+  const requestText = { idle: "Not waiting", waiting: "… Waiting for the cube", unanswered: "! No answer" }[request];
+  return (
+    <>
+      <h3>Tracking</h3>
+      <dl className="lab-facts">
+        <Fact name="Moves missing now" value={missed ?? "Not known"} />
+        <Fact name="Breaks in tracking" value={breaks} />
+        <Fact name="Last report from cube" value={report} />
+        <Fact name="Check cube" value={requestText} />
+      </dl>
+    </>
+  );
+}
+
+function Fact({ name, value }: { name: string; value: string | number }) {
+  return (
+    <div>
+      <dt>{name}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+}
+
+/** From arrival times, which can go backwards, so use the whole span. */
+function gyroRate({ log }: LabState): number | null {
+  if (log.gyro.length < 2) return null;
+  const times = log.gyro.map((sample) => sample.hostReceivedMs);
+  const span = Math.max(...times) - Math.min(...times);
+  return span > 0 ? Math.round(((times.length - 1) * 1000) / span) : null;
+}
+
+/** Samples normally come many times a second. */
+const GYRO_STOPPED_MS = 1000;
+
+function useStopped(gyro: GyroEvent | null): boolean {
+  const [last, setLast] = useState<GyroEvent | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setLast(gyro), GYRO_STOPPED_MS);
+    return () => clearTimeout(timer);
+  }, [gyro]);
+  return gyro !== null && last === gyro;
+}
+
+/** The only part of this panel that gyro samples render again. */
+function Gyro({ lab }: { lab: LabController }) {
+  const gyro = useLab(lab, (state) => state.gyro);
+  const rate = useLab(lab, gyroRate);
+  const stopped = useStopped(gyro);
+  const supported = useLab(lab, (state) => state.connection.info?.capabilities.gyro ?? null);
+  if (!gyro) {
+    return (
+      <>
+        <h3>Gyro</h3>
+        <p>{supported === false ? "This cube has no gyro." : "No gyro data yet."}</p>
+      </>
+    );
+  }
+  const { quaternion, angularVelocity } = gyro;
+  return (
+    <>
+      <h3>Gyro</h3>
+      <div data-testid="gyro">
+        <dl className="lab-axes">
+          {(["x", "y", "z", "w"] as const).map((axis) => (
+            <Fact key={axis} name={axis} value={quaternion[axis].toFixed(2)} />
+          ))}
+        </dl>
+        <p>
+          Speed{" "}
+          {angularVelocity
+            ? (["x", "y", "z"] as const).map((axis) => `${axis} ${angularVelocity[axis].toFixed(1)}`).join(", ")
+            : "not reported"}
+          {stopped ? ". No new samples now" : rate !== null && `. About ${rate} samples a second`}
+        </p>
+      </div>
+    </>
+  );
+}
+
+function Details({ lab }: { lab: LabController }) {
+  const info = useLab(lab, (state) => state.connection.info);
+  if (!info) return null;
+  const { gyro, battery, commands } = info.capabilities;
+  const yesNo = (value: boolean) => (value ? "Yes" : "No");
+  return (
+    <details className="lab-details">
+      <summary>Cube details</summary>
+      <dl className="lab-facts">
+        <Fact name="Protocol" value={info.protocol ?? "Not known"} />
+        <Fact name="Hardware version" value={info.hardwareVersion ?? "Not known"} />
+        <Fact name="Software version" value={info.softwareVersion ?? "Not known"} />
+        <Fact name="Has a gyro" value={yesNo(gyro)} />
+        <Fact name="Reports battery" value={yesNo(battery)} />
+        <Fact name="Can be asked for its state" value={yesNo(commands.requestFacelets)} />
+      </dl>
+    </details>
+  );
+}
+
+const TURN_NAMES = { U: "up", R: "right", F: "front", D: "down", L: "left", B: "back" } as const;
+
+export function TurnPad({ lab }: { lab: LabController }) {
+  return (
+    <div className="lab-turns" role="group" aria-label="Turn the simulated cube">
+      {(["", "'"] as const).flatMap((prime) =>
+        FACES.map((face) => (
+          <button
+            key={face + prime}
+            type="button"
+            aria-label={`${face}${prime}, ${TURN_NAMES[face]} face ${prime ? "anticlockwise" : "clockwise"}`}
+            onClick={() => lab.actions.turnSimulatedCube(`${face}${prime}`)}
+          >
+            {face}
+            {prime}
+          </button>
+        )),
+      )}
+    </div>
+  );
+}
