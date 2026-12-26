@@ -17,7 +17,7 @@ const allowed: Record<string, string[]> = {
   training: ["device/types", "device/tracker", "storage/types", "storage/cases", "storage/trainer", "algs", "cube"],
   storage: ["algs", "cube"],
   learn: ["device/types", "device/tracker", "training/timing", "algs", "cube"],
-  ui: ["app/types", "app/libraryTypes", "app/practiceTypes", "capture/types", "device/types", "storage/types", "cube", "checks", "react", "react-dom", "cubing"],
+  ui: ["app/types", "app/holdTypes", "app/libraryTypes", "app/practiceTypes", "capture/types", "device/types", "storage/types", "algs/hold", "algs/view", "cube", "checks", "react", "react-dom", "cubing"],
   mollerz: [],
   app: ["ui", "capture", "learn", "training", "device", "storage", "algs", "cube", "checks", "react", "react-dom", "cubing"],
 };
@@ -75,6 +75,9 @@ test("the rules catch the imports they are meant to", () => {
   expect(violations("learn/x.ts", 'import type { A } from "../storage/types";')).toHaveLength(1);
   expect(violations("learn/x.ts", 'import { a } from "../device/bluetooth";')).toHaveLength(1);
   expect(violations("ui/x.tsx", 'import { a } from "../device/bluetooth";')).toHaveLength(1);
+  expect(violations("ui/x.tsx", 'import { a } from "../algs/view";')).toEqual([]);
+  expect(violations("ui/x.tsx", 'import { a } from "../algs/effect";')).toHaveLength(1);
+  expect(violations("ui/x.tsx", 'import { a } from "../app/hold";')).toHaveLength(1);
   expect(violations("capture/x.ts", 'const a = await import("../ui/x");')).toHaveLength(1);
   expect(violations("device/replay.ts", 'import type { A } from "../capture/types";')).toHaveLength(1);
   expect(violations("capture/replay.ts", 'import type { A } from "../device/types";')).toEqual([]);

@@ -13,7 +13,7 @@ A static web app: everything runs in the browser. Requirements are in [SPEC.md](
 | `src/training/` | The trainer's logic: choosing cases, judging attempts and timing them | `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, and `types.ts`, `cases.ts` and `trainer.ts` in `storage` |
 | `src/storage/` | Saved settings, algorithms, sessions and attempts, sheet import, and export files | `algs`, `cube` |
 | `src/learn/` | The logic for adding an algorithm by doing it on the cube | `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, and `timing.ts` in `training` |
-| `src/ui/` | React screens, one folder per area, with their own styles | `react`, `react-dom`, `cubing`, `cube`, `src/checks.ts`, the contracts below, and `storage/types.ts` for the algorithm screens |
+| `src/ui/` | React screens, one folder per area, with their own styles | `react`, `react-dom`, `cubing`, `cube`, `src/checks.ts`, the contracts below, `hold.ts` and `view.ts` in `algs`, and `storage/types.ts` for the algorithm screens |
 | `src/app/` | The controller and `App.tsx`, which join the others together | everything above |
 | `src/mollerz/` | The Mollerz memberships page: its data, code and styles | nothing |
 
@@ -33,6 +33,7 @@ Read the comments in these files before building against them. Changing one affe
 | `src/device/types.ts` | Device events, `CubeDevice` and `SimulatedCubeDevice`, with the clock, ordering, connecting and privacy rules |
 | `src/capture/types.ts` | The capture file format, version 1, and `ReplayDevice` |
 | `src/app/types.ts` | `LabState`, `LabActions` and `LabController`: what the Lab screens render and call |
+| `src/app/holdTypes.ts` | `HoldState` and `HoldController`: how the cube is held, for a page that shows it |
 | `src/app/libraryTypes.ts` | `LibraryState`, `LibraryActions` and `LibraryController`: the same for the algorithm screens |
 | `src/app/practiceTypes.ts` | `PracticeState`, `PracticeActions` and `PracticeController`: the same for the practice screens |
 
@@ -42,11 +43,20 @@ Read the comments in these files before building against them. Changing one affe
 
 - `src/app/pages.ts` decides which page is shown: home, `#lab`, `#practice`, `#algorithms` or `#add`. Home is always the history entry before a page, also for a bookmark or an address typed while the app is open, so that the back gesture leads there and can be stopped. Do not call `history` anywhere else.
 - To ask before a page is left, or to close what is open first, give `beforeLeave` a check. The app closes the address prompt by itself.
-- `NeedsCube` and `NeedsDatabase` give a page its parts, or say why it cannot have them. If the browser closes the database, `NeedsDatabase` replaces the page with a request to reload. The Lab does not use it.
+- `NeedsCube` and `NeedsDatabase` give a page its parts, or say why it cannot have them. If the browser closes the database, `NeedsDatabase` replaces the page with a request to reload. The Lab does not use it, because it must work without saved data.
 - When a page is left, `leavePage()` on the controller keeps a connected Bluetooth cube and drops the rest: a recording, a replay, the simulated cube, an attempt to connect, and a forgotten pause of the checks. So a replay or simulated cube never reaches another page, and a recording is never open outside the Lab.
 - The regular checks go on while a cube is connected, whatever the page. The screen is kept awake only on pages that use the cube.
 - A page that uses the cube, other than the Lab, shows the connection with `src/ui/lab/CubeConnection.tsx`. Home only says that a cube is connected, with Disconnect (`src/app/HomeCube.tsx`).
 - `mollerz.html` is a separate page, so opening it closes the app and disconnects the cube.
+
+## Showing the cube
+
+A cube's state and turns are by colour, whatever way it is held. Only the screen changes that.
+
+- `CubePicture` in `src/ui/cube/` draws the cube. Use it on every page that shows one, and give it the state as it is and the hold. Another way of drawing, such as in 3D, can take the same two.
+- `src/algs/view.ts` works out the stickers and the names of turns for a hold. Use it last, for showing. What it gives must never reach the tracker, a recording or saved data.
+- The hold is the setting `hold`, for the whole app. A page that needs the database reads it there. The Lab takes `Shared.hold` (`src/app/hold.ts`), which also works without a database: then it gives the default and a `problem` to show. It gives no hold until the saved one is read, so that nothing is drawn in a wrong one.
+- The sticker colours are in `src/ui/cube/cube.css` as `--sticker-U` and so on. `tests/cube-picture.test.tsx` has the least contrast that they must keep, also for red-green colour blindness.
 
 ## Data flow
 

@@ -6,6 +6,7 @@ import type { LabActions, LabState } from "../src/app/types";
 import { REPLAY_SPEEDS } from "../src/capture/types";
 import { FACES } from "../src/cube/moves";
 import { Lab } from "../src/ui/lab/Lab";
+import { createFakeHold } from "../src/ui/lab/preview/fakeHold";
 import { createFakeLab, FAKE_ADDRESS, type FakeLab } from "../src/ui/lab/preview/fakeLab";
 import { emptyState, gyroSample, scenarios, turnFacelets, type ScenarioName } from "../src/ui/lab/preview/scenarios";
 
@@ -16,7 +17,7 @@ const covered = new Set<string>();
 /** Styles are not loaded here, so every section counts as visible, whichever is open. */
 function show(state: ScenarioName | LabState): FakeLab {
   const lab = createFakeLab(typeof state === "string" ? scenarios[state] : state, { turn: turnFacelets });
-  render(<Lab lab={lab} />);
+  render(<Lab lab={lab} holding={createFakeHold()} />);
   return lab;
 }
 
@@ -86,10 +87,11 @@ describe("states say what is going on and what to do next", () => {
 });
 
 describe("cube", () => {
-  test("shows the stickers with letters, last move, tracking, battery and name", () => {
+  test("shows the stickers, last move, tracking, battery and name", () => {
     show("connected");
     const net = screen.getByRole("img", { name: /^Cube stickers\. Up: / });
-    expect(net.textContent).toHaveLength(54);
+    expect(net.querySelectorAll("[data-colour]")).toHaveLength(54);
+    expect(net.textContent).toBe("");
     expect(caption()).toBe("Live cubeTo compare, hold your cube with white on top and green in front.");
     expect(screen.getByText("Last move").nextSibling?.textContent).toBe("U'");
     expect(screen.getByText("Moves missing now").nextSibling?.textContent).toBe("0");
@@ -127,7 +129,7 @@ describe("cube", () => {
     expect(caption()).toContain("! Last known state. It may be wrong.");
     act(() => lab.set({ cube: emptyState.cube }));
     expect(screen.getByText("No cube state yet")).toBeTruthy();
-    expect(screen.getByRole("img", { name: "Blank cube" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Blank cube, white on top and green in front" })).toBeTruthy();
   });
 
   test("a low battery is marked in words", () => {
@@ -243,7 +245,7 @@ describe("actions", () => {
       ...FACES.map((face): FakeLab["calls"][number] => ["turnSimulatedCube", face]),
       ...FACES.map((face): FakeLab["calls"][number] => ["turnSimulatedCube", `${face}'`]),
     );
-    expect(caption()).toBe("Simulated cube");
+    expect(caption()).toBe("Simulated cubeShown with white on top and green in front.");
     expect(screen.getByText("Last move").nextSibling?.textContent).toBe("B'");
     expect(button("U', up face anticlockwise")).toBeTruthy();
   });

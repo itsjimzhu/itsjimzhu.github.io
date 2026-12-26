@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { LabCube, LabState } from "../src/app/types";
 import type { SyncReason } from "../src/device/types";
 import { Lab } from "../src/ui/lab/Lab";
+import { createFakeHold } from "../src/ui/lab/preview/fakeHold";
 import { createFakeLab, type FakeLab } from "../src/ui/lab/preview/fakeLab";
 import { scenarios, turnFacelets, type ScenarioName } from "../src/ui/lab/preview/scenarios";
 import { describeStatus, statusInputs } from "../src/ui/lab/status";
@@ -14,7 +15,7 @@ import { DOUBLE_TAP_MS } from "../src/ui/lab/taps";
 
 // Vitest gives an empty string for CSS imports, so read the file itself. The app has no types for Node.
 const { readFileSync } = await vi.importActual<{ readFileSync(path: string, encoding: "utf8"): string }>("node:fs");
-const css = readFileSync("src/ui/lab/lab.css", "utf8");
+const css = readFileSync("src/ui/cube/cube.css", "utf8") + readFileSync("src/ui/lab/lab.css", "utf8");
 
 beforeEach(() => {
   const style = document.createElement("style");
@@ -30,7 +31,7 @@ afterEach(() => {
 
 function show(state: ScenarioName | LabState): FakeLab {
   const lab = createFakeLab(typeof state === "string" ? scenarios[state] : state, { turn: turnFacelets });
-  render(<Lab lab={lab} />);
+  render(<Lab lab={lab} holding={createFakeHold()} />);
   return lab;
 }
 
@@ -74,40 +75,41 @@ describe("cube picture", () => {
     ...RDD......`;
   const COLOURS: Record<string, string> = {
     U: "rgb(255, 255, 255)", // white
-    R: "rgb(183, 18, 52)", // red
-    F: "rgb(0, 166, 81)", // green
-    D: "rgb(255, 213, 0)", // yellow
-    L: "rgb(255, 122, 26)", // orange
-    B: "rgb(0, 70, 173)", // blue
+    R: "rgb(153, 0, 26)", // red
+    F: "rgb(0, 140, 80)", // green
+    D: "rgb(255, 221, 0)", // yellow
+    L: "rgb(255, 140, 0)", // orange
+    B: "rgb(0, 46, 153)", // blue
   };
 
   function expectNet(drawing: string) {
     const rows = drawing.trim().split(/\s+/);
-    const stickers = [...document.querySelectorAll<HTMLElement>(".lab-net span")];
+    const stickers = [...document.querySelectorAll<HTMLElement>(".cube-picture span")];
     expect(stickers).toHaveLength(54);
     const shown = rows.map((row) => [...row].map(() => "."));
     for (const sticker of stickers) {
       const { gridColumn, gridRow } = sticker.style;
-      shown[Number(gridRow) - 1][Number(gridColumn) - 1] = sticker.textContent!;
-      expect(getComputedStyle(sticker).backgroundColor).toBe(COLOURS[sticker.textContent!]);
+      const colour = sticker.dataset.colour!;
+      shown[Number(gridRow) - 1][Number(gridColumn) - 1] = colour;
+      expect(getComputedStyle(sticker).backgroundColor).toBe(COLOURS[colour]);
     }
     expect(shown.map((row) => row.join(""))).toEqual(rows);
   }
 
-  test("shows the right letter and colour in each place after R", () => {
+  test("shows the right colour in each place after R", () => {
     show("simulated");
     click("R, right face clockwise");
     expectNet(AFTER_R);
   });
 
-  test("shows the right letter and colour in each place after a scramble", () => {
+  test("shows the right colour in each place after a scramble", () => {
     show("connected");
     expectNet(AFTER_SCRAMBLE);
   });
 
   test("a picture that may be wrong has a dashed border, and a right one does not", () => {
     const lab = show("connected");
-    const border = () => getComputedStyle(document.querySelector(".lab-net")!).borderTopStyle;
+    const border = () => getComputedStyle(document.querySelector(".cube-picture")!).borderTopStyle;
     expect(border()).not.toBe("dashed");
     withCube(lab, { sync: "lost", syncReason: "missing-moves" });
     expect(border()).toBe("dashed");

@@ -6,6 +6,8 @@ import { useLab } from "./useLab";
 export interface LabExit {
   /** Goes to the app's home, or sets `asking` if a recording would be lost. */
   leave: () => void;
+  /** The back gesture calls `close` before it leaves. Returns the function that ends it. */
+  closeFirst: (close: () => void) => () => void;
   asking: boolean;
   stay: () => void;
   leaveAnyway: () => void;

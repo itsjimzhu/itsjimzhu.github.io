@@ -2,12 +2,14 @@
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Lab } from "../Lab";
+import { createFakeHold } from "./fakeHold";
 import { createFakeLab, type FakeLab } from "./fakeLab";
 import { gyroSample, scenarios, turnFacelets, type ScenarioName } from "./scenarios";
 
 function Preview() {
   const [lab, setLab] = useState<FakeLab | null>(null);
-  if (lab) return <Lab lab={lab} />;
+  const [holding] = useState(() => createFakeHold({ top: "U", front: "L" }));
+  if (lab) return <Lab lab={lab} holding={holding} />;
   const open = (name: ScenarioName) => setLab(createFakeLab(scenarios[name], { turn: turnFacelets }));
   const openMoving = () => {
     const fake = createFakeLab(scenarios.connected);

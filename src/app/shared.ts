@@ -1,10 +1,12 @@
 /**
  * What the pages share: one controller with its cube, and one open database. Each is made
- * when a page first needs it, and kept until the app closes.
+ * when a page first needs it, and kept until the app closes. Also the hold, for pages that
+ * show a cube without needing the database.
  */
 import { loadCube, type KPuzzle } from "../cube/state";
 import { openDatabase, StorageError } from "../storage/database";
 import { openLab, type OpenLab } from "./browser";
+import { SharedHold } from "./hold";
 import type { SmartCubeLab } from "./lab";
 
 export interface SharedState {
@@ -29,6 +31,8 @@ export class Shared {
   /** Set while loading. `close` clears them, and what arrives after that is dropped. */
   #loadingCube: object | null = null;
   #openingDatabase: object | null = null;
+
+  readonly hold = new SharedHold(this);
 
   getState = (): SharedState => this.#state;
 
@@ -99,6 +103,7 @@ export class Shared {
     this.#state.db?.close();
     this.#open = this.#loadingCube = this.#openingDatabase = null;
     this.#set(NOTHING);
+    this.hold.reset();
   }
 
   #set(changes: Partial<SharedState>): void {

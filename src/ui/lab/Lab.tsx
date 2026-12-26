@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type { HoldController } from "../../app/holdTypes";
 import type { LabController } from "../../app/types";
 import { CubePanel, TurnPad } from "./CubePanel";
 import { LeavePrompt, type LabExit } from "./LeavePrompt";
@@ -22,8 +23,15 @@ type Tab = keyof typeof TABS;
  * A phone shows one panel at a time. A wide screen shows the cube beside the others.
  * Everything to tap often is at the bottom, within reach of a thumb.
  */
-export function Lab({ lab, exit }: { lab: LabController; exit?: LabExit }) {
+export function Lab({ lab, holding, exit }: { lab: LabController; holding: HoldController; exit?: LabExit }) {
   const [tab, setTab] = useState<Tab>("cube");
+  const [choosingHold, setChoosingHold] = useState(false);
+  const show = useCallback((name: Tab) => {
+    setChoosingHold(false);
+    setTab(name);
+  }, []);
+  const closeFirst = exit?.closeFirst;
+  useEffect(() => (choosingHold ? closeFirst?.(() => setChoosingHold(false)) : undefined), [choosingHold, closeFirst]);
   const macPrompt = useLab(lab, (state) => state.macPrompt);
   const { lastMac, setLastMac, forgetMac } = useTypedMac(lab);
   const trouble = useTrouble(lab);
@@ -33,14 +41,14 @@ export function Lab({ lab, exit }: { lab: LabController; exit?: LabExit }) {
       <div className="lab-screen" data-tab={tab} inert={macPrompt !== null || exit?.asking}>
         <StatusHeader lab={lab} cause={trouble.cause} breaks={trouble.breaks} onCloseNotice={trouble.close} onLeave={exit?.leave} />
         <div className="lab-panels">
-          <CubePanel lab={lab} onForgetMac={forgetMac} />
-          <LogPanel lab={lab} />
+          <CubePanel lab={lab} holding={holding} choosingHold={choosingHold} onChooseHold={setChoosingHold} onForgetMac={forgetMac} />
+          <LogPanel lab={lab} holding={holding} />
           <RecordPanel lab={lab} cause={trouble.recordingCause} />
           <ReplayPanel lab={lab} />
         </div>
         <footer className="lab-dock">
           {!macPrompt && <MessageBar lab={lab} />}
-          <Actions lab={lab} tab={tab} onShow={setTab} />
+          <Actions lab={lab} holding={holding} tab={tab} onShow={show} />
           <nav className="lab-tabs" aria-label="Lab sections">
             {Object.entries(TABS).map(([name, text]) => (
               <button
@@ -48,7 +56,7 @@ export function Lab({ lab, exit }: { lab: LabController; exit?: LabExit }) {
                 type="button"
                 data-for={name}
                 aria-current={name === tab ? "page" : undefined}
-                onClick={() => setTab(name as Tab)}
+                onClick={() => show(name as Tab)}
               >
                 {text}
               </button>
@@ -64,12 +72,13 @@ export function Lab({ lab, exit }: { lab: LabController; exit?: LabExit }) {
 
 interface ActionsProps {
   lab: LabController;
+  holding: HoldController;
   tab: Tab;
   onShow: (tab: Tab) => void;
 }
 
 /** The main controls for what is on screen. */
-function Actions({ lab, tab, onShow }: ActionsProps) {
+function Actions({ lab, holding, tab, onShow }: ActionsProps) {
   const kind = useLab(lab, (state) => state.connection.kind);
   if (tab === "record") return <RecordActions lab={lab} />;
   if (kind === "replay") return <ReplayActions lab={lab} withSpeed={tab === "replay"} />;
@@ -80,10 +89,17 @@ function Actions({ lab, tab, onShow }: ActionsProps) {
       </div>
     );
   }
-  return <CubeActions lab={lab} withTurns={tab === "cube"} onSave={() => onShow("record")} />;
+  return <CubeActions lab={lab} holding={holding} withTurns={tab === "cube"} onSave={() => onShow("record")} />;
 }
 
-function CubeActions({ lab, withTurns, onSave }: { lab: LabController; withTurns: boolean; onSave: () => void }) {
+interface CubeActionsProps {
+  lab: LabController;
+  holding: HoldController;
+  withTurns: boolean;
+  onSave: () => void;
+}
+
+function CubeActions({ lab, holding, withTurns, onSave }: CubeActionsProps) {
   const { kind, status } = useLab(lab, (state) => state.connection);
   const recording = useLab(lab, ({ recording: { status: stage, exported } }) => (exported ? "none" : stage));
   const supported = useLab(lab, (state) => state.bluetoothSupported);
@@ -130,7 +146,7 @@ function CubeActions({ lab, withTurns, onSave }: { lab: LabController; withTurns
   if (question) return question;
   return (
     <>
-      {withTurns && kind === "simulated" && <TurnPad lab={lab} />}
+      {withTurns && kind === "simulated" && <TurnPad lab={lab} holding={holding} />}
       <div className="lab-actions">
         {recording === "recording" && stop}
         {recording === "none" && (

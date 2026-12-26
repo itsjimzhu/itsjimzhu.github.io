@@ -12,8 +12,10 @@ import { SOLVED_FACELETS } from "../src/cube/facelets";
 import type { QuarterTurn } from "../src/cube/moves";
 import { loadCube } from "../src/cube/state";
 import { Lab } from "../src/ui/lab/Lab";
+import { createFakeHold } from "../src/ui/lab/preview/fakeHold";
 import { FakeBluetooth } from "./fake-browser";
 import { FAKE_MAC, FAKE_NAME, FakeGanCube } from "./fake-gan-cube";
+import { picture } from "./picture-kit";
 
 const puzzle = await loadCube();
 const WRONG_MAC = "11:22:33:44:55:66"; // synthetic
@@ -50,7 +52,7 @@ function show() {
   open = openLab(puzzle);
   seen = [];
   open.lab.subscribe(() => seen.push(open.lab.getState()));
-  render(<Lab lab={open.lab} />);
+  render(<Lab lab={open.lab} holding={createFakeHold()} />);
 }
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
@@ -67,8 +69,6 @@ const status = () => screen.getByRole("status", { name: "Cube status" }).textCon
 const notice = () => screen.getByRole("alert", { name: "Tracking notice" }).textContent;
 const problem = () => screen.getAllByRole("alert", { name: "Problem" }).map((alert) => alert.textContent).join();
 const fact = (name: string) => screen.getAllByText(name)[0].nextSibling?.textContent;
-/** The stickers on screen, in the order of cube/facelets.ts. */
-const picture = () => document.querySelector(".lab-net")!.textContent;
 const state = () => open.lab.getState();
 
 async function savedFile(): Promise<{ text: string; capture: CaptureFile }> {
@@ -134,7 +134,8 @@ test("simulated cube: connect, turn, record, save, load and replay to the same e
   expect(fact("Moves")).toBe("3");
   await tap("Leave");
   expect(status()).toContain("This browser cannot connect to a cube");
-  expect(picture()).toBe("");
+  // Only the centres.
+  expect(picture()).toBe("URFDLB");
   expect(printed).toEqual([]);
 });
 

@@ -64,12 +64,12 @@
 .library-colours button[aria-pressed="true"] { color: #fff; background: var(--blue); border-color: var(--blue); }
 .library-colours button[aria-pressed="true"]::after { content: "✓"; }
 .library-swatch { flex: none; width: 22px; height: 22px; border: 2px solid #111; border-radius: 4px; }
-.library-swatch[data-colour="U"] { background: #fff; }
-.library-swatch[data-colour="R"] { background: #b71234; }
-.library-swatch[data-colour="F"] { background: #00a651; }
-.library-swatch[data-colour="D"] { background: #ffd500; }
-.library-swatch[data-colour="L"] { background: #ff7a1a; }
-.library-swatch[data-colour="B"] { background: #0046ad; }
+.library-swatch[data-colour="U"] { background: var(--sticker-U); }
+.library-swatch[data-colour="R"] { background: var(--sticker-R); }
+.library-swatch[data-colour="F"] { background: var(--sticker-F); }
+.library-swatch[data-colour="D"] { background: var(--sticker-D); }
+.library-swatch[data-colour="L"] { background: var(--sticker-L); }
+.library-swatch[data-colour="B"] { background: var(--sticker-B); }
 
 .library-letters { display: grid; grid-template-columns: repeat(auto-fit, minmax(4rem, 1fr)); gap: 0.5rem; min-width: 0; margin: 0; padding: 0.5rem; border: 1px solid var(--line); border-radius: 0.6rem; }
 .library-letters legend { padding: 0 0.3rem; font-weight: 600; color: var(--grey); }

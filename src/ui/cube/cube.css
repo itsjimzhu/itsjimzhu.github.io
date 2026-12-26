@@ -1,0 +1,24 @@
+/*
+ * The sticker colours, by face letter. They differ in brightness as well as hue, most of all
+ * red from orange and green from blue, because red and green can look alike. Before changing
+ * one, see the limits in tests/cube-picture.test.tsx.
+ */
+:root {
+  --sticker-U: #ffffff;
+  --sticker-R: #99001a;
+  --sticker-F: #008c50;
+  --sticker-D: #ffdd00;
+  --sticker-L: #ff8c00;
+  --sticker-B: #002e99;
+}
+
+.cube-picture { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2px; }
+.cube-picture, .cube-picture span { box-sizing: border-box; }
+.cube-picture span { aspect-ratio: 1; background: #eceef1; border: 1px solid #333; border-radius: 3px; }
+.cube-picture [data-centre] { border-width: 3px; }
+.cube-picture [data-colour="U"] { background: var(--sticker-U); }
+.cube-picture [data-colour="R"] { background: var(--sticker-R); }
+.cube-picture [data-colour="F"] { background: var(--sticker-F); }
+.cube-picture [data-colour="D"] { background: var(--sticker-D); }
+.cube-picture [data-colour="L"] { background: var(--sticker-L); }
+.cube-picture [data-colour="B"] { background: var(--sticker-B); }

@@ -37,7 +37,7 @@ export function App() {
     case "lab":
       return (
         <NeedsCube shared={shared} title="Smart Cube Lab" leave={leave}>
-          {(cube) => <LabPage {...cube} {...exit} />}
+          {(cube) => <LabPage {...cube} {...exit} holding={shared.hold} />}
         </NeedsCube>
       );
     case "algorithms":

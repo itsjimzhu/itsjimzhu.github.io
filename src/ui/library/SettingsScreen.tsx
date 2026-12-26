@@ -155,7 +155,7 @@ function HoldEditor(props: EditorProps) {
         <section className="lab-panel" aria-label="How you hold the cube">
           <Title>How you hold the cube</Title>
           <p>{HOLD_WHY}</p>
-          <p>This is not about the picture in the Lab. To compare with that, always hold white on top and green in front.</p>
+          <p>The Lab shows its cube this way too.</p>
           {colours("On top", top, (face) => {
             setTop(face);
             if (front && !canBeInFront(face, front)) setFront(null);

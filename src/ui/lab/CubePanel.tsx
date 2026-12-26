@@ -1,21 +1,33 @@
 import { memo, useEffect, useState } from "react";
+import { turnAsHeld, turnAsReported } from "../../algs/view";
+import type { HoldController } from "../../app/holdTypes";
 import type { LabController, LabState } from "../../app/types";
 import type { DeviceKind, GyroEvent } from "../../device/types";
 import { SOLVED_FACELETS } from "../../cube/facelets";
 import { FACES } from "../../cube/moves";
-import { CubeNet } from "./CubeNet";
+import { CubePicture } from "../cube/CubePicture";
+import { HoldLine, HoldPart, useHold } from "./HoldPart";
 import { MacHelp } from "./MacPrompt";
 import { useLab } from "./useLab";
 
-export const CubePanel = memo(function CubePanel({ lab, onForgetMac }: { lab: LabController; onForgetMac: () => void }) {
+interface CubePanelProps {
+  lab: LabController;
+  holding: HoldController;
+  choosingHold: boolean;
+  onChooseHold: (open: boolean) => void;
+  onForgetMac: () => void;
+}
+
+export const CubePanel = memo(function CubePanel({ lab, holding, choosingHold, onChooseHold, onForgetMac }: CubePanelProps) {
   return (
     <section className="lab-panel" data-panel="cube" aria-labelledby="lab-cube-title">
       <h2 id="lab-cube-title" className="lab-hidden">
         Cube
       </h2>
-      <Picture lab={lab} />
+      <Picture lab={lab} holding={holding} />
+      <HoldPart holding={holding} open={choosingHold} onOpen={onChooseHold} />
       <AddressHelp lab={lab} />
-      <LastMove lab={lab} />
+      <LastMove lab={lab} holding={holding} />
       <Tracking lab={lab} />
       <Gyro lab={lab} />
       <Details lab={lab} />
@@ -30,7 +42,13 @@ const PICTURE_OF: Record<DeviceKind, string> = {
   replay: "Recorded cube",
 };
 
-function Picture({ lab }: { lab: LabController }) {
+interface HeldProps {
+  lab: LabController;
+  holding: HoldController;
+}
+
+function Picture({ lab, holding }: HeldProps) {
+  const { hold } = useHold(holding);
   const facelets = useLab(lab, (state) => state.cube.current?.facelets ?? null);
   const sure = useLab(lab, ({ cube }) => cube.sync === "synced" && cube.request !== "unanswered");
   const kind = useLab(lab, (state) => state.connection.kind);
@@ -40,12 +58,10 @@ function Picture({ lab }: { lab: LabController }) {
   if (trusted && facelets === SOLVED_FACELETS) caption += ": solved";
   return (
     <figure className="lab-picture" data-trusted={trusted}>
-      <CubeNet facelets={facelets} />
+      <CubePicture facelets={facelets} hold={hold} />
       <figcaption>
         {caption}
-        {facelets && kind === "bluetooth" && (
-          <span className="lab-small">To compare, hold your cube with white on top and green in front.</span>
-        )}
+        {hold && <HoldLine hold={hold} compare={facelets !== null && kind === "bluetooth"} />}
       </figcaption>
     </figure>
   );
@@ -84,14 +100,15 @@ export function SavedAddress({ lab, onForget }: { lab: LabController; onForget: 
   );
 }
 
-function LastMove({ lab }: { lab: LabController }) {
+function LastMove({ lab, holding }: HeldProps) {
+  const { hold } = useHold(holding);
   const move = useLab(lab, (state) => state.cube.lastMove?.move ?? null);
   const count = useLab(lab, (state) => state.cube.moveCount);
   return (
     <dl className="lab-big">
       <div>
         <dt>Last move</dt>
-        <dd>{move ?? "None"}</dd>
+        <dd>{move && hold ? turnAsHeld(move, hold) : "None"}</dd>
       </div>
       <div>
         <dt>Moves</dt>
@@ -215,7 +232,9 @@ function Details({ lab }: { lab: LabController }) {
 
 const TURN_NAMES = { U: "up", R: "right", F: "front", D: "down", L: "left", B: "back" } as const;
 
-export function TurnPad({ lab }: { lab: LabController }) {
+/** Turns the face that is there in the picture, whatever the cube calls it. */
+export function TurnPad({ lab, holding }: HeldProps) {
+  const { hold } = useHold(holding);
   return (
     <div className="lab-turns" role="group" aria-label="Turn the simulated cube">
       {(["", "'"] as const).flatMap((prime) =>
@@ -224,7 +243,7 @@ export function TurnPad({ lab }: { lab: LabController }) {
             key={face + prime}
             type="button"
             aria-label={`${face}${prime}, ${TURN_NAMES[face]} face ${prime ? "anticlockwise" : "clockwise"}`}
-            onClick={() => lab.actions.turnSimulatedCube(`${face}${prime}`)}
+            onClick={() => hold && lab.actions.turnSimulatedCube(turnAsReported(`${face}${prime}`, hold))}
           >
             {face}
             {prime}

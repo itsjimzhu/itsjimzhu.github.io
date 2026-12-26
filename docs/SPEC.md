@@ -30,6 +30,13 @@ solving the cube. (Handover)
 ### Interface
 - Usable one-handed in portrait, with prompts readable at a glance. (Handover)
 - Colourblind-friendly: prefer blue/orange, and never rely on red versus green alone. Pair colour with text or icons. (Handover)
+- The picture of the cube has only colours, without letters on the stickers. (Confirmed)
+  - Screen readers still get a description. The sticker colours also differ in brightness, most of all red from orange and green from blue. (Default)
+- The orientation for solving can be set, and the picture shows the cube in it from the start. (Confirmed)
+  - It is the same setting as how the cube is held for practice, in the whole app. The Lab can change it too, in two taps. (Default)
+  - It is only a way of looking. Tracking, recordings and exports stay as the cube reports them. (Default)
+  - The Lab names turns in that hold, and gives the cube's own names in the details. Files keep the cube's own names. (Default)
+  - Without saved data the Lab uses the usual hold and says so. (Default)
 - The back gesture first closes what is open on a page, and typed text that can still be saved is not lost without a question, also on a reload. (Default)
 - The cube stays connected on every page until the user disconnects it, connects another or closes the app. (Default)
 - The home page says when a cube is connected, and can disconnect it. (Default)
@@ -53,7 +60,6 @@ solving the cube. (Handover)
 - The owner holds the cube with white on top and orange in front. (Confirmed)
   - The hold is a setting, and that is its starting value. The cube reports turns by colour, so pairs can only be judged in a known hold. (Default)
   - The app asks the user to confirm the hold, and says which one it assumes until then. (Default)
-  - The Lab's picture always has white on top and green in front, so to compare a cube with it, hold it that way. That is not the hold for practice, and the Lab's words stay as they are. (Default)
 - An attempt is accepted at the first exact match. (Default)
 - After a false start and a pause, an attempt may also be judged from the paused state. It then counts as correct and is marked as recovered. (Confirmed)
 - Undoing a mistake is not an attempt. If a second mistake cannot be told apart from undoing the first, the app shows "Undone" and does not count it. (Confirmed)
@@ -106,3 +112,4 @@ solving the cube. (Handover)
 - 2026-12-27: Confirmed: recovered attempts count as correct, "Undone" for a mistake that looks like undoing, no limit on new pairs, and commutators in other words.
 - 2026-12-27: Face Turning Octahedron counts for Mollerz memberships from 2 January 2027, and Clock until the World Championship in July 2027.
 - 2026-12-27: Defaults added for confirming the hold, backups, leaving a page, and the cube and screen between pages.
+- 2026-12-27: After trying the Lab with the real cube: only colours on the picture, and an orientation for solving that can be set and is shown from the start. The Lab's picture no longer always has green in front.

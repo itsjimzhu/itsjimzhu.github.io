@@ -11,6 +11,7 @@ import { loadCube } from "../src/cube/state";
 import { DATABASE_NAME, StorageError } from "../src/storage/database";
 import { FakeBluetooth } from "./fake-browser";
 import { FAKE_MAC, FakeGanCube } from "./fake-gan-cube";
+import { drawHeld, picture } from "./picture-kit";
 
 // Finding something by its role takes long with hundreds of rows on the page, and longer on a busy machine.
 configure({ asyncUtilTimeout: 8000 });
@@ -290,7 +291,7 @@ describe("one cube for all pages", () => {
     tap("Home");
     await openLab();
     expect(screen.getByRole("status", { name: "Cube status" }).textContent).toContain("Connected and in sync");
-    expect(document.querySelector(".lab-net")!.textContent).toBe(cube.facelets);
+    await waitFor(() => expect(picture()).toBe(drawHeld(puzzle, cube.facelets, { top: "U", front: "L" })));
     expect(state().cube).toMatchObject({ moveCount: 2, discontinuities: 0 });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect([cube.connection, choose.mock.calls.length]).toEqual([1, 1]);
@@ -523,13 +524,15 @@ test("no listener, timer or request is left after leaving a page, or doubled aft
 });
 
 describe("the saved data", () => {
-  test("is opened once, when a page first needs it, and not by the Lab", async () => {
+  test("is opened once, when a page first needs it: the Lab does, for the hold", async () => {
     const open = vi.spyOn(indexedDB, "open");
     show();
+    await home();
+    expect(open).not.toHaveBeenCalled();
     await openLab();
     tap("Home, leave the Lab");
     await home();
-    expect(open).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledTimes(1);
     for (const page of [...COMING, ...COMING]) {
       address(page);
       await ready(page);

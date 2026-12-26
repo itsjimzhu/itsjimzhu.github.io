@@ -8,6 +8,7 @@ import { ImportScreen } from "./ImportScreen";
 import { LeavingProvider, useGoHome, type LibraryExit } from "./leaving";
 import { MessageBar, many, useLibrary } from "./parts";
 import { SettingsScreen } from "./SettingsScreen";
+import "../cube/cube.css";
 import "../lab/lab.css";
 import "./library.css";
 
