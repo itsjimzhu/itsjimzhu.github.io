@@ -69,7 +69,7 @@ test("a snapshot arrives when asked, from solved or from given facelets", async 
 
 test("bad options are refused with a reason", () => {
   expect(() => setUp({ facelets: "UUU" })).toThrow("Expected 54 stickers, got 3.");
-  expect(() => setUp({ batteryPercent: 101 })).toThrow("batteryPercent");
+  for (const batteryPercent of [101, -1, NaN]) expect(() => setUp({ batteryPercent })).toThrow("batteryPercent");
   expect(() => setUp({ gyro: { intervalMs: 0 } })).toThrow("intervalMs");
 });
 
@@ -107,11 +107,11 @@ test("gyro samples come at the chosen rate, only while connected", async () => {
 
 test("a stalled browser skips gyro samples rather than sending a burst", async () => {
   const sample = (elapsedMs: number) => ({ quaternion: { x: elapsedMs, y: 0, z: 0, w: 1 }, angularVelocity: null });
-  const { clock, device, events } = setUp({ gyro: { intervalMs: 20, sample } }, 0);
+  const { clock, device, events } = setUp({ gyro: { intervalMs: 20, sample } }, 5000);
   await device.connect();
   clock.stall(1010);
   clock.advance(30);
-  expect(events.slice(2).map((event) => event.hostReceivedMs)).toEqual([1010, 1020, 1040]);
+  expect(events.slice(2).map((event) => event.hostReceivedMs)).toEqual([6010, 6020, 6040]);
   expect(events[2]).toMatchObject({ quaternion: { x: 1010 } });
 });
 
@@ -214,4 +214,79 @@ test("a listener that throws does not stop the others, and its error still surfa
   expect(names(late)).toEqual(["connecting", "connected", "move", "move"]);
   expect(thrown).toHaveLength(2);
   expect(thrown[0]).toThrow("listener broke");
+});
+
+test("asking to lose moves again replaces the earlier number", async () => {
+  const { device, events } = setUp();
+  await device.connect();
+  device.loseNextMoves(5);
+  device.loseNextMoves(1);
+  device.turn("R");
+  device.turn("U");
+  expect(events.slice(2)).toMatchObject([{ type: "move", move: "U", deviceSerial: 2 }]);
+});
+
+test("the connection cannot be lost before it is made", async () => {
+  const { device, events } = setUp();
+  const stop = device.subscribe(() => {
+    stop();
+    device.loseConnection();
+  });
+  await device.connect();
+  expect(names(events)).toEqual(["connecting", "connected"]);
+});
+
+test("disconnecting as soon as it connects leaves no gyro running", async () => {
+  const { clock, device, events } = setUp({ gyro: { intervalMs: 20 } });
+  device.subscribe((event) => {
+    if (event.type === "connection" && event.status === "connected") void device.disconnect();
+  });
+  await device.connect();
+  clock.advance(100);
+  expect(names(events)).toEqual(["connecting", "connected", "disconnected requested"]);
+  expect(clock.waiting).toBe(0);
+});
+
+test("several events caused by one listener keep their order", async () => {
+  const { device } = setUp();
+  const late: DeviceEvent[] = [];
+  device.subscribe((event) => {
+    if (event.type !== "connection" || event.status !== "connected") return;
+    device.turn("R");
+    device.turn("U");
+    device.turn("F");
+  });
+  device.subscribe((event) => late.push(event));
+  await device.connect();
+  expect(late.map((event) => event.seq)).toEqual([0, 1, 2, 3, 4]);
+});
+
+test("subscribing and unsubscribing during an event take effect at once", async () => {
+  const { device } = setUp();
+  const removed: DeviceEvent[] = [];
+  const added: DeviceEvent[] = [];
+  let stop = () => {};
+  const once = device.subscribe(() => {
+    once();
+    stop();
+    device.subscribe((event) => added.push(event));
+  });
+  stop = device.subscribe((event) => removed.push(event));
+  await device.connect();
+  expect(removed).toEqual([]);
+  // Not the event during which it subscribed.
+  expect(names(added)).toEqual(["connected"]);
+});
+
+test("the same function can be subscribed twice, and each subscription ends by itself", async () => {
+  const { device } = setUp();
+  let calls = 0;
+  const listener = () => void (calls += 1);
+  const stop = device.subscribe(listener);
+  device.subscribe(listener);
+  await device.connect();
+  expect(calls).toBe(4);
+  stop();
+  device.turn("R");
+  expect(calls).toBe(5);
 });
