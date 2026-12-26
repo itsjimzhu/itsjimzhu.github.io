@@ -202,6 +202,8 @@ body:has(.lab) { margin: 0; }
 .lab-message[data-kind] { display: flex; }
 .lab-message[data-kind="problem"] { border-color: var(--orange); background: var(--orange-pale); }
 .lab-message > div { overflow-wrap: anywhere; }
+/* It says the same as the question, and there is no room for both with large text. */
+.lab-dock:has(#lab-file-question) > .lab-message[data-kind="info"] { display: none; }
 /* A long one scrolls, so that it cannot push the buttons off the screen. */
 .lab-message > div:has(p) { flex: 1; max-height: min(9rem, 25vh); overflow-y: auto; }
 

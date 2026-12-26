@@ -44,7 +44,7 @@ export function useFileQuestion(lab: LabController) {
   const question = next && unseen && (
     <div role="group" aria-labelledby="lab-file-question">
       <p id="lab-file-question">
-        <strong>Is the file in your downloads?</strong> The app cannot see it. If it is not there, this recording will be lost.
+        <strong>Is the file in your downloads?</strong> If not, this recording will be lost.
       </p>
       <div className="lab-actions">
         <button

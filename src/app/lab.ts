@@ -8,7 +8,7 @@
  *
  * Every request for a snapshot goes through `#send`, so there is never more than one on
  * its way: an answer does not say which request it belongs to. Other parts of the app ask
- * with `confirmNow`.
+ * with `confirmNow`, or pause the automatic requests with `pauseChecks` and send their own.
  */
 import { readCapture, writeCapture } from "../capture/file";
 import { captureState, Recorder } from "../capture/recorder";
@@ -76,6 +76,8 @@ export const CHECK_AFTER_TURN_MS = 1000;
 export const CHECK_MS = 5000;
 /** How long the start and end of a recording wait to be confirmed by the cube. */
 export const CONFIRM_MS = 1000;
+/** An answer later than this is not expected any more. As `forgetMs` for adding algorithms. */
+const FORGET_MS = 10_000;
 
 const NO_CUBE: LabCube = {
   current: null,
@@ -169,6 +171,26 @@ export interface Confirmation {
   readonly confirmed: boolean;
 }
 
+/** What `pauseChecks` gives. */
+export interface PausedChecks {
+  /**
+   * Sends one request, without repeating it if it is not answered. If another is on its way,
+   * it follows once that is answered or 3 seconds old, and asking again before then adds
+   * nothing. So there are never more requests than calls. Does nothing if no cube can be
+   * asked, or once resumed.
+   */
+  request(): void;
+  /** Lets the checks go on. Calling it again does nothing. */
+  resume(): void;
+}
+
+interface Pause {
+  /** Called just before each request that is not its own. */
+  readonly onOtherRequest: () => void;
+  /** It asked while another request was on its way. */
+  wanted: boolean;
+}
+
 /** Someone waiting for the answer to a request of their own, or a later one. */
 interface Asker {
   /** The first request sent after they asked. */
@@ -248,6 +270,9 @@ export class SmartCubeLab implements LabController {
   #asked = 0;
   #request: Request | null = null;
   #askers: Asker[] = [];
+  #pauses = new Set<Pause>();
+  /** When each request without an answer so far was sent, oldest first. */
+  #open: number[] = [];
 
   #recorder: Recorder | null = null;
   #startTimer: Timer;
@@ -339,6 +364,37 @@ export class SmartCubeLab implements LabController {
       this.#confirm(resolve);
     });
 
+  /**
+   * Stops every request that the controller makes by itself, in sync or not, until `resume`.
+   * For adding an algorithm, which counts requests to know which answer is new enough.
+   *
+   * Requests that someone asks for still go out: Check cube, `confirmNow`, and the start and
+   * end of a recording. `onOtherRequest` hears of each just before it is sent, and at once
+   * of each earlier one that may still be answered. It must not call the controller.
+   *
+   * Always resume, also when the attempt fails: until then a lost turn, a reconnection or a
+   * sleep of the page is not followed by a request.
+   */
+  pauseChecks = (onOtherRequest: () => void): PausedChecks => {
+    this.#noticePause();
+    const pause: Pause = { onOtherRequest, wanted: false };
+    this.#pauses.add(pause);
+    this.#askTimer.stop();
+    const now = this.#options.clock.now();
+    for (const sentAt of this.#open) if (now - sentAt < FORGET_MS) callSafely(onOtherRequest);
+    return {
+      request: () => {
+        this.#noticePause();
+        if (!this.#pauses.has(pause) || !this.#canAsk()) return;
+        if (this.#request) pause.wanted = true;
+        else this.#send({ by: pause });
+      },
+      resume: () => {
+        if (this.#pauses.delete(pause)) this.#keepAsking();
+      },
+    };
+  };
+
   /** Call this whenever the page is hidden or shown. */
   setHidden(hidden: boolean): void {
     if (hidden === (this.#hiddenAt !== null)) return;
@@ -356,6 +412,7 @@ export class SmartCubeLab implements LabController {
   /** Disconnects and stops everything. An unsaved recording is lost, so ask first. */
   close(): void {
     this.#dropRecorder();
+    this.#pauses.clear();
     this.#leaveSession();
     this.#beatTimer.stop();
     this.#beating = false;
@@ -442,6 +499,7 @@ export class SmartCubeLab implements LabController {
     this.#replay = null;
     this.#loading = null;
     this.#stopAsking();
+    this.#open = [];
     session?.stopListening();
     void session?.device.disconnect();
     this.#answerPrompt?.(null);
@@ -516,6 +574,7 @@ export class SmartCubeLab implements LabController {
     const now = this.#options.clock.now();
     if (event.type === "connection") {
       this.#stopAsking();
+      this.#open = [];
       if (event.status === "connecting") {
         session.complaints.clear();
         this.#clearMessage("connection", "request", "replay");
@@ -531,12 +590,13 @@ export class SmartCubeLab implements LabController {
         session.asks = 0;
         session.snapshotAt = now;
         session.movedAt = null;
-        if (this.#canAsk()) this.#send();
+        if (this.#canAsk() && this.#pauses.size === 0) this.#send();
         void session.device.send("requestInfo");
         void session.device.send("requestBattery");
       }
     } else if (event.type === "facelets" && event.source === "device") {
       session.snapshotAt = now;
+      this.#open.shift();
       // An earlier one can miss a turn that follows it, and the driver does not act on it.
       if (session.movedAt !== null && now - session.movedAt >= CHECK_AFTER_TURN_MS) session.movedAt = null;
       this.#clearMessage("request");
@@ -674,14 +734,17 @@ export class SmartCubeLab implements LabController {
   }
 
   /** The only place that asks. Never call it while a request is on its way. */
-  #send({ byUser = false, retry = false } = {}): void {
+  #send({ byUser = false, retry = false, by }: { byUser?: boolean; retry?: boolean; by?: Pause } = {}): void {
     const session = this.#session!;
     const shown = byUser || session.tracking.status !== "synced";
     const request: Request = { id: ++this.#asked, retry, shown, byUser };
     this.#request = request;
     session.asks += 1;
     session.askedAt = this.#options.clock.now();
+    this.#open = [...this.#open.filter((sentAt) => session.askedAt - sentAt < FORGET_MS), session.askedAt];
     this.#askTimer.stop();
+    if (by) by.wanted = false;
+    for (const pause of this.#pauses) if (pause !== by) callSafely(pause.onOtherRequest);
     if (shown) {
       this.#clearMessage("request");
       // Before sending, because the simulated cube answers at once.
@@ -705,7 +768,7 @@ export class SmartCubeLab implements LabController {
     this.#request = null;
     const unseen = !request.shown && this.#state.cube.request !== "unanswered";
     if (!unseen || (request.retry && !this.#hiddenAt)) this.#setCube({ request: "unanswered" });
-    if (!request.retry && !this.#hiddenAt && (unseen || this.#askers.length > 0)) return this.#send({ retry: true });
+    if (!request.retry && !this.#hiddenAt && ((unseen && this.#pauses.size === 0) || this.#askers.length > 0)) return this.#send({ retry: true });
     this.#settle(request.id, null);
     this.#keepAsking();
   }
@@ -715,19 +778,21 @@ export class SmartCubeLab implements LabController {
     this.#askTimer.stop();
     this.#answerTimer.stop();
     this.#request = null;
+    for (const pause of this.#pauses) pause.wanted = false;
     this.#settle(Infinity, null);
   }
 
   /**
-   * While a cube that can be asked is connected and the page is shown, there is always a
-   * request on its way or a timer to send one.
+   * While a cube that can be asked is connected, the page is shown and nobody has paused the
+   * checks, there is always a request on its way or a timer to send one.
    */
   #keepAsking(): void {
     const session = this.#session;
     if (!session || !this.#canAsk()) return this.#askTimer.stop();
     if (this.#request) return;
     if (this.#askers.length > 0) return this.#send();
-    if (this.#hiddenAt) return this.#askTimer.stop();
+    for (const by of this.#pauses) if (by.wanted) return this.#send({ by });
+    if (this.#hiddenAt || this.#pauses.size > 0) return this.#askTimer.stop();
     const synced = session.tracking.status === "synced";
     if (synced) session.asks = 0;
     const askAt = (due: number) => this.#askTimer.start(Math.max(0, due - this.#options.clock.now()), () => this.#send());
@@ -792,7 +857,7 @@ export class SmartCubeLab implements LabController {
       cube: { ...cube, ...trackedCube(session.tracking, cube), request: "idle" },
       ...(recording.status === "recording" && { recording: { ...recording, ...this.#recorded() } }),
     });
-    if (this.#canAsk()) this.#send();
+    if (this.#canAsk() && this.#pauses.size === 0) this.#send();
   }
 
   // Recording

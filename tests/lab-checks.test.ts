@@ -416,6 +416,152 @@ describe("confirmNow", () => {
   });
 });
 
+describe("pauseChecks", () => {
+  /** Paused, with the number of requests by others that were reported. */
+  function paused() {
+    const kit = start();
+    let others = 0;
+    const pause = kit.lab.pauseChecks(() => others++);
+    return { ...kit, pause, others: () => others };
+  }
+
+  test("nothing asks by itself until resumed, whatever happens", () => {
+    const { lab, clock, checks, device, pause, others, actions, state } = paused();
+    clock.advance(20_000);
+    device.turn("R");
+    clock.advance(3000);
+    device.turn("U", { lose: true });
+    device.turn("F");
+    clock.advance(20_000);
+    expect(state().cube.sync).toBe("lost");
+    lab.setHidden(true);
+    clock.advance(PAUSE_MS + 1);
+    lab.setHidden(false);
+    device.end("lost");
+    actions.connect();
+    device.succeed();
+    clock.advance(20_000);
+    expect([checks(), others()]).toEqual([0, 0]);
+    pause.resume();
+    clock.advance(1000);
+    expect(checks()).toBe(1);
+    expect(state().cube.sync).toBe("synced");
+    pause.resume();
+    pause.request();
+    clock.advance(CHECK_MS);
+    expect(checks()).toBe(2);
+  });
+
+  test("resuming in sync goes on with the regular checks, at once if one is overdue", () => {
+    const { clock, checks, pause } = paused();
+    clock.advance(20_000);
+    pause.resume();
+    clock.advance(0);
+    expect(checks()).toBe(1);
+    clock.advance(ANSWER_MS + CHECK_MS);
+    expect(checks()).toBe(2);
+  });
+
+  test("its own requests go out one for one, are not reported, and are not repeated", () => {
+    const { clock, checks, device, pause, others } = paused();
+    pause.request();
+    clock.advance(ANSWER_MS);
+    expect(checks()).toBe(1);
+    device.answers = false;
+    pause.request();
+    clock.advance(20_000);
+    expect([checks(), others()]).toEqual([2, 0]);
+  });
+
+  test("asked while a request is on its way, it follows that one, once", () => {
+    const { clock, checks, device, pause } = paused();
+    pause.request();
+    pause.request();
+    pause.request();
+    expect(checks()).toBe(1);
+    clock.advance(ANSWER_MS);
+    expect(checks()).toBe(2);
+    clock.advance(ANSWER_MS);
+    device.answers = false;
+    pause.request();
+    clock.advance(1000);
+    pause.request();
+    clock.advance(STATE_REQUEST_TIMEOUT_MS - 1000);
+    expect(checks()).toBe(4);
+    clock.advance(20_000);
+    expect(checks()).toBe(4);
+    expect(device.mostOpen).toBe(1);
+  });
+
+  test("one that waited does not go out after the connection was lost", () => {
+    const { clock, checks, device, pause, actions } = paused();
+    pause.request();
+    pause.request();
+    device.end("lost");
+    pause.request();
+    actions.connect();
+    device.succeed();
+    clock.advance(20_000);
+    expect(checks()).toBe(1);
+  });
+
+  test("every other request is reported before it is sent, with its repeats", () => {
+    const { lab, clock, device, pause, others, actions, checks } = paused();
+    actions.requestState();
+    expect(others()).toBe(1);
+    clock.advance(ANSWER_MS);
+    actions.startRecording();
+    clock.advance(ANSWER_MS);
+    actions.stopRecording();
+    clock.advance(ANSWER_MS);
+    expect([others(), checks()]).toEqual([3, 3]);
+    device.answers = false;
+    void lab.confirmNow();
+    clock.advance(20_000);
+    expect([others(), checks()]).toEqual([5, 5]);
+    const seen: number[] = [];
+    const second = lab.pauseChecks(() => seen.push(device.asks));
+    seen.length = 0;
+    const asks = device.asks;
+    pause.request();
+    expect(seen).toEqual([asks]);
+    second.resume();
+  });
+
+  test("requests from before the pause that may still be answered are reported at once", () => {
+    const { lab, clock, device } = start();
+    const count = () => {
+      let others = 0;
+      lab.pauseChecks(() => others++).resume();
+      return others;
+    };
+    expect(count()).toBe(0);
+    device.answers = false;
+    clock.advance(CHECK_MS);
+    expect(count()).toBe(1);
+    clock.advance(STATE_REQUEST_TIMEOUT_MS);
+    expect(count()).toBe(2);
+    device.report();
+    expect(count()).toBe(1);
+    lab.setHidden(true);
+    clock.advance(PAUSE_MS - 1000);
+    lab.setHidden(false);
+    clock.advance(0);
+    device.report();
+    device.report();
+    expect(count()).toBe(0);
+  });
+
+  test("a check on its way when paused is not repeated", () => {
+    const { lab, clock, device, checks } = start();
+    device.answers = false;
+    clock.advance(CHECK_MS);
+    lab.pauseChecks(() => {});
+    clock.advance(20_000);
+    expect(checks()).toBe(1);
+  });
+});
+
 describe("the start and end of a recording", () => {
   const saved = ({ actions, files }: ReturnType<typeof start>) => {
     actions.exportRecording();

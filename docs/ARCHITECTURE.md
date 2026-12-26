@@ -48,6 +48,10 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 - To be sure of the state now, call `confirmNow()` on the controller, for example at the start of an attempt, when its target is reached, or before saving an algorithm. It resolves with `{ tracking, confirmed }`, always from a request sent after the call, or with null if there was no such answer. A null can take 6 seconds, so set your own limit if someone is waiting. Give the `tracking` of two answers to `movesBetween`.
   - `confirmed` means that tracking is in sync on exactly the state the cube sent. It does not prove that every turn was reported: `movesBetween` tells that.
   - An answer does not name its request. One that is over 3 seconds late can be taken for the answer to the next request.
+- Adding an algorithm counts requests, so nothing may ask behind its back. `pauseChecks(onOtherRequest)` stops every request the controller makes by itself, also when out of sync, after reconnecting and after a sleep. It returns `{ request, resume }`:
+  - `request()` sends the caller's own requests through the same place. It never sends more than it was called, and never repeats one by itself.
+  - `onOtherRequest` is called just before any other request goes out, such as Check cube or the start of a recording, and at once for earlier ones that may still be answered. For `src/learn/`, pass each on as "other-request".
+  - Call `resume()` when the attempt ends, fails or its screen closes. Until then nothing else notices a lost turn.
 - A recording is confirmed the same way at its start and end, for up to a second each. See `startChecked` and `endChecked` in `src/app/types.ts`.
 - The cube's address is kept only by `src/app/macStore.ts`, in this browser. It reaches the device and the address prompt, and never `LabState`, an event or a file.
 - `src/app/lab.ts` is the controller. `src/app/browser.ts` gives it the real browser: timers, downloads, the screen lock, and a warning before an unsaved recording is lost.
