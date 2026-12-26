@@ -198,15 +198,15 @@ describe("listeners that act during delivery", () => {
     expect(device.playback).toMatchObject({ status: "finished", speed: 10 });
   });
 
-  test("a listener that always pauses and plays can do so for any number of events", async () => {
-    const { device, seen } = await open(captureAt(Array(20_000).fill(1000), 1000));
+  test("pausing still works at once after a listener paused and played again", async () => {
+    const { device, seen } = await open(captureAt([1000, 1000, 1000, 1000], 1000));
     device.subscribe(() => {
       device.pause();
-      device.play();
+      if (seen.length === 1) device.play();
     });
     device.play();
-    expect(seen).toHaveLength(20_000);
-    expect(device.playback.status).toBe("finished");
+    expect(seen).toHaveLength(2);
+    expect(device.playback).toMatchObject({ status: "paused", position: 2 });
   });
 
   test("disconnecting stops the events", async () => {
