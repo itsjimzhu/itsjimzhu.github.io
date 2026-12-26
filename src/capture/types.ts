@@ -18,10 +18,17 @@
  *   version they do not know.
  *
  * Replaying. Call `startTracking(cube, capture)`, which uses `startState` and
- * `device`, then `track` every event in order. The result is the state that was
- * recorded in `endState`. Sync status is not in the file: tracking works it out
- * again, but counts `discontinuities` from 0 and does not know the reason for the
- * status at the start. With no `startState`, it is "unknown" until a snapshot.
+ * `device`, then `track` every event in order. Sync status is not in the file: tracking
+ * works it out again, but counts `discontinuities` from 0 and does not know the reason
+ * for the status at the start.
+ * - With a `startState`, the result is the state that was recorded in `endState`. The
+ *   exception is an event that disagrees with moves from before the recording: the live
+ *   session could notice that and say "lost", but a replay does not have those moves.
+ * - Without one, the status is "unknown" until a snapshot. A move that the live session
+ *   was holding when recording began is not in the file. So the replay can become
+ *   "synced" at another event, and be "synced" on another state than the live session
+ *   had at that point. It can also end "lost" where `endState` has a state. Do not
+ *   expect `endState`.
  *
  * In Python:
  *
