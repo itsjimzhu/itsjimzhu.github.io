@@ -43,11 +43,13 @@ function tierGroup(tier: Tier) {
   const rows = members
     .filter((member) => member.tier === tier)
     .map((member) => ({ member, row: memberRow(member) }));
+  const id = tier.toLowerCase();
+  const link = make("a", { class: "tap" });
   const count = make("span");
   const heading = make("th", { role: "rowheader", scope: "rowgroup", colspan: "8" }, `${tier}: `, count);
   const body = make(
     "tbody",
-    { role: "rowgroup", id: tier.toLowerCase() },
+    { role: "rowgroup", id },
     make("tr", { role: "row", class: "tier" }, heading),
     ...rows.map(({ row }) => row),
   );
@@ -61,10 +63,14 @@ function tierGroup(tier: Tier) {
     }
     body.hidden = shown === 0;
     count.textContent = shown === rows.length ? String(shown) : `${shown} of ${rows.length}`;
+    link.textContent = `${tier}: ${count.textContent}`;
+    // Without an address it is plain text, so there is nothing to tap or focus.
+    if (shown === 0) link.removeAttribute("href");
+    else link.setAttribute("href", `#${id}`);
     return shown;
   }
 
-  return { tier, body, total: rows.length, filter };
+  return { body, link, filter };
 }
 
 const date = new Date(exportDate).toLocaleDateString("en-GB", { dateStyle: "long", timeZone: "UTC" });
@@ -73,13 +79,13 @@ for (const time of document.querySelectorAll<HTMLTimeElement>("[data-export-date
   time.textContent = date;
 }
 
+for (const span of document.querySelectorAll("[data-event-count]")) {
+  span.textContent = String(totals.events);
+}
+
 const groups = (Object.keys(TIERS) as Tier[]).map(tierGroup);
 find("#members").append(...groups.map(({ body }) => body));
-find("#counts").append(
-  ...groups.map(({ tier, body, total }) =>
-    make("li", {}, make("a", { class: "tap", href: `#${body.id}` }, `${tier}: ${total}`)),
-  ),
-);
+find("#counts").append(...groups.map(({ link }) => make("li", {}, link)));
 
 const search = find<HTMLInputElement>("#search");
 function update() {

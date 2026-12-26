@@ -64,8 +64,37 @@ export function plain(text: string): string {
     .replace(/[æœøłđðþßı]/g, (letter) => PLAIN[letter]);
 }
 
-/** Whether every word of the search is in the member's name, WCA ID or country. */
+/** Short names people type, and the country as the data file writes it. */
+const SHORT_COUNTRIES = new Map([
+  ["us", "United States"],
+  ["usa", "United States"],
+  ["uk", "United Kingdom"],
+  ["nz", "New Zealand"],
+]);
+
+const CHINESE_OR_JAPANESE = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+
+/** Whether a word in the text starts with this. Chinese and Japanese have no spaces, so any part will do. */
+function hasWordStart(text: string, start: string): boolean {
+  if (CHINESE_OR_JAPANESE.test(start)) return text.includes(start);
+  for (let at = text.indexOf(start); at !== -1; at = text.indexOf(start, at + 1)) {
+    if (at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1])) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether every word of the search starts a word of the member's name or country, or is any
+ * part of their WCA ID. A short country name finds only that country, not IDs such as 2006BUUS01.
+ */
 export function matches(member: Member, search: string): boolean {
-  const text = plain(`${member.name} ${member.wcaId} ${member.country}`);
-  return plain(search).split(/\s+/).every((word) => text.includes(word));
+  const text = plain(`${member.name} ${member.country}`);
+  const id = plain(member.wcaId);
+  return plain(search)
+    .trim()
+    .split(/\s+/)
+    .every((word) => {
+      const country = SHORT_COUNTRIES.get(word);
+      return country ? member.country === country : id.includes(word) || hasWordStart(text, word);
+    });
 }

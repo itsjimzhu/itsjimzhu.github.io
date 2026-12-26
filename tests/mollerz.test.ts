@@ -42,8 +42,23 @@ test("search ignores case and accents, and looks at name, WCA ID and country", (
   for (const search of ["", " ", "zoe", "ZOË", "lukasz sorensen", "黄文", "2003test", "cote d'ivoire", "sorensen cote"]) {
     expect(matches(synthetic, search), search).toBe(true);
   }
-  for (const search of ["platinum", "zoe canada", "2004"]) {
+  for (const search of ["文", "文)", "2003", "test01", "st01", "zoë 文", "d'iv", "ivoire"]) {
+    expect(matches(synthetic, search), search).toBe(true);
+  }
+  for (const search of ["platinum", "zoe canada", "2004", "ukasz", "voire", "林"]) {
     expect(matches(synthetic, search), search).toBe(false);
+  }
+});
+
+test("a short country name finds that country's members and nobody else", () => {
+  const countries = { us: "United States", usa: "United States", USA: "United States", uk: "United Kingdom", nz: "New Zealand" };
+  for (const [search, country] of Object.entries(countries)) {
+    const found = members.filter((member) => matches(member, search));
+    expect(found, search).toEqual(members.filter((member) => member.country === country));
+    // Made-up people who have it in their name or WCA ID.
+    const other = { ...synthetic, wcaId: "2003BUUS01", name: `Oo${search} ${search}`, country: "Japan" };
+    expect(matches(other, search), search).toBe(false);
+    expect(matches({ ...other, country }, search), search).toBe(true);
   }
 });
 
@@ -79,4 +94,52 @@ test("the search box filters the table and says how many are shown", () => {
   expect(status.textContent).toBe("No members match.");
   searchFor("");
   expect(shownIds()).toHaveLength(members.length);
+});
+
+test("each value has a tick or a cross that agrees with its text", () => {
+  const cells = [...document.querySelectorAll(".achievement")].map((cell) => cell.textContent);
+  const expected = members.flatMap((member) =>
+    achievements(member, totals).map(({ done, text }) => `${done ? "✓" : "✗"} ${text}`),
+  );
+  expect(cells).toEqual(expected);
+  expect(cells).toContain("✓ Yes");
+  expect(cells).toContain("✗ No");
+});
+
+test("the page gives the export date, the WCA notice and the number of events", () => {
+  const [year, month, day] = exportDate.split("-").map(Number);
+  const monthName = new Date(Date.UTC(year, month - 1, 1)).toLocaleString("en-GB", { month: "long", timeZone: "UTC" });
+  const date = `${day} ${monthName} ${year}`;
+  const text = document.querySelector("main")!.textContent!.replace(/\s+/g, " ");
+  expect(text).toContain(`Results as of ${date}.`);
+  expect(text).toContain(
+    "This information is based on competition results owned and maintained by the World Cube Association, " +
+      `published at https://worldcubeassociation.org/results as of ${date}.`,
+  );
+  expect(text).toContain(`every current WCA event. There were ${totals.events} on ${date}.`);
+  expect(text).toContain(`the final of all ${totals.events} events.`);
+});
+
+test("a search updates the tier links, and hides tiers with no matches", () => {
+  const links = () =>
+    [...document.querySelectorAll("#counts a")].map((link) => [link.textContent, link.getAttribute("href")]);
+  const tiers = Object.keys(TIERS).map((tier) => {
+    const total = members.filter((member) => member.tier === tier).length;
+    return { tier, total, id: tier.toLowerCase() };
+  });
+  const all = tiers.map(({ tier, total, id }) => [`${tier}: ${total}`, `#${id}`]);
+  expect(links()).toEqual(all);
+
+  const only = members[0];
+  searchFor(only.wcaId);
+  expect(links()).toEqual(
+    tiers.map(({ tier, total, id }) =>
+      tier === only.tier ? [`${tier}: 1 of ${total}`, `#${id}`] : [`${tier}: 0 of ${total}`, null],
+    ),
+  );
+  for (const { tier, id } of tiers) {
+    expect(document.getElementById(id)!.hidden, tier).toBe(tier !== only.tier);
+  }
+  searchFor("");
+  expect(links()).toEqual(all);
 });

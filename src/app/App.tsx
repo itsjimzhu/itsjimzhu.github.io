@@ -6,7 +6,9 @@ export function App() {
       <h1>Smart Cube Trainer</h1>
       <DeploymentCheck />
       <p>
-        <a href="./mollerz.html">Mollerz memberships</a>
+        <a href="./mollerz.html" style={{ display: "inline-flex", alignItems: "center", minHeight: "max(44px, 2.75rem)" }}>
+          Mollerz memberships
+        </a>
       </p>
     </main>
   );
