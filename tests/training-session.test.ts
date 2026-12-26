@@ -48,7 +48,9 @@ describe("starting", () => {
     expect(() => createSession(good)).not.toThrow();
     expect(() => createSession({ ...good, cases: [] })).toThrow("case");
     expect(() => createSession({ ...good, cases: [{ pair: { ...pair, second: "UBL" }, algorithmId: null }] })).toThrow("three different pieces");
-    for (const wrong of [{ hold: { top: "U", front: "D" } }, { restMs: 0 }, { judgeMs: 149 }, { timeLimitMs: 0 }, { avoidRecent: -1 }, { missedAfter: 1.5 }, { lateMovesMs: NaN }]) {
+    const lyingDown = { ...DEFAULT_SETTINGS, hold: { top: "U", front: "D" } } as const;
+    expect(() => createSession({ ...good, settings: lyingDown })).toThrow("top and front colours");
+    for (const wrong of [{ restMs: 0 }, { judgeMs: 149 }, { timeLimitMs: 0 }, { avoidRecent: -1 }, { missedAfter: 1.5 }, { lateMovesMs: NaN }]) {
       expect(() => createSession({ ...good, settings: { ...DEFAULT_SETTINGS, ...wrong } as typeof DEFAULT_SETTINGS })).toThrow();
     }
   });
@@ -409,6 +411,27 @@ describe("events that are lost, late or corrected", () => {
     expect(rig.ended.at(-1)!.record).toMatchObject({ outcome: "correct", startFacelets: toFacelets(other) });
   });
 
+  test("the screen's last attempt changes when it is taken back", () => {
+    const rig = only({ answerMs: null });
+    rig.turn(alg);
+    rig.act("pause");
+    expect(rig.view.last!.record.outcome).toBe("correct");
+    rig.snapshot(applyMove(rig.truth, "R"));
+    expect(rig.view.last).toMatchObject({ number: 1, invalidReason: "state-corrected", record: { outcome: "invalid" } });
+  });
+
+  test("waiting for late turns is not a pause", () => {
+    const rig = only({ answerMs: null });
+    rig.turn(["U"]);
+    const late = alg.map((move) => rig.makeMove(move));
+    rig.snapshot();
+    rig.wait(700);
+    late.forEach((event) => rig.feed({ ...event, hostReceivedMs: rig.time }));
+    rig.wait(500);
+    expect(rig.ended).toEqual([]);
+    expect(rig.view.did).toBe("other");
+  });
+
   test("a correct or recovered answer that was never confirmed does not stand", () => {
     const rig = only({ answerMs: null });
     rig.turn(FALSE_START);
@@ -709,13 +732,16 @@ describe("time", () => {
     expect(rig.ended[1].record).toMatchObject({ outcome: "correct", recallMs: null, recallTiming: null, executionMs: (alg.length - 1) * 80 });
   });
 
-  test("a clock that goes back does no harm", () => {
+  test("a clock that goes back for a moment does not look like a pause", () => {
     const rig = only();
-    rig.turn(["R", "R'"]);
-    rig.time -= 5000;
+    rig.wait(6000);
     rig.input({ type: "tick", now: rig.now });
+    rig.input({ type: "tick", now: { hostMs: rig.time - 5000, wallMs: WALL } });
+    rig.feed({ ...rig.makeMove("U"), hostReceivedMs: rig.time - 4000 });
     rig.turn(alg);
-    expect(rig.ended[0].record.outcome).toBe("correct");
+    rig.wait(500);
+    expect(rig.ended).toEqual([]);
+    expect(rig.view.did).toBe("other");
   });
 
   test("says when to call next", () => {
