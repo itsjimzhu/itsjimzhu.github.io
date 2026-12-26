@@ -12,6 +12,8 @@ A static web app: everything runs in the browser. Requirements are in [SPEC.md](
 | `src/capture/` | Recording, reading and writing capture files, and replaying them | `cube`, `device` |
 | `src/training/` | The trainer's logic: choosing cases, judging attempts and timing them | `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, and `types.ts`, `cases.ts` and `trainer.ts` in `storage` |
 | `src/storage/` | Saved settings, algorithms, sessions and attempts, sheet import, and export files | `algs`, `cube` |
+| `src/training/` | The trainer's logic: choosing cases, judging attempts and timing them | `cube`, `algs`, and `types.ts` and `tracker.ts` in `device` |
+| `src/learn/` | The logic for adding an algorithm by doing it on the cube | `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, and `timing.ts` in `training` |
 | `src/ui/` | React screens, one folder per area, with their own styles | `react`, `react-dom`, `cubing`, `cube`, `src/checks.ts`, and the three contracts below |
 | `src/app/` | The controller and `App.tsx`, which join the others together | everything above |
 | `src/mollerz/` | The Mollerz memberships page: its data, code and styles | nothing |
@@ -102,6 +104,26 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 - To import a sheet: `checkSheet`, `previewSheet`, let the user look, then `saveSheet`. To import a file: `readTrainingFile`, then `importTraining`.
 - Both exports return `problems`: show them. A JSON file leaves out damaged records, and attempts whose session is damaged. The CSV still has those attempts, and its `damage` column says what is wrong.
 - Browser storage is not a backup. Call `askToKeepData`, and still remind the user to export.
+
+## Adding an algorithm by doing it
+
+`src/learn/` decides, and has no screens, storage, timers or Bluetooth.
+
+1. `taking.ts` takes down the turns. It is a state machine: give it every device event with its tracking, the user's actions, and a tick when `nextCallAt` says so. The rules that keep out a missing or extra turn are at the top of that file.
+   - Create it once per device, and keep it across attempts and reconnections.
+   - It counts requests for the cube's state, to know which answer is new enough. When it asks, pass that on. Report "request-sent" when any request is really sent, its own too, because the sender may hold one back or make one of several.
+   - Between attempts requests need not be reported. Then give "start" and "again" the number that may still be answered, as `openRequests`.
+   - Keep the result of `step` before acting on its outputs: "request-sent" can come before the call that asks returns.
+   - After `afterPause`, tell it "slept". The attempt then ends at once.
+   - Tell the user to go only in the phase "doing". If he presses done before any turn, it stays there, with `tooSoon`.
+   - A take is thrown away only by "cancel", or with `discard`, so ask first.
+2. `reviewTake` in `review.ts` says what was done. Only a pair has an `offer`, and only an offer can be saved.
+3. `suggestNotation` in `suggest.ts` looks for notation. It pauses for the page, and `signal` stops it.
+4. `checkNotation` checks what the user types instead, and `toSave` gives what `addAlgorithm` in `src/storage/` takes.
+
+- The turns are saved as the cube reported them, even if some cancel out. `cancelling` counts those.
+- "The same turns" ignores the order of a slice's two halves, the direction of a half turn, and turns that cancel out.
+- The hold is given with "start" or "again", and the take keeps it. Neither the cube nor this code can tell if that is wrong.
 
 ## Dependencies
 
