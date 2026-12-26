@@ -106,7 +106,8 @@ export interface Playback {
 /**
  * Plays a capture as if it were a cube.
  *
- * - `connect()` makes it ready, paused before the first event, at speed 1.
+ * - `connect()` makes it ready, paused before the first event. The speed is 1, unless
+ *   `setSpeed` was called first.
  * - It delivers recorded events only. A recorded "disconnected" is delivered like any
  *   other event and playback goes on. `status` is about the replay itself:
  *   "connected" from `connect()` until `disconnect()`.

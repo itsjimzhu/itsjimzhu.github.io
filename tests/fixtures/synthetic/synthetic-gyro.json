@@ -1,0 +1,76 @@
+{
+  "format": "smart-cube-capture",
+  "version": 1,
+  "app": {
+    "version": "0.0.1",
+    "commit": null
+  },
+  "clocks": {
+    "host": {
+      "unit": "ms",
+      "source": "performance.now"
+    },
+    "device": {
+      "unit": "ms",
+      "source": "cube"
+    }
+  },
+  "startedAt": "2026-01-31T09:30:00.000Z",
+  "startedAtHostMs": 5100,
+  "endedAtHostMs": 5560,
+  "device": {
+    "kind": "simulated",
+    "protocol": null,
+    "hardwareVersion": null,
+    "softwareVersion": null,
+    "capabilities": {
+      "gyro": true,
+      "battery": false,
+      "commands": {
+        "requestFacelets": true,
+        "requestBattery": false,
+        "requestInfo": true
+      }
+    }
+  },
+  "label": "Synthetic: turns with gyro",
+  "expectedAlgorithm": "R L'",
+  "notes": "SYNTHETIC: made by the simulated cube, not recorded from a real one.",
+  "startState": {
+    "facelets": "UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB",
+    "source": "device",
+    "deviceSerial": 0
+  },
+  "endState": {
+    "facelets": "FUFFUFFUFRRRRRRRRRDFDDFDDFDBDBBDBBDBLLLLLLLLLUBUUBUUBU",
+    "source": "accumulated",
+    "deviceSerial": 2
+  },
+  "events": [
+    {"seq":8,"hostReceivedMs":5120,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.04710645070964266,"w":0.99888987496197},"angularVelocity":null},
+    {"seq":9,"hostReceivedMs":5140,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.05495017991244575,"w":0.9984890974505379},"angularVelocity":null},
+    {"seq":10,"hostReceivedMs":5160,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.06279051952931337,"w":0.9980267284282716},"angularVelocity":null},
+    {"seq":11,"hostReceivedMs":5180,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.07062698593116669,"w":0.99750279641627},"angularVelocity":null},
+    {"seq":12,"hostReceivedMs":5200,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.07845909572784494,"w":0.996917333733128},"angularVelocity":null},
+    {"seq":13,"hostReceivedMs":5220,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.08628636579792337,"w":0.9962703764929413},"angularVelocity":null},
+    {"seq":14,"hostReceivedMs":5230,"deviceMs":230,"type":"move","move":"R","hostMoveMs":5230,"deviceSerial":1},
+    {"seq":15,"hostReceivedMs":5240,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.09410831331851431,"w":0.99556196460308},"angularVelocity":null},
+    {"seq":16,"hostReceivedMs":5260,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.10192445579505004,"w":0.9947921417617265},"angularVelocity":null},
+    {"seq":17,"hostReceivedMs":5280,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.10973431109104528,"w":0.9939609554551797},"angularVelocity":null},
+    {"seq":18,"hostReceivedMs":5300,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.11753739745783764,"w":0.9930684569549263},"angularVelocity":null},
+    {"seq":19,"hostReceivedMs":5320,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.12533323356430426,"w":0.9921147013144779},"angularVelocity":null},
+    {"seq":20,"hostReceivedMs":5340,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.13312133852655236,"w":0.9910997473659748},"angularVelocity":null},
+    {"seq":21,"hostReceivedMs":5360,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.14090123193758267,"w":0.9900236577165575},"angularVelocity":null},
+    {"seq":22,"hostReceivedMs":5360,"deviceMs":360,"type":"move","move":"L'","hostMoveMs":5360,"deviceSerial":2},
+    {"seq":23,"hostReceivedMs":5380,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.14867243389692297,"w":0.9888864987445046},"angularVelocity":null},
+    {"seq":24,"hostReceivedMs":5400,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.15643446504023087,"w":0.9876883405951378},"angularVelocity":null},
+    {"seq":25,"hostReceivedMs":5420,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.16418684656886293,"w":0.9864292571764954},"angularVelocity":null},
+    {"seq":26,"hostReceivedMs":5440,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.17192910027940952,"w":0.9851093261547739},"angularVelocity":null},
+    {"seq":27,"hostReceivedMs":5460,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.17966074859319253,"w":0.9837286289495359},"angularVelocity":null},
+    {"seq":28,"hostReceivedMs":5480,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.1873813145857246,"w":0.9822872507286887},"angularVelocity":null},
+    {"seq":29,"hostReceivedMs":5500,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.19509032201612825,"w":0.9807852804032304},"angularVelocity":null},
+    {"seq":30,"hostReceivedMs":5520,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.2027872953565125,"w":0.9792228106217657},"angularVelocity":null},
+    {"seq":31,"hostReceivedMs":5540,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.21047175982130567,"w":0.9775999377647907},"angularVelocity":null},
+    {"seq":32,"hostReceivedMs":5560,"deviceMs":null,"type":"gyro","quaternion":{"x":0,"y":0,"z":0.21814324139654256,"w":0.9759167619387474},"angularVelocity":null}
+  ]
+}
