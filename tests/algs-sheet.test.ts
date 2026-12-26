@@ -202,6 +202,12 @@ describe("rows and columns swapped", () => {
     expect(check(most).looksSwapped).toBe(true);
   });
 
+  test("two inverses are not enough, even with nothing else in the sheet", () => {
+    const report = check([["", "UBL", "UBR"], ["UBL", "", Aa], ["UBR", Ab, ""]]);
+    expect(count(report, "inverse")).toBe(2);
+    expect(report.looksSwapped).toBe(false);
+  });
+
   test("a few inverses are not enough", () => {
     expect(check(change(CORNERS, [3, 2, Ab], [2, 3, Aa])).looksSwapped).toBe(false);
   });
@@ -248,6 +254,31 @@ describe("headings", () => {
     const both = check(change(PLAIN, [1, 0, ""], [0, 1, ""], [1, 1, Aa]));
     expect(both.headingProblems).toEqual(["Column 2 has algorithms but no heading.", "Row 2 has algorithms but no heading."]);
     expect(cellAt(both, 1, 1).text).toBe(Aa);
+  });
+
+  test("a heading in its first cell settles what a row or column is, however short the rest", () => {
+    // "R" is as short as a heading, but this row and column have their own.
+    const row = check([["", "UBL", "UBR"], ["UBL", "", "R"]]);
+    expect(row.headingProblems).toEqual([]);
+    expect(cellAt(row, 1, 2)).toMatchObject({ text: "R", result: { status: "not-a-3-cycle" } });
+    const column = check([["", "UBL"], ["UBL", ""], ["UBR", "R"]]);
+    expect(column.headingProblems).toEqual([]);
+    expect(cellAt(column, 2, 1)).toMatchObject({ text: "R", result: { status: "not-a-3-cycle" } });
+  });
+
+  test("letters beside the names are headings even with one row or column of algorithms", () => {
+    const row = check([["", "", "UBL", "UBR"], ["UBR", "B", Aa, ""]]);
+    expect(row.headingProblems).toEqual([]);
+    expect(cellAt(row, 1, 2).result.status).toBe("right");
+    const column = check([["", "UBL"], ["", "A"], ["UBR", Aa]]);
+    expect(column.headingProblems).toEqual([]);
+    expect(cellAt(column, 2, 1).result.status).toBe("right");
+  });
+
+  test("a sticker name wins over a letter whichever comes first", () => {
+    const report = check(change(CORNERS, [0, 2, "E"], [1, 2, "UBL"]));
+    expect(report.headingProblems).toEqual(['Column 3: "E" means FUL, but the other heading says UBL.']);
+    expect(count(report, "right")).toBe(6);
   });
 
   test("text in the corner between the headings is reported", () => {
@@ -320,6 +351,10 @@ describe("other separators", () => {
 });
 
 describe("CSV", () => {
+  test("a byte order mark before a quoted cell", () => {
+    expect(readCsv('\uFEFF"a",b')).toEqual({ ok: true, rows: [["a", "b"]] });
+  });
+
   test("quotes, commas and line breaks", () => {
     expect(readCsv('a,"b, ""c""",\r\n"d\ne",f\rg')).toEqual({
       ok: true,
