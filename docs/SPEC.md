@@ -44,7 +44,7 @@ solving the cube. (Handover)
 ## Development decisions
 - TypeScript and Vite, with React for the interface. (Default)
 - `smartcube-web-bluetooth` pinned to a specific commit. (Default)
-- One PR per milestone. The owner merges, and merging deploys to <https://itsjimzhu.github.io/>. (Default)
+- One branch per milestone. Merge to `main` only when the owner says so or has explicitly preapproved that work. Merging deploys to <https://itsjimzhu.github.io/>. (Confirmed)
 
 ## Milestones
 - [x] Deployment check: the live page finds the cube on Windows and Android.
