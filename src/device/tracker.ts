@@ -251,7 +251,8 @@ export type IncompleteReason =
 /**
  * The moves done after `first`, up to and including `second`: two results of `track` from
  * the same tracking. Request a snapshot at both points, so that moves lost just before
- * either are not put on the wrong side of it.
+ * either are not put on the wrong side of it. Wait for the second to arrive: until then
+ * an earlier confirmed point can still say "complete", and that list ends at that point.
  */
 export function movesBetween(first: Tracking, second: Tracking): MovesBetween {
   const incomplete = (reason: IncompleteReason): MovesBetween => ({ status: "incomplete", reason });
