@@ -44,6 +44,9 @@ solving the cube. (Handover)
   - The app works out the pair from the start and end states, and saves only after the user confirms. It saves nothing if moves may have been missed. (Default)
   - The face turns the cube reported are the saved record. Any slice, wide-move or bracket notation shown with them must have the same effect. (Default)
 - Buffers and lettering are settings, with the values above as defaults. (Default)
+- The hold, meaning the colours on top and in front, is a setting. The cube reports turns by colour, so pairs can only be judged in a known hold. The starting value is white on top and green in front until the owner says otherwise. (Default)
+- An attempt is accepted at the first exact match. After a pause it may also be judged from the paused state, and is then marked as recovered. (Default)
+- Algorithms and history are stored by sticker name, and letters are added for display and export. (Default)
 - After a pause in an incorrect attempt, identify what was actually done, such as the inverse cycle. (Default)
 
 ### Data
@@ -68,6 +71,8 @@ solving the cube. (Handover)
 - [ ] Algorithm library, history and offline use.
 
 ## Open questions
+- Which colours the owner holds on top and in front.
+- Whether a correct algorithm after a false start counts as correct or is recorded separately.
 - Which pairs to train first.
 - Whether syncing between devices is ever needed.
 
