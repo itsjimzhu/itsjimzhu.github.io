@@ -10,6 +10,7 @@ A static web app: everything runs in the browser. Requirements are in [SPEC.md](
 | `src/algs/` | What algorithms do, 3-style pairs, lettering and sheet checking | `cubing`, `cube` |
 | `src/device/` | The Bluetooth and simulated cubes, and the state tracker | `cube` |
 | `src/capture/` | Recording, reading and writing capture files, and replaying them | `cube`, `device` |
+| `src/training/` | The trainer's logic: choosing cases, judging attempts and timing them | `cube`, `algs`, and `types.ts` and `tracker.ts` in `device` |
 | `src/ui/` | React screens, one folder per area, with their own styles | `react`, `react-dom`, `cubing`, `cube`, `src/checks.ts`, and the three contracts below |
 | `src/app/` | The controller and `App.tsx`, which join the others together | everything above |
 
@@ -54,6 +55,16 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 ## Algorithms and pairs
 
 `src/algs/` is pure functions: no screens, storage or timing. `parseAlg` reads notation and enforces the limits before expanding anything, so never pass a user's text to `cubing` directly. `parseAlg` never throws. Effects come in two types, and TypeScript keeps them apart: `HeldEffect` is by position, as the person sees it, and `CubeEffect` is by colour, as the cube reports it. A cube state is by colour, so applying a `HeldEffect` to one does not compile: do not cast it. Converting between them needs the hold, and there is no default hold in this folder: pass the user's setting. Use `pairTarget` for the change to wait for and `pairBetween` to name what was done. Both use sticker names; letters are only for display and input, through `lettering.ts`. `checkSheet` reports on a CSV sheet and never changes it. Its `endsTurned` marks an algorithm that leaves the whole cube turned: warn about those, because the next pair is misjudged unless the person turns back.
+
+## Training
+
+`src/training/` is pure: no screens, storage, timers or clocks. `session.ts` is a state machine. Give it every device event with its tracking, the user's actions, and a tick when `nextCallAt` says so. The same options and inputs always give the same outputs, so a session can be replayed. The rules for judging are at the top of that file.
+
+- An attempt is "ended" at once, for the screen, and "settled" once the cube's own state agrees. Save only settled attempts: a "correct" can be settled as invalid.
+- Send "requestFacelets" when the session asks, and while not in sync. Without answers nothing is ever settled as correct.
+- `AttemptRecord` has every field of a saved attempt, apart from the ids.
+- Cases are sticker names, as `caseName` writes them. All defaults, including the pause lengths, are in `settings.ts`.
+- A session has one hold and one list of cases. Make a new one to change either.
 
 ## Dependencies
 
