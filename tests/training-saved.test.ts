@@ -7,7 +7,7 @@ import { exportTraining, readTrainingFile } from "../src/storage/transfer";
 import { INVALID_REASONS, OUTCOMES } from "../src/storage/types";
 import { DEFAULT_SETTINGS, settingsProblem, trainerOf, type TrainingSettings } from "../src/training/settings";
 import { freshBrowser, newSession, open } from "./storage-helpers";
-import { madeUpAlgs, Rig, turnsOf, undo } from "./training-helpers";
+import { madeUpAlgs, RIG_JUDGE_MS, Rig, turnsOf, undo } from "./training-helpers";
 
 const cube = await loadCube();
 const algs = madeUpAlgs(cube, "UFR");
@@ -22,7 +22,7 @@ const start = (settings: TrainingSettings) =>
   startSession(db, { ...newSession(), settings: { ...newSession().settings, hold: settings.hold }, trainer: trainerOf(settings), caseCount: names.length });
 
 test("every outcome and every reason for an invalid attempt is saved, exported and read again", async () => {
-  const settings: TrainingSettings = { ...DEFAULT_SETTINGS, timeLimitMs: 60_000 };
+  const settings: TrainingSettings = { ...DEFAULT_SETTINGS, judgeMs: RIG_JUDGE_MS, timeLimitMs: 60_000 };
   const rig = Rig.started(cube, { cases: names, settings });
   const alg = () => turnsOf(algs.get(rig.view.prompt!.name)!);
   const reconnect = () => { rig.connect("disconnected"); rig.connect(); rig.snapshot(); };

@@ -1,0 +1,222 @@
+/**
+ * What the practice screens in src/ui/practice/ render and call. The controller is in
+ * src/app/practice/.
+ *
+ * State is never changed in place: a part whose contents did not change is the same object
+ * as before, so turning the cube draws nothing until something on the screen differs.
+ */
+import type { PieceKind } from "../algs/stickers";
+import type { Hold } from "../algs/hold";
+
+export type { Hold, PieceKind };
+
+/** Which of the pairs that have an algorithm. */
+export type Which = "all" | "letters" | "picked" | "missed" | "slowest";
+
+/** How many at a time. Null for no limit. */
+export const SIZES = [10, 15, 20, null] as const;
+export type Size = (typeof SIZES)[number];
+
+/** Kept in this browser, so that the page opens as he left it. */
+export interface Choice {
+  kind: PieceKind;
+  which: Which;
+  /** The first stickers for "letters", by name, so that another lettering changes nothing. */
+  letters: Readonly<Record<PieceKind, readonly string[]>>;
+  /** Cases for "picked". */
+  picked: Readonly<Record<PieceKind, readonly string[]>>;
+  size: Size;
+}
+
+/** What he may change about the trainer. The rest is in src/training/settings.ts. */
+export interface Options {
+  /** How long he may stop inside an algorithm before the app says what he did. */
+  patience: Patience;
+  timeLimitS: TimeLimit;
+  /** Each pair is followed by its inverse, which is added if it was not chosen. */
+  besideInverse: boolean;
+}
+export type Patience = "short" | "medium" | "long";
+export const TIME_LIMITS = [null, 10, 20, 30] as const;
+export type TimeLimit = (typeof TIME_LIMITS)[number];
+
+export interface PairChip {
+  /** As in storage/cases.ts, such as "UFR>UBL>FDR". */
+  case: string;
+  letters: string;
+  /** The name of the first sticker, and both letters. */
+  first: string;
+  firstLetter: string;
+  secondLetter: string;
+}
+
+export interface SetupView {
+  choice: Choice;
+  options: Options;
+  /** Every pair of this kind that has an algorithm, sorted by letters. */
+  pairs: readonly PairChip[];
+  /** Pairs without one, which cannot be chosen. */
+  without: number;
+  /** The first letters there are. */
+  firsts: readonly { sticker: string; letter: string }[];
+  /** How many pairs there are for these. Null while the history is being read. */
+  missed: number | null;
+  timed: number | null;
+  /** What Start would train, in the order they were chosen. */
+  chosen: readonly PairChip[];
+  /** How many match, before `size` limits them. */
+  matching: number;
+  /** How many of `chosen` he has never got right. */
+  fresh: number;
+  /** Letters of the chosen ones whose algorithm leaves the whole cube turned. */
+  turned: readonly string[];
+  hold: Hold;
+  /** False if the hold is only the app's assumption. */
+  holdChosen: boolean;
+  changingHold: boolean;
+}
+
+/** The feedback on the last thing that happened. The words are in src/ui/practice/words.ts. */
+export type Feedback = { readonly id: number } & (
+  | {
+      kind: "correct";
+      letters: string;
+      recovered: boolean;
+      hinted: boolean;
+      executionMs: number | null;
+      recallMs: number | null;
+      /** Its algorithm leaves the whole cube turned. */
+      turned: boolean;
+    }
+  | { kind: "incorrect"; letters: string; did: string | null; inverse: boolean }
+  | { kind: "skipped" | "timeout"; letters: string }
+  | { kind: "undone"; letters: string; maybeMistake: boolean }
+  /** `takenBack`: it was shown as correct or incorrect before. `count` is how many at once. */
+  | { kind: "invalid"; letters: string; reason: InvalidWhy; takenBack: boolean; count: number }
+);
+export type InvalidWhy = "paused" | "hidden" | "not-answering" | "connection" | "moves" | "unconfirmed" | "too-long";
+
+/** Why no pair can be judged now. */
+export type Trouble =
+  /** No cube is connected. */
+  | "disconnected"
+  /** It is connected, but gives no answer. */
+  | "not-answering"
+  /** The page was hidden or asleep, and the cube is being asked where it is. */
+  | "returning"
+  /** The state is not known at the moment. Usually over in a second. */
+  | "sync"
+  /** This cube does not number its turns, so a lost one could go unseen. */
+  | "unnumbered";
+
+export interface PromptView {
+  /** Goes with every action about it. */
+  number: number;
+  letters: string;
+  /** What to show once he asks for it. Null if there is none to show. */
+  algorithm: string | null;
+  /** `algorithm` is only the turns that the cube reported. */
+  isTurns: boolean;
+  /** The algorithm leaves the whole cube turned. */
+  turned: boolean;
+  shown: boolean;
+}
+
+export interface DrillView {
+  /** "paused" by him, or by the trainer because nobody was there. */
+  phase: "waiting" | "recall" | "execution" | "paused";
+  pausedIdle: boolean;
+  trouble: Trouble | null;
+  prompt: PromptView | null;
+  /** After a pause, what he did so far is no pair. */
+  didOther: boolean;
+  /** What Retry does now, about this prompt. */
+  retry: { action: "retry" | "retry-last"; letters: string } | null;
+  /** A tap that waits for turns that are still on their way. */
+  queued: boolean;
+  /** Several attempts wait for the cube to confirm them. */
+  notConfirming: boolean;
+  feedback: Feedback | null;
+  right: number;
+  done: number;
+  hold: Hold;
+}
+
+export interface EndView {
+  /** Judged ones: right, wrong and out of time. */
+  done: number;
+  right: number;
+  /** Of `right`. */
+  recovered: number;
+  /** Of `done`, not of `right`: done correctly, but with the algorithm shown. */
+  hinted: number;
+  skipped: number;
+  /** Turned, but not judged. */
+  notCounted: number;
+  /** The middle ones, of right attempts without a false start or the algorithm. */
+  recallMs: number | null;
+  executionMs: number | null;
+  /** All pairs trained together are one, so recall is no recall. */
+  onePair: boolean;
+  again: readonly PairChip[];
+  /** The last attempts are still being confirmed. */
+  settling: boolean;
+}
+
+export interface SavingView {
+  /** Why saving fails now, or null. */
+  problem: string | null;
+  /** Attempts that are not saved yet because of it. */
+  waiting: number;
+  /** Attempts that can never be saved. */
+  lost: number;
+}
+
+export interface PracticeState {
+  status: "loading" | "ready" | "failed";
+  /** Why it failed. */
+  trouble: string | null;
+  stage: "setup" | "drill" | "end";
+  setup: SetupView;
+  drill: DrillView;
+  end: EndView;
+  saving: SavingView;
+  /** The last thing he asked for could not be done, such as saving the hold. */
+  problem: string | null;
+}
+
+export interface PracticeActions {
+  /** Reads everything again. */
+  refresh(): void;
+  setKind(kind: PieceKind): void;
+  setWhich(which: Which): void;
+  setSize(size: Size): void;
+  /** Adds a first letter, or takes it away. */
+  toggleLetter(sticker: string): void;
+  /** Adds a pair picked by hand, or takes it away. */
+  togglePair(name: string): void;
+  clearPicked(): void;
+  setOptions(options: Partial<Options>): void;
+  changeHold(open: boolean): void;
+  saveHold(hold: Hold): void;
+  /** Call these in a click: they connect the cube if there is none, which opens the browser's chooser. */
+  start(): void;
+  practiseAgain(which: "missed" | "same"): void;
+  resume(): void;
+
+  /** These do nothing if another prompt is shown by now, or this one only just appeared. */
+  showAlgorithm(prompt: number): void;
+  skip(prompt: number): void;
+  retry(prompt: number, action: "retry" | "retry-last"): void;
+  pause(): void;
+  /** Ends the session and shows how it went. */
+  finish(): void;
+  toSetup(): void;
+  saveAgain(): void;
+}
+
+export interface PracticeController {
+  getState(): PracticeState;
+  subscribe(listener: () => void): () => void;
+  readonly actions: PracticeActions;
+}

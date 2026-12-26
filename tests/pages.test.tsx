@@ -41,7 +41,8 @@ const TITLES = { practice: "Practice", algorithms: "Algorithms", add: "Add an al
 type Coming = keyof typeof TITLES;
 const COMING = Object.keys(TITLES) as Coming[];
 const ready = async (page: Coming) => {
-  await screen.findByText("This page is not ready yet.");
+  // There are no algorithms saved here.
+  await screen.findByText(page === "practice" ? /There are no algorithms for corners yet/ : "This page is not ready yet.");
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(TITLES[page]);
 };
 const arrive = (page: "lab" | Coming) => (page === "lab" ? lab() : ready(page));
@@ -149,10 +150,12 @@ describe("getting to a page and back", () => {
     expect(back).toHaveBeenCalledTimes(1);
   });
 
-  test("nothing links to the new pages yet", async () => {
+  test("home links to practice first, and to no page that is not ready", async () => {
     show();
     await home();
-    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["#lab", "./mollerz.html"]);
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["#practice", "#lab", "./mollerz.html"]);
+    fireEvent.click(screen.getByRole("link", { name: "Practise 3-style" }));
+    await ready("practice");
   });
 });
 

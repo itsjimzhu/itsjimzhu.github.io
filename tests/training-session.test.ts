@@ -150,6 +150,18 @@ describe("a wrong attempt", () => {
     expect(outcomes(rig)).toEqual(["incorrect", "correct"]);
   });
 
+  test("a pause as long as the longest one measured inside an algorithm names nothing, with the default settings", () => {
+    const rig = Rig.started(cube, { cases: [A, B], seed: 3, settings: { judgeMs: DEFAULT_SETTINGS.judgeMs } });
+    const { name } = rig.view.prompt!;
+    // Up to there it is another pair.
+    const other = turns(name === A ? B : A);
+    rig.turn(other);
+    rig.wait(864);
+    expect(rig.view).toMatchObject({ phase: "execution", did: null, prompt: { number: 1 } });
+    rig.turn([...undo(other), ...turns(name)]);
+    expect(rig.ended).toMatchObject([{ record: { outcome: "correct", recovered: false } }]);
+  });
+
   test("another pair is named", () => {
     const rig = only();
     rig.turn(turns(B));

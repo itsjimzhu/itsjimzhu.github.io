@@ -73,6 +73,9 @@ export const WALL = Date.parse("2026-01-31T09:00:00.000Z");
 /** The cube's clock starts elsewhere, so that mixing the two shows. */
 export const DEVICE_AHEAD = 500_000;
 
+/** The waits in the trainer's tests are written for this pause, so that they test the rules and not the default. */
+export const RIG_JUDGE_MS = 500;
+
 /** A person, a cube with serials, the real tracker and a session, on a made-up clock. */
 export class Rig {
   time = 1000;
@@ -93,7 +96,7 @@ export class Rig {
     this.session = createSession({
       cube,
       cases: options.cases.map((name) => ({ pair: pairOfCase(name), algorithmId: options.algorithmId ?? null })),
-      settings: { ...DEFAULT_SETTINGS, ...options.settings },
+      settings: { ...DEFAULT_SETTINGS, judgeMs: RIG_JUDGE_MS, ...options.settings },
       random: seededRandom(options.seed ?? 1),
       tracking: this.tracking,
     });

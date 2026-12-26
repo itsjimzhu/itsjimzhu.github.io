@@ -1,12 +1,14 @@
 /**
  * Every setting of the trainer, with its default.
  *
- * The pause lengths are guesses until there are recordings of real practice with the
- * cube. They come from another trainer, and nothing here has been timed on a real cube:
+ * Only `judgeMs` rests on measurements so far: the first recording of the owner's cube, on
+ * 2026-12-27, with a few algorithms. The pauses inside single algorithms were up to 864 ms,
+ * the middle gap between turns was 88 ms, and the halves of a slice came up to 64 ms apart.
+ * The other lengths are guesses, which come from another trainer:
  * - `restMs` must be longer than the gaps inside a false start, and shorter than the wait
  *   before starting again.
  * - `judgeMs` must be longer than the pauses inside an algorithm, or a correct attempt
- *   can be called another pair half-way.
+ *   can be called another pair half-way. The longest measured was 864 ms.
  * - `judgeRepeatedMs` is longer because one case drilled again and again would run into
  *   that every time, if its algorithm passes through another pair.
  * - `lateMovesMs` must leave time for the regular check of the cube's state, a second after
@@ -27,7 +29,7 @@ export const DEFAULT_SETTINGS: TrainingSettings = {
   // White on top and green in front. The owner has not confirmed it.
   hold: { top: "U", front: "F" },
   restMs: 150,
-  judgeMs: 500,
+  judgeMs: 1000,
   judgeRepeatedMs: 1500,
   timeLimitMs: null,
   lateMovesMs: 2000,

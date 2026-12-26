@@ -5,7 +5,8 @@ import { DeploymentCheck } from "../ui/DeploymentCheck";
 import { ComingPage } from "./ComingPage";
 import { LabPage } from "./LabPage";
 import { NeedsCube, NeedsDatabase } from "./Needs";
-import { usePages, type Pages } from "./pages";
+import { usePages, type PageName, type Pages } from "./pages";
+import { PracticePage } from "./practice/PracticePage";
 import { Shared } from "./shared";
 
 /** Home and the pages. It owns what they share, so the cube stays connected between them. */
@@ -45,8 +46,17 @@ export function App() {
         </NeedsDatabase>
       );
     case "practice":
+      return (
+        <NeedsDatabase key={page} shared={shared} title="Practice" leave={leave}>
+          {(db) => (
+            <NeedsCube shared={shared} title="Practice" leave={leave}>
+              {(cube) => <PracticePage db={db} {...cube} {...exit} />}
+            </NeedsCube>
+          )}
+        </NeedsDatabase>
+      );
     case "add": {
-      const title = page === "practice" ? "Practice" : "Add an algorithm";
+      const title = "Add an algorithm";
       return (
         <NeedsDatabase key={page} shared={shared} title={title} leave={leave}>
           {(_db) => (
@@ -74,18 +84,24 @@ function Home({ pages }: { pages: Pages }) {
     event.stopPropagation();
   }
 
-  function openLab(event: MouseEvent) {
+  const open = (page: PageName) => (event: MouseEvent) => {
     // Leave opening it in a new tab to the browser.
     if (event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
-    pages.open("lab");
-  }
+    pages.open(page);
+  };
 
   return (
     <main onClickCapture={dropSecondTap}>
       <h1>Smart Cube Trainer</h1>
       <p>
-        <a className="big-link" href="#lab" onClick={openLab}>
+        <a className="big-link" href="#practice" onClick={open("practice")}>
+          Practise 3-style
+        </a>
+      </p>
+      <p>Do letter pairs on your cube, one after another.</p>
+      <p>
+        <a className="big-link" href="#lab" onClick={open("lab")}>
           Open the Smart Cube Lab
         </a>
       </p>
