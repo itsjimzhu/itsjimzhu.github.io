@@ -7,13 +7,15 @@ A static web app: everything runs in the browser. Requirements are in [SPEC.md](
 | Folder | Holds | May import |
 |---|---|---|
 | `src/cube/` | Moves, facelets and cube state | `cubing` |
-| `src/device/` | Cubes: Bluetooth, simulated and replayed | `cube` |
-| `src/capture/` | Recording, and reading and writing capture files | `cube`, `device` |
-| `src/ui/` | React screens | `react`, `cubing`, `cube`, and the three contracts below |
-| `src/app/` | Joins the others together | everything above |
+| `src/device/` | The Bluetooth and simulated cubes, and the state tracker | `cube` |
+| `src/capture/` | Recording, reading and writing capture files, and replaying them | `cube`, `device` |
+| `src/ui/` | React screens, one folder per area, with their own styles | `react`, `react-dom`, `cubing`, `cube`, `src/checks.ts`, and the three contracts below |
+| `src/app/` | The controller and `App.tsx`, which join the others together | everything above |
 
 - Only `src/device/bluetooth.ts` may import `smartcube-web-bluetooth`. It turns library events into ours, so no other code depends on the library.
-- `src/main.tsx` only mounts the app. `src/checks.ts` is the deployment check's logic.
+- Replaying is in `src/capture/`, not `src/device/`, because it reads capture files.
+- `src/main.tsx` only mounts the app. `src/checks.ts` is the deployment check's logic. Nothing else goes directly in `src/`.
+- `src/style.css` and `index.html` are for the whole app. Styles for one area belong in its folder under `src/ui/`.
 - `tests/architecture.test.ts` enforces these rules.
 
 ## Contracts
@@ -22,19 +24,23 @@ Read the comments in these files before building against them. Changing one affe
 
 | File | Defines |
 |---|---|
-| `src/device/types.ts` | Device events and the `CubeDevice` interface, with the clock, ordering and privacy rules |
-| `src/capture/types.ts` | The capture file format, version 1 |
+| `src/device/types.ts` | Device events, `CubeDevice` and `SimulatedCubeDevice`, with the clock, ordering, connecting and privacy rules |
+| `src/capture/types.ts` | The capture file format, version 1, and `ReplayDevice` |
 | `src/app/types.ts` | `LabState`, `LabActions` and `LabController`: what the Lab screens render and call |
 
 ## Data flow
 
 ```text
 CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
-                                   |      <--LabActions--
-                                   +--> recorder in capture/ --> capture file --> replay device
+                             |     |      <--LabActions--
+                             |     +--> recorder in capture/ --> capture file --> replay device
+                             +--> tracker in device/
 ```
 
-A replay delivers recorded events unchanged, so the same capture always gives the same result.
+- Devices report only what they observe. `src/device/tracker.ts` is the one place that works out the cube's state and whether it is in sync.
+- The controller runs the tracker, one per device object. It gives the recorder the start and end states, so the recorder does not track.
+- While connected and not in sync, the controller asks the cube for a snapshot.
+- A replay delivers recorded events unchanged, and tracking starts from the capture's `startState` and `device`. So the same capture always gives the same result.
 
 ## Cube state
 

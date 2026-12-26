@@ -13,8 +13,14 @@ const allowed: Record<string, string[]> = {
   cube: ["cubing"],
   device: ["cube"],
   capture: ["cube", "device"],
-  ui: ["app/types", "capture/types", "device/types", "cube", "checks", "react", "cubing"],
-  app: ["ui", "capture", "device", "cube", "react"],
+  ui: ["app/types", "capture/types", "device/types", "cube", "checks", "react", "react-dom", "cubing"],
+  app: ["ui", "capture", "device", "cube", "checks", "react", "react-dom", "cubing"],
+};
+
+/** The only files directly in src/, and what they may import. */
+const allowedAtTop: Record<string, string[]> = {
+  "main.tsx": ["app", "react", "react-dom"],
+  "checks.ts": [],
 };
 
 function importsOf(source: string): string[] {
@@ -29,8 +35,8 @@ function resolve(file: string, specifier: string): string {
 
 function violations(file: string, source: string): string[] {
   const folder = file.split("/")[0];
-  const rules = allowed[folder];
-  if (!rules) return [`${file}: add ${folder}/ to the import rules`];
+  const rules = file.includes("/") ? allowed[folder] : allowedAtTop[file];
+  if (!rules) return [`${file}: put it in a folder, or add ${folder} to the import rules`];
   const extra = file === "device/bluetooth.ts" ? ["smartcube-web-bluetooth"] : [];
   return importsOf(source)
     .map((specifier) => resolve(file, specifier))
@@ -40,9 +46,8 @@ function violations(file: string, source: string): string[] {
 
 test("each folder only imports what it may", () => {
   const files = Object.entries(sources).map(([path, source]) => [path.replace("../src/", ""), source]);
-  const inFolders = files.filter(([file]) => file.includes("/"));
-  expect(inFolders.length).toBeGreaterThan(5);
-  expect(inFolders.flatMap(([file, source]) => violations(file, source))).toEqual([]);
+  expect(files.length).toBeGreaterThan(7);
+  expect(files.flatMap(([file, source]) => violations(file, source))).toEqual([]);
 });
 
 test("the rules catch the imports they are meant to", () => {
@@ -51,6 +56,11 @@ test("the rules catch the imports they are meant to", () => {
   expect(violations("device/bluetooth.ts", 'import { a } from "smartcube-web-bluetooth";')).toEqual([]);
   expect(violations("ui/x.tsx", 'import { a } from "../device/bluetooth";')).toHaveLength(1);
   expect(violations("capture/x.ts", 'const a = await import("../ui/x");')).toHaveLength(1);
+  expect(violations("device/replay.ts", 'import type { A } from "../capture/types";')).toHaveLength(1);
+  expect(violations("capture/replay.ts", 'import type { A } from "../device/types";')).toEqual([]);
+  expect(violations("app/x.ts", 'import type { KPuzzle } from "cubing/kpuzzle";')).toEqual([]);
+  expect(violations("main.tsx", 'import { a } from "smartcube-web-bluetooth";')).toHaveLength(1);
+  expect(violations("x.ts", "export const x = 1;")).toHaveLength(1);
 });
 
 test("no dependency is locked to an ssh address", () => {

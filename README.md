@@ -19,5 +19,5 @@ The previous Jekyll site is kept on the `backup/jekyll-site` branch.
 
 Do not commit cube MAC addresses, personal details, raw captures or full personal
 algorithm sheets. The one exception is short test recordings in
-`tests/fixtures/recorded/`, with the MAC address and device name removed. The owner
-approves each one before it is added.
+`tests/fixtures/recorded/`, with the MAC address, device name and hardware
+name removed. The owner approves each one before it is added.
