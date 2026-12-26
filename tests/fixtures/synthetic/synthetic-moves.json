@@ -1,0 +1,57 @@
+{
+  "format": "smart-cube-capture",
+  "version": 1,
+  "app": {
+    "version": "0.0.1",
+    "commit": null
+  },
+  "clocks": {
+    "host": {
+      "unit": "ms",
+      "source": "performance.now"
+    },
+    "device": {
+      "unit": "ms",
+      "source": "cube"
+    }
+  },
+  "startedAt": "2026-01-31T09:30:00.000Z",
+  "startedAtHostMs": 5100,
+  "endedAtHostMs": 5900,
+  "device": {
+    "kind": "simulated",
+    "protocol": null,
+    "hardwareVersion": null,
+    "softwareVersion": null,
+    "capabilities": {
+      "gyro": false,
+      "battery": true,
+      "commands": {
+        "requestFacelets": true,
+        "requestBattery": true,
+        "requestInfo": true
+      }
+    }
+  },
+  "label": "Synthetic: four turns",
+  "expectedAlgorithm": "R U R' U'",
+  "notes": "SYNTHETIC: made by the simulated cube, not recorded from a real one.",
+  "startState": {
+    "facelets": "UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB",
+    "source": "device",
+    "deviceSerial": 0
+  },
+  "endState": {
+    "facelets": "UULUUFUUFRRUBRRURRFFDFFUFFFDDRDDDDDDBLLLLLLLLBRRBBBBBB",
+    "source": "device",
+    "deviceSerial": 4
+  },
+  "events": [
+    {"seq":3,"hostReceivedMs":5100,"deviceMs":null,"type":"battery","percent":80},
+    {"seq":4,"hostReceivedMs":5250,"deviceMs":250,"type":"move","move":"R","hostMoveMs":5250,"deviceSerial":1},
+    {"seq":5,"hostReceivedMs":5400,"deviceMs":400,"type":"move","move":"U","hostMoveMs":5400,"deviceSerial":2},
+    {"seq":6,"hostReceivedMs":5550,"deviceMs":550,"type":"move","move":"R'","hostMoveMs":5550,"deviceSerial":3},
+    {"seq":7,"hostReceivedMs":5700,"deviceMs":700,"type":"move","move":"U'","hostMoveMs":5700,"deviceSerial":4},
+    {"seq":8,"hostReceivedMs":5700,"deviceMs":null,"type":"facelets","facelets":"UULUUFUUFRRUBRRURRFFDFFUFFFDDRDDDDDDBLLLLLLLLBRRBBBBBB","source":"device","deviceSerial":4}
+  ]
+}

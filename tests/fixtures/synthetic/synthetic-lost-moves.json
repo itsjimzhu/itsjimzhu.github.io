@@ -1,0 +1,61 @@
+{
+  "format": "smart-cube-capture",
+  "version": 1,
+  "app": {
+    "version": "0.0.1",
+    "commit": null
+  },
+  "clocks": {
+    "host": {
+      "unit": "ms",
+      "source": "performance.now"
+    },
+    "device": {
+      "unit": "ms",
+      "source": "cube"
+    }
+  },
+  "startedAt": "2026-01-31T09:30:00.000Z",
+  "startedAtHostMs": 5100,
+  "endedAtHostMs": 6540,
+  "device": {
+    "kind": "simulated",
+    "protocol": null,
+    "hardwareVersion": null,
+    "softwareVersion": null,
+    "capabilities": {
+      "gyro": false,
+      "battery": false,
+      "commands": {
+        "requestFacelets": true,
+        "requestBattery": false,
+        "requestInfo": true
+      }
+    }
+  },
+  "label": "Synthetic: lost moves and a lost connection",
+  "expectedAlgorithm": null,
+  "notes": "SYNTHETIC: made by the simulated cube, not recorded from a real one.",
+  "startState": {
+    "facelets": "UURUUDLLDRRURRUFBBFFBFFBRRUUULRDDRDDLLDLLDFFBFBBFBBLLD",
+    "source": "device",
+    "deviceSerial": 0
+  },
+  "endState": {
+    "facelets": "UUBRUDBBDLFRBRDUBBULFLFULULDRFDDRFFURDLULFDLBDFFBBLRRR",
+    "source": "accumulated",
+    "deviceSerial": 8
+  },
+  "events": [
+    {"seq":3,"hostReceivedMs":5220,"deviceMs":220,"type":"move","move":"R","hostMoveMs":5220,"deviceSerial":1},
+    {"seq":4,"hostReceivedMs":5340,"deviceMs":340,"type":"move","move":"U","hostMoveMs":5340,"deviceSerial":2},
+    {"seq":5,"hostReceivedMs":5700,"deviceMs":700,"type":"move","move":"D","hostMoveMs":5700,"deviceSerial":5},
+    {"seq":6,"hostReceivedMs":5700,"deviceMs":null,"type":"facelets","facelets":"DUUBUUDDLUBBBRRBDRLFFLFRLUUDRRDDBFFDFLFFLFRLBLLRDBRBUU","source":"device","deviceSerial":5},
+    {"seq":7,"hostReceivedMs":5700,"deviceMs":null,"type":"connection","status":"disconnected","info":null,"reason":"lost"},
+    {"seq":8,"hostReceivedMs":6100,"deviceMs":null,"type":"connection","status":"connecting","info":null,"reason":null},
+    {"seq":9,"hostReceivedMs":6100,"deviceMs":null,"type":"connection","status":"connected","info":{"kind":"simulated","protocol":null,"hardwareVersion":null,"softwareVersion":null,"capabilities":{"gyro":false,"battery":false,"commands":{"requestFacelets":true,"requestBattery":false,"requestInfo":true}}},"reason":null},
+    {"seq":10,"hostReceivedMs":6100,"deviceMs":null,"type":"facelets","facelets":"BRRBUUDDLUBDBRFBDFLFFLFRLUUDRRDDBFFRULFULFDLBBDLUBLURR","source":"device","deviceSerial":6},
+    {"seq":11,"hostReceivedMs":6220,"deviceMs":120,"type":"move","move":"R'","hostMoveMs":6220,"deviceSerial":7},
+    {"seq":12,"hostReceivedMs":6340,"deviceMs":240,"type":"move","move":"U'","hostMoveMs":6340,"deviceSerial":8}
+  ]
+}
