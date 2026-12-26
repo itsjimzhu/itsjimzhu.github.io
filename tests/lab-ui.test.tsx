@@ -136,8 +136,12 @@ describe("cube", () => {
 
   test("gyro samples change only the gyro readout, even when every slice is copied", async () => {
     let reads = 0;
+    // The log panel reads every `type` when it renders, and each row reads its time.
     const events = scenarios.recording.log.events.map((event) =>
-      Object.defineProperty({ ...event }, "hostReceivedMs", { get: () => (reads++, event.hostReceivedMs), enumerable: true }),
+      Object.defineProperties({ ...event }, {
+        type: { get: () => (reads++, event.type), enumerable: true },
+        hostReceivedMs: { get: () => (reads++, event.hostReceivedMs), enumerable: true },
+      }),
     );
     const lab = show({ ...scenarios.recording, log: { events, gyro: [] } });
     expect(reads).toBeGreaterThan(0);
