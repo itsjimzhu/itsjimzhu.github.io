@@ -476,6 +476,42 @@ describe("while connected", () => {
     expect(events.map((event) => event.type === "error" && event.code)).toEqual(Array(4).fill("unexpected-data"));
   });
 
+  test.each([NaN, Infinity, -Infinity])("%s never gets into an event", async (bad) => {
+    const { device, events, send } = await connected();
+    const facelets = after();
+    const q = { x: 0, y: 0, z: 0, w: 1 };
+    const sent = (...given: SmartCubeEvent[]) => {
+      const from = events.length;
+      given.forEach(send);
+      return events.slice(from);
+    };
+    // Null where the contract allows it.
+    expect(sent(move(bad, "R", { localTimestamp: bad, cubeTimestamp: bad }))).toMatchObject([
+      { type: "move", deviceSerial: null, hostMoveMs: null, deviceMs: null },
+    ]);
+    expect(sent(snapshot(bad, facelets))).toMatchObject([{ type: "facelets", deviceSerial: null }]);
+    for (const axis of ["x", "y", "z"]) {
+      const velocity = { x: 1, y: 1, z: 1, [axis]: bad };
+      expect(sent({ type: "GYRO", timestamp: 1, quaternion: q, velocity })).toMatchObject([{ type: "gyro", angularVelocity: null }]);
+    }
+    // Otherwise the event is dropped, with an error.
+    const dropped: SmartCubeEvent[] = [
+      move(1, "R", { timestamp: bad }),
+      { ...snapshot(1, facelets), timestamp: bad },
+      { type: "BATTERY", timestamp: bad, batteryLevel: 50 },
+      { type: "BATTERY", timestamp: 1, batteryLevel: bad },
+      { type: "HARDWARE", timestamp: bad, hardwareVersion: "1.2" },
+    ];
+    for (const event of dropped) expect(sent(event)).toMatchObject([{ type: "error", code: "unexpected-data" }]);
+    // Gyro samples too, but with one error per connection.
+    const gyro = ["x", "y", "z", "w"].map((axis): SmartCubeEvent => ({ type: "GYRO", timestamp: 1, quaternion: { ...q, [axis]: bad } }));
+    expect(sent({ type: "GYRO", timestamp: bad, quaternion: q }, ...gyro)).toMatchObject([{ type: "error", code: "unexpected-data" }]);
+    // A lost connection must be reported whatever its time.
+    expect(sent({ type: "DISCONNECT", timestamp: bad })).toMatchObject([{ type: "connection", reason: "lost" }]);
+    expect(device.status).toBe("disconnected");
+    expect(JSON.parse(JSON.stringify(events))).toStrictEqual(events);
+  });
+
   test("commands", async () => {
     const { device, events, connection } = await connected({
       capabilities: { gyroscope: true, battery: false, facelets: true, hardware: true, reset: true },

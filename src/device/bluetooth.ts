@@ -287,13 +287,19 @@ export class BluetoothCube implements CubeDevice {
     this.#emit({ type: "connection", status: "disconnected", info: null, reason });
   }
 
-  /** Never spread `event`: see Privacy in types.ts. */
+  /**
+   * Never spread `event`: see Privacy in types.ts. Never pass on NaN or infinity: JSON
+   * saves them as null, so a capture could not be loaded.
+   */
   #receive(session: Session, event: SmartCubeEvent) {
     if (session.over || !this.#info) return;
-    const hostReceivedMs = Number.isFinite(event.timestamp) ? event.timestamp : hostNow();
+    if (event.type === "DISCONNECT") return this.#endSession(session, "lost");
+    const timed = Number.isFinite(event.timestamp);
+    const hostReceivedMs = timed ? event.timestamp : hostNow();
     const unexpected = (message: string): Unnumbered<ErrorEvent> => {
       return { type: "error", hostReceivedMs, code: "unexpected-data", message };
     };
+    if (!timed && event.type !== "GYRO") return this.#emit(unexpected("The cube's data came without a usable time."));
 
     switch (event.type) {
       case "MOVE": {
@@ -323,7 +329,7 @@ export class BluetoothCube implements CubeDevice {
       }
       case "GYRO": {
         const { quaternion: q, velocity: v } = event;
-        if (![q.x, q.y, q.z, q.w].every(Number.isFinite)) {
+        if (!timed || ![q.x, q.y, q.z, q.w].every(Number.isFinite)) {
           // Samples come many times a second, so say it once per connection.
           if (session.reportedBadGyro) return;
           session.reportedBadGyro = true;
@@ -352,8 +358,6 @@ export class BluetoothCube implements CubeDevice {
         };
         return this.#emit({ type: "info", hostReceivedMs, info: this.#info });
       }
-      case "DISCONNECT":
-        return this.#endSession(session, "lost");
     }
   }
 
