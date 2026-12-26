@@ -1,10 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { legalPairs, type Pair } from "../src/algs/pairs";
-import { caseName, inverseCase, pairOfCase } from "../src/training/cases";
-import { choose, newChooser, noteResult, seededRandom, type Chooser, type ChooseSettings } from "../src/training/choose";
+import { caseOf } from "../src/storage/cases";
+import { inverseCase, pairOfCase } from "../src/training/cases";
+import { choose, forget, newChooser, noteResult, seededRandom, type Chooser, type ChooseSettings } from "../src/training/choose";
 
 const SETTINGS: ChooseSettings = { avoidRecent: 3, missedAfter: 4, besideInverse: false };
-const some = (count: number) => legalPairs("UFR").filter((_, i) => i % 7 === 0).slice(0, count).map(caseName);
+const some = (count: number) => legalPairs("UFR").filter((_, i) => i % 7 === 0).slice(0, count).map(caseOf);
 
 /** The next `count` choices. `missed` says whether each one is then missed. */
 function run(chooser: Chooser, settings: ChooseSettings, count: number, missed: (name: string, i: number) => boolean = () => false) {
@@ -12,7 +13,9 @@ function run(chooser: Chooser, settings: ChooseSettings, count: number, missed: 
   for (let i = 0; i < count; i++) {
     const next = choose(chooser, settings);
     names.push(next.name);
-    chooser = noteResult(next.chooser, next.name, missed(next.name, i), settings);
+    const wasMissed = missed(next.name, i);
+    chooser = noteResult(next.chooser, next.name, wasMissed, settings);
+    if (!wasMissed) chooser = forget(chooser, new Set([next.name]));
   }
   return names;
 }
@@ -20,7 +23,7 @@ function run(chooser: Chooser, settings: ChooseSettings, count: number, missed: 
 describe("case names", () => {
   test("are the usual sticker names, whatever order the pair uses", () => {
     const pair: Pair = { buffer: "URF", first: "ULB", second: "FRD" };
-    expect(caseName(pair)).toBe("UFR>UBL>FDR");
+    expect(caseOf(pair)).toBe("UFR>UBL>FDR");
     expect(pairOfCase("UFR>UBL>FDR")).toEqual({ buffer: "UFR", first: "UBL", second: "FDR" });
     expect(inverseCase("UFR>UBL>FDR")).toBe("UFR>FDR>UBL");
   });
@@ -46,11 +49,42 @@ describe("choosing", () => {
     expect(Math.max(...counts)).toBeLessThan(260);
   });
 
-  test("short lists still work: one case repeats, and two take turns", () => {
-    const [a, b] = some(2);
-    expect(new Set(run(newChooser([a], seededRandom(5)), SETTINGS, 10))).toEqual(new Set([a]));
-    const two = run(newChooser([a, b], seededRandom(5)), SETTINGS, 10, () => true);
-    two.slice(1).forEach((name, i) => expect(name).not.toBe(two[i]));
+  test("a list of one repeats it", () => {
+    const [a] = some(1);
+    for (const missed of [false, true]) expect(new Set(run(newChooser([a], seededRandom(5)), SETTINGS, 10, () => missed))).toEqual(new Set([a]));
+  });
+
+  test("short lists are random too, even if some or all are always missed", () => {
+    const [first] = some(1);
+    for (const size of [2, 3, 4, 5, 6]) {
+      for (const missed of [() => false, () => true, (name: string) => name === first]) {
+        const names = run(newChooser(some(size), seededRandom(12)), SETTINGS, 2000, missed);
+        // What came next, after each run of three.
+        const after = new Map<string, string[]>();
+        names.slice(3).forEach((name, i) => {
+          const key = names.slice(i, i + 3).join();
+          if (!after.has(key)) after.set(key, []);
+          after.get(key)!.push(name);
+        });
+        const certain = [...after.values()].filter((next) => new Set(next).size === 1).flat().length;
+        expect(certain / names.length, `${size} cases`).toBeLessThan(0.05);
+        for (const name of some(size)) expect(names.filter((n) => n === name).length).toBeGreaterThan(2000 / size / 2);
+      }
+    }
+  });
+
+  test("on a short list a missed case comes more often, but others too", () => {
+    const list = some(6);
+    const names = run(newChooser(list, seededRandom(3)), SETTINGS, 3000, (name) => name === list[0]);
+    const [missed, ...others] = list.map((name) => names.filter((n) => n === name).length);
+    expect(missed).toBeGreaterThan(1.1 * Math.max(...others));
+    expect(missed).toBeLessThan(2 * Math.min(...others));
+  });
+
+  test("a case listed twice comes no more often", () => {
+    const [a, b, c] = some(3);
+    const names = run(newChooser([a, a, a, b, c], seededRandom(5)), SETTINGS, 900);
+    expect(names.filter((name) => name === a).length).toBeLessThan(400);
   });
 
   test("a missed case comes back after exactly the set number of others, once", () => {
@@ -60,6 +94,27 @@ describe("choosing", () => {
       const at = names.flatMap((name, i) => (name === names[5] && i > 5 ? [i] : []));
       expect(at[0]).toBe(5 + missedAfter + 1);
     }
+  });
+
+  test("a missed case keeps coming back until it was done for certain", () => {
+    const list = some(54);
+    let chooser = newChooser(list, seededRandom(6));
+    const next = () => {
+      const chosen = choose(chooser, SETTINGS);
+      ({ chooser } = chosen);
+      return chosen.name;
+    };
+    const missed = next();
+    chooser = noteResult(chooser, missed, true, SETTINGS);
+    expect([next(), next(), next(), next(), next()].indexOf(missed)).toBe(4);
+    // Cut short, so there is no result: again as soon as the last few allow.
+    expect([next(), next(), next(), next()].indexOf(missed)).toBe(3);
+    // Done, but not certain yet: again after the usual number of others.
+    chooser = noteResult(chooser, missed, false, SETTINGS);
+    expect([next(), next(), next(), next(), next()].indexOf(missed)).toBe(4);
+    chooser = forget(noteResult(chooser, missed, false, SETTINGS), new Set([missed]));
+    expect(chooser.missed).toEqual([]);
+    expect(Array.from({ length: 12 }, next)).not.toContain(missed);
   });
 
   test("a case missed again comes back again", () => {
@@ -87,5 +142,12 @@ describe("choosing", () => {
       i++;
     }
     expect(couples).toBeGreaterThan(100);
+  });
+
+  test("but the inverse is not followed by the same pair again, over and over", () => {
+    const list = some(5).flatMap((name) => [name, inverseCase(name)]);
+    const names = run(newChooser(list, seededRandom(9)), { ...SETTINGS, besideInverse: true }, 200);
+    expect(new Set(names).size).toBe(10);
+    for (let i = 0; i < names.length; i += 2) expect(names[i + 1]).toBe(inverseCase(names[i]));
   });
 });

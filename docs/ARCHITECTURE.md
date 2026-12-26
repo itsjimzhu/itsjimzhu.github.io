@@ -10,7 +10,7 @@ A static web app: everything runs in the browser. Requirements are in [SPEC.md](
 | `src/algs/` | What algorithms do, 3-style pairs, lettering and sheet checking | `cubing`, `cube` |
 | `src/device/` | The Bluetooth and simulated cubes, and the state tracker | `cube` |
 | `src/capture/` | Recording, reading and writing capture files, and replaying them | `cube`, `device` |
-| `src/training/` | The trainer's logic: choosing cases, judging attempts and timing them | `cube`, `algs`, and `types.ts` and `tracker.ts` in `device` |
+| `src/training/` | The trainer's logic: choosing cases, judging attempts and timing them | `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, and `types.ts`, `cases.ts` and `trainer.ts` in `storage` |
 | `src/storage/` | Saved settings, algorithms, sessions and attempts, sheet import, and export files | `algs`, `cube` |
 | `src/ui/` | React screens, one folder per area, with their own styles | `react`, `react-dom`, `cubing`, `cube`, `src/checks.ts`, and the three contracts below |
 | `src/app/` | The controller and `App.tsx`, which join the others together | everything above |
@@ -62,10 +62,12 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 `src/training/` is pure: no screens, storage, timers or clocks. `session.ts` is a state machine. Give it every device event with its tracking, the user's actions, and a tick when `nextCallAt` says so. The same options and inputs always give the same outputs, so a session can be replayed. The rules for judging are at the top of that file.
 
 - An attempt is "ended" at once, for the screen, and "settled" once the cube's own state agrees. Save only settled attempts: a "correct" can be settled as invalid.
-- Send "requestFacelets" when the session asks, and while not in sync. Without answers nothing is ever settled as correct.
-- `AttemptRecord` has every field of a saved attempt, apart from the ids.
-- Cases are sticker names, as `caseName` writes them. All defaults, including the pause lengths, are in `settings.ts`.
-- A session has one hold and one list of cases. Make a new one to change either.
+- Send "requestFacelets" when the session asks, and while not in sync. Without answers no attempt is ever confirmed. The view's `notConfirming` says when that has gone on for too long.
+- An action about a prompt carries the number of the prompt that was on the screen, and does nothing if another is shown by then. "pause" and "stop" always count. An action taken while turns are late waits for them: the view's `queued` says so.
+- Turns that undo the last mistake count for nothing. The prompt keeps its number, but its `shownAtMs` starts again.
+- `AttemptRecord` has every field of a saved attempt, apart from the ids. Save `trainerOf(settings)` with the session. Storage accepts whatever `settingsProblem` does, because both use `storage/trainer.ts`.
+- Cases are sticker names, as `caseOf` in `storage/cases.ts` writes them. All defaults, including the pause lengths, are in `settings.ts`.
+- A session has one hold, one set of settings and one list of cases. Make a new one to change any of them.
 
 ## Saved data
 

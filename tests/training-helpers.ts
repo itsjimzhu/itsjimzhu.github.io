@@ -8,11 +8,12 @@ import { FACES, invertMove, type Face, type QuarterTurn } from "../src/cube/move
 import { applyMove, solvedState, toFacelets, type CubeState, type KPuzzle } from "../src/cube/state";
 import { startTracking, track, type Tracking } from "../src/device/tracker";
 import type { ConnectionEvent, DeviceEvent } from "../src/device/types";
-import { caseName, pairOfCase } from "../src/training/cases";
+import { caseOf } from "../src/storage/cases";
+import { pairOfCase } from "../src/training/cases";
 import { seededRandom } from "../src/training/choose";
 import {
   createSession, nextCallAt, step, viewOf,
-  type Ended, type Session, type SessionAction, type SessionInput, type SessionOutput,
+  type Ended, type Session, type PromptAction, type SessionControl, type SessionInput, type SessionOutput,
 } from "../src/training/session";
 import { DEFAULT_SETTINGS, type TrainingSettings } from "../src/training/settings";
 import { colourName, cycled, read } from "./algs-helpers";
@@ -44,9 +45,9 @@ export function madeUpAlgs(cube: KPuzzle, buffer: "UFR" | "UF"): Map<string, str
   }
   return new Map(
     legalPairs(buffer).map((pair) => {
-      const setup = setups.get(caseName(pair))!;
+      const setup = setups.get(caseOf(pair))!;
       if (sticker(pair.first).kind !== kind) throw new Error("wrong kind");
-      return [caseName(pair), setup.length ? `[${setup.join(" ")}: ${commutator}]` : commutator];
+      return [caseOf(pair), setup.length ? `[${setup.join(" ")}: ${commutator}]` : commutator];
     }),
   );
 }
@@ -116,6 +117,9 @@ export class Rig {
   get ended(): Ended[] {
     return this.outputs.flatMap((o) => (o.type === "ended" ? [o.attempt] : []));
   }
+  get requests(): number {
+    return this.outputs.filter(({ type }) => type === "request-facelets").length;
+  }
   get settled(): Ended[] {
     return this.outputs.flatMap((o) => (o.type === "settled" ? [o.attempt] : []));
   }
@@ -136,8 +140,9 @@ export class Rig {
   later(ms: number, run: () => void) {
     this.due.push({ at: this.time + ms, run });
   }
-  act(type: SessionAction) {
-    this.input({ type, now: this.now });
+  /** About the prompt on the screen, unless another number is given. */
+  act(type: SessionControl | PromptAction, prompt = this.view.prompt?.number ?? 0) {
+    this.input({ type, prompt, now: this.now });
   }
   feed(event: DeviceEvent) {
     this.tracking = track(this.tracking, event);

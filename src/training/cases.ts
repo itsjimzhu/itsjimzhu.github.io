@@ -1,13 +1,8 @@
-/** Cases as text: "UFR>UBL>FDR" is the cycle from the buffer UFR to UBL to FDR. Never letters. */
+/** Cases as text, written by `caseOf` in storage/cases.ts: "UFR>UBL>FDR" is the cycle from UFR to UBL to FDR. */
 import type { Pair } from "../algs/pairs";
-import { sticker, stickerName } from "../algs/stickers";
+import { caseOf } from "../storage/cases";
 
-/** Always the usual sticker names, so equal cases are equal text. Throws if a sticker does not exist. */
-export function caseName({ buffer, first, second }: Pair): string {
-  return [buffer, first, second].map((name) => stickerName(sticker(name))).join(">");
-}
-
-/** Only for names made by `caseName`. */
+/** Only for names made by `caseOf`. */
 export function pairOfCase(name: string): Pair {
   const [buffer, first, second] = name.split(">");
   return { buffer, first, second };
@@ -15,5 +10,5 @@ export function pairOfCase(name: string): Pair {
 
 export function inverseCase(name: string): string {
   const { buffer, first, second } = pairOfCase(name);
-  return caseName({ buffer, first: second, second: first });
+  return caseOf({ buffer, first: second, second: first });
 }

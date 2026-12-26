@@ -3,10 +3,14 @@
  *
  * In order of priority:
  * 1. With `besideInverse`, the inverse of the case just chosen, if it is in the list.
- * 2. A missed case, once `missedAfter` others have come since it was missed.
+ * 2. A missed case, once `missedAfter` others have come since it was missed. It stays on
+ *    the missed list until `forget` says that it was done, however often it is chosen.
  * 3. Any other at random, except the last few and missed ones still waiting.
+ * Short lists stay random. At most half of the other cases are kept out, and if there are
+ * too few for `missedAfter`, a missed case is only twice as likely from then on.
  * To repeat one case, give a list with only that case.
  */
+import type { TrainerSettings } from "../storage/types";
 import { inverseCase } from "./cases";
 
 /** A number from 0 up to but not including 1, and the source of the one after it. Never changes. */
@@ -22,14 +26,7 @@ export function seededRandom(seed: number): Random {
   };
 }
 
-export interface ChooseSettings {
-  /** How many of the last cases are not chosen again. Fewer if the list is too short for that. */
-  avoidRecent: number;
-  /** How many other cases come before a missed one returns. `avoidRecent` still applies. */
-  missedAfter: number;
-  /** Put each case next to its inverse. */
-  besideInverse: boolean;
-}
+export type ChooseSettings = Pick<TrainerSettings, "avoidRecent" | "missedAfter" | "besideInverse">;
 
 export interface Chooser {
   readonly names: readonly string[];
@@ -48,17 +45,22 @@ export function newChooser(names: readonly string[], random: Random): Chooser {
   return { names: [...new Set(names)], random, count: 0, recent: [], missed: [], owed: null };
 }
 
+/** The most that may be kept out of a short list, so that there is still a choice. */
+const half = (names: readonly string[]) => Math.floor((names.length - 1) / 2);
+
 export function choose(chooser: Chooser, settings: ChooseSettings): { name: string; chooser: Chooser } {
   const { names, count, missed, owed } = chooser;
-  const avoid = Math.min(settings.avoidRecent, names.length - 1);
+  const avoid = Math.min(settings.avoidRecent, half(names));
   const recent = avoid > 0 ? chooser.recent.slice(-avoid) : [];
-  const due = missed.find((m) => m.due <= count && !recent.includes(m.name));
+  const due = missed.filter((m) => m.due <= count && !recent.includes(m.name)).map((m) => m.name);
+  // Too short to wait that many others: the order would be fixed.
+  const isShort = settings.missedAfter > half(names);
   let { random } = chooser;
-  let name = owed ?? due?.name;
+  let name = owed ?? (isShort ? undefined : due[0]);
   if (name === undefined) {
     const allowed = names.filter((n) => !recent.includes(n));
     const fresh = allowed.filter((n) => !missed.some((m) => m.name === n));
-    const pool = fresh.length > 0 ? fresh : allowed;
+    const pool = isShort ? [...allowed, ...due] : fresh.length > 0 ? fresh : allowed;
     const { value, next } = random();
     random = next;
     name = pool[Math.floor(value * pool.length)];
@@ -69,14 +71,21 @@ export function choose(chooser: Chooser, settings: ChooseSettings): { name: stri
     random,
     count: count + 1,
     recent: [...recent, name].slice(-Math.max(settings.avoidRecent, 1)),
-    missed: missed.filter((m) => m.name !== name),
+    missed,
     owed: settings.besideInverse && owed === null && names.includes(inverse) ? inverse : null,
   };
   return { name, chooser: chosen };
 }
 
-/** Say how the case just chosen went. */
+/** Say how the case just chosen went. If it was done, also call `forget` once that is certain. */
 export function noteResult(chooser: Chooser, name: string, wasMissed: boolean, settings: ChooseSettings): Chooser {
   const others = chooser.missed.filter((m) => m.name !== name);
-  return { ...chooser, missed: wasMissed ? [...others, { name, due: chooser.count + settings.missedAfter }] : others };
+  if (!wasMissed && others.length === chooser.missed.length) return chooser;
+  // One that was done waits its turn again meanwhile, in case the answer is taken back.
+  return { ...chooser, missed: [...others, { name, due: chooser.count + settings.missedAfter }] };
+}
+
+/** These were done for certain, so they need not come back sooner. */
+export function forget(chooser: Chooser, done: ReadonlySet<string>): Chooser {
+  return { ...chooser, missed: chooser.missed.filter(({ name }) => !done.has(name)) };
 }

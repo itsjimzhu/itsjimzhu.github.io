@@ -40,7 +40,8 @@ describe.each([["UFR", 378], ["UF", 440]] as const)("every pair from %s", (buffe
         const rig = Rig.started(cube, { cases: [name], settings: { hold }, start: scramble(cube, next), seed: total });
         const start = rig.truth;
         rig.turn(turns, 60);
-        rig.wait(600);
+        // With one case, another pair is only named after the longer pause.
+        rig.wait(1600);
         return { rig, start, end: toFacelets(rig.truth), wanted: toFacelets(afterPair(cube, start, pair, hold)) };
       };
 

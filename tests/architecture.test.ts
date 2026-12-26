@@ -14,7 +14,7 @@ const allowed: Record<string, string[]> = {
   algs: ["cubing", "cube"],
   device: ["cube"],
   capture: ["cube", "device"],
-  training: ["device/types", "device/tracker", "algs", "cube"],
+  training: ["device/types", "device/tracker", "storage/types", "storage/cases", "storage/trainer", "algs", "cube"],
   storage: ["algs", "cube"],
   ui: ["app/types", "capture/types", "device/types", "cube", "checks", "react", "react-dom", "cubing"],
   app: ["ui", "capture", "training", "device", "storage", "algs", "cube", "checks", "react", "react-dom", "cubing"],
@@ -61,7 +61,9 @@ test("the rules catch the imports they are meant to", () => {
   expect(violations("algs/x.ts", 'import { loadCube } from "../cube/state";')).toEqual([]);
   expect(violations("training/x.ts", 'import { track } from "../device/tracker";')).toEqual([]);
   expect(violations("training/x.ts", 'import { a } from "../device/bluetooth";')).toHaveLength(1);
-  expect(violations("training/x.ts", 'import type { A } from "../storage/types";')).toHaveLength(1);
+  expect(violations("training/x.ts", 'import type { A } from "../storage/types";')).toEqual([]);
+  expect(violations("training/x.ts", 'import { a } from "../storage/database";')).toHaveLength(1);
+  expect(violations("storage/x.ts", 'import { a } from "../training/settings";')).toHaveLength(1);
   expect(violations("training/x.ts", 'import type { KPuzzle } from "cubing/kpuzzle";')).toHaveLength(1);
   expect(violations("storage/x.ts", 'import type { A } from "../device/types";')).toHaveLength(1);
   expect(violations("storage/x.ts", 'import { parseAlg } from "../algs/notation";')).toEqual([]);

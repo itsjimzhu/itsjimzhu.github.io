@@ -3,7 +3,7 @@ import type { QuarterTurn } from "../src/cube/moves";
 import { applyMove, applyMoves, loadCube, toFacelets } from "../src/cube/state";
 import { inverseCase, pairOfCase } from "../src/training/cases";
 import { seededRandom } from "../src/training/choose";
-import { MAX_TURNS, createSession, nextCallAt, step, type SessionAction } from "../src/training/session";
+import { MAX_TURNS, createSession, nextCallAt, step, type PromptAction, type SessionControl } from "../src/training/session";
 import { DEFAULT_SETTINGS } from "../src/training/settings";
 import { random, scramble } from "./algs-helpers";
 import { afterPair, madeUpAlgs, Rig, turnsOf, undo, WALL, WHITE_GREEN, type RigOptions } from "./training-helpers";
@@ -69,7 +69,6 @@ describe("a clean attempt", () => {
     expect(rig.ended).toEqual([
       {
         number: 1,
-        invalidReason: null,
         leadIn: [],
         record: {
           case: A,
@@ -77,6 +76,7 @@ describe("a clean attempt", () => {
           promptedAt: new Date(WALL + 1000).toISOString(),
           endedAt: new Date(WALL + rig.time).toISOString(),
           outcome: "correct",
+          invalidReason: null,
           recovered: false,
           recoveredFrom: null,
           hinted: false,
@@ -152,8 +152,38 @@ describe("a wrong attempt", () => {
   test("another pair is named", () => {
     const rig = only();
     rig.turn(turns(B));
-    rig.wait(500);
+    rig.wait(1500);
     expect(rig.ended[0].record).toMatchObject({ outcome: "incorrect", case: A, done: B });
+  });
+
+  test("with one case, another pair is only named after a longer pause", () => {
+    const rig = only();
+    rig.turn(turns(B));
+    rig.wait(1499);
+    expect(rig.ended).toEqual([]);
+    expect(rig.view.did).toBeNull();
+    rig.wait(1);
+    expect(rig.ended[0].record).toMatchObject({ outcome: "incorrect", done: B, endedAt: new Date(WALL + rig.time - 1500).toISOString() });
+    expect(nextCallAt(rig.session)).toBeNull();
+    const quick = only({ settings: { judgeRepeatedMs: 700 } });
+    quick.turn(turns(B));
+    quick.wait(700);
+    expect(outcomes(quick)).toEqual(["incorrect"]);
+    // An algorithm that happens to pass through B, with a pause just there.
+    const slow = only();
+    slow.turn(turns(B));
+    slow.wait(1400);
+    slow.turn([...undo(turns(B)), ...alg]);
+    expect(outcomes(slow)).toEqual(["correct"]);
+  });
+
+  test("an attempt begun before that longer pause is over is not judged for it", () => {
+    const rig = only();
+    rig.turn(turns(B));
+    rig.wait(600);
+    rig.act("skip");
+    rig.wait(2000);
+    expect(outcomes(rig)).toEqual(["skipped"]);
   });
 
   test("anything else is said to be neither, and the attempt stays open", () => {
@@ -277,7 +307,7 @@ describe("the rest rule", () => {
     other.turn([...turns(B), ...undo(alg)]);
     other.wait(300);
     other.turn(alg);
-    other.wait(500);
+    other.wait(1500);
     expect(other.ended[0].record).toMatchObject({ outcome: "incorrect", done: B, recovered: false });
   });
 });
@@ -323,6 +353,229 @@ describe("turns just after a match", () => {
   });
 });
 
+/** The inverse of the case asked for, judged. Gives the turns made. */
+function mistake(rig: Rig): QuarterTurn[] {
+  const wrong = undo(turns(rig.view.prompt!.name));
+  rig.turn(wrong);
+  rig.wait(500);
+  expect(outcomes(rig)).toEqual(["incorrect"]);
+  return wrong;
+}
+
+describe("undoing a mistake", () => {
+  test("does not count, and the prompt's recall starts again", () => {
+    for (const besideInverse of [false, true]) {
+      const rig = Rig.started(cube, { cases: names, settings: { besideInverse, timeLimitMs: 8000 }, seed: 5 });
+      const start = rig.truth;
+      const wrong = mistake(rig);
+      const { name } = rig.view.prompt!;
+      rig.wait(1000);
+      rig.turn(undo(wrong));
+      expect(toFacelets(rig.truth)).toBe(toFacelets(start));
+      const undone = rig.time;
+      expect(rig.view).toMatchObject({ phase: "recall", did: null, prompt: { number: 2, name, shownAtMs: undone } });
+      rig.wait(2500);
+      expect(rig.ended).toHaveLength(1);
+      expect(rig.session.chooser.missed.map((m) => m.name)).not.toContain(name);
+      expect(nextCallAt(rig.session)).toBe(undone + 8000);
+      rig.turn(turns(name));
+      expect(rig.ended[1]).toMatchObject({
+        number: 2, leadIn: undo(wrong),
+        record: {
+          outcome: "correct", recovered: false, recallMs: 2580, moves: turns(name),
+          promptedAt: new Date(WALL + undone).toISOString(), startFacelets: toFacelets(start),
+        },
+      });
+    }
+  });
+
+  test("with a pause part-way, or with turns after it that cancel out", () => {
+    const rig = Rig.started(cube, { cases: names, seed: 5 });
+    const back = undo(mistake(rig));
+    rig.turn(back.slice(0, 5));
+    rig.wait(2000);
+    expect(rig.view.did).toBe("other");
+    rig.turn([...back.slice(5), "R", "R'"]);
+    expect(rig.view).toMatchObject({ phase: "recall", did: null });
+    rig.turn(turns(rig.view.prompt!.name));
+    expect(rig.ended[1]).toMatchObject({ leadIn: [...back, "R", "R'"], record: { outcome: "correct", recovered: false } });
+  });
+
+  test("is only forgiven once, and not after something was done right", () => {
+    const rig = Rig.started(cube, { cases: names, seed: 5 });
+    const wrong = mistake(rig);
+    rig.turn([...undo(wrong), ...wrong]);
+    rig.wait(500);
+    expect(rig.ended[1].record).toMatchObject({ outcome: "incorrect", moves: wrong });
+
+    const right = Rig.started(cube, { cases: names, seed: 5 });
+    const first = mistake(right);
+    const second = turns(right.view.prompt!.name);
+    right.turn(second);
+    right.wait(500);
+    right.turn([...undo(second), ...undo(first)]);
+    expect(right.view.phase).toBe("execution");
+  });
+
+  test("is forgiven after a skip, a retry, or a pause with the undoing in it", () => {
+    for (const act of ["skip", "retry", "pause"] as const) {
+      const rig = Rig.started(cube, { cases: names, seed: 5 });
+      const back = undo(mistake(rig));
+      rig.act(act);
+      if (act === "pause") rig.turn(back);
+      rig.act("resume");
+      if (act !== "pause") rig.turn(back);
+      rig.wait(1000);
+      expect(rig.view.phase, act).toBe("recall");
+      rig.turn(turns(rig.view.prompt!.name));
+      expect(rig.ended.at(-1)!.record, act).toMatchObject({ outcome: "correct", recovered: false });
+    }
+  });
+
+  test("is accepted if it is what was asked, because it cannot be told from doing it", () => {
+    const rig = only();
+    rig.turn(undo(alg));
+    rig.wait(1500);
+    expect(outcomes(rig)).toEqual(["incorrect"]);
+    rig.turn(alg);
+    expect(rig.ended[1].record).toMatchObject({ outcome: "correct", recovered: false, moves: alg });
+  });
+
+  test("an algorithm that only passes through that state still counts from its start", () => {
+    for (const pause of [0, 200]) {
+      const rig = Rig.started(cube, { cases: names, seed: 5 });
+      const wrong = mistake(rig);
+      const start = rig.truth;
+      const { name } = rig.view.prompt!;
+      rig.act("show-algorithm");
+      rig.turn(undo(wrong));
+      rig.wait(pause);
+      rig.turn(["R", "R'", ...wrong, ...turns(name)]);
+      rig.wait(500);
+      if (pause === 0) {
+        expect(rig.ended[1]).toMatchObject({
+          leadIn: [],
+          record: {
+            outcome: "correct", recovered: false, hinted: true, startFacelets: toFacelets(start),
+            moves: [...undo(wrong), "R", "R'", ...wrong, ...turns(name)],
+          },
+        });
+      } else {
+        // Then it was undone, and what came after is something else.
+        expect(rig.ended).toHaveLength(1);
+      }
+    }
+  });
+});
+
+describe("asking the cube for proof", () => {
+  test("happens after every attempt, so a drop soon after costs none of them", () => {
+    const end: Record<string, (rig: Rig) => void> = {
+      correct: (rig) => rig.turn(turns(rig.view.prompt!.name)),
+      incorrect: (rig) => { rig.turn(undo(turns(rig.view.prompt!.name))); rig.wait(500); },
+      skipped: (rig) => { rig.turn(["R"]); rig.act("skip"); },
+      timeout: (rig) => { rig.turn(["R"]); rig.wait(4920); },
+    };
+    for (const [outcome, run] of Object.entries(end)) {
+      const rig = Rig.started(cube, { cases: names, settings: { timeLimitMs: 5000 } });
+      run(rig);
+      expect(outcomes(rig)).toEqual([outcome]);
+      expect(rig.outputs.at(-1)).toEqual({ type: "request-facelets" });
+      rig.wait(100);
+      expect(rig.settled, outcome).toEqual(rig.ended);
+      rig.wait(1000);
+      expect(rig.requests, outcome).toBeLessThanOrEqual(2);
+      rig.connect("disconnected");
+      expect(rig.settled[0].record.outcome).toBe(outcome);
+    }
+  });
+
+  test("at a rest shows that the last turn was lost, before more is wasted", () => {
+    const rig = only();
+    rig.turn(alg.slice(0, -1));
+    rig.wait(80);
+    rig.makeMove(alg.at(-1)!);
+    rig.wait(150);
+    expect(rig.view.waitingFor).toBe("late-moves");
+    rig.wait(1000);
+    expect(rig.ended[0].record).toMatchObject({ outcome: "invalid", invalidReason: "moves-missing" });
+    rig.turn(alg);
+    expect(rig.ended[1].record.outcome).toBe("correct");
+  });
+
+  test("happens once for a slow attempt, and again only after longer pauses", () => {
+    const rig = only({ answerMs: null });
+    rig.turn(alg.slice(0, 5), 300);
+    rig.wait(400);
+    expect(rig.requests).toBe(1);
+    rig.wait(100);
+    expect(rig.requests).toBe(2);
+    rig.wait(5000);
+    expect(rig.requests).toBe(2);
+    // Nothing to ask at a rest if the cube has already sent this very state.
+    rig.snapshot();
+    const known = only();
+    known.turn(alg);
+    known.wait(3000);
+    expect(known.requests).toBe(1);
+  });
+
+  test("happens when pausing or stopping with something unconfirmed, once", () => {
+    for (const action of ["pause", "stop"] as const) {
+      const rig = only({ answerMs: null });
+      rig.turn(alg);
+      expect(rig.requests).toBe(1);
+      rig.act(action);
+      expect(rig.requests, action).toBe(2);
+      const nothing = only();
+      nothing.act(action);
+      expect(nothing.requests, action).toBe(0);
+    }
+  });
+
+  test("the view says when the cube has stopped confirming", () => {
+    const rig = only({ answerMs: null });
+    for (const [i, notConfirming] of [false, false, true].entries()) {
+      rig.turn(alg);
+      rig.wait(1000);
+      expect(rig.view).toMatchObject({ unconfirmed: i + 1, notConfirming });
+    }
+    rig.snapshot();
+    expect(rig.view).toMatchObject({ unconfirmed: 0, notConfirming: false });
+  });
+});
+
+describe("turns that arrive in a bunch", () => {
+  test("still show a rest, by the cube's own times", () => {
+    for (const [pause, count] of [[400, 1], [149, 0]]) {
+      const rig = only();
+      rig.time += 80;
+      const events = [rig.makeMove("R")];
+      rig.time += pause;
+      alg.forEach((move, i) => {
+        if (i) rig.time += 80;
+        events.push(rig.makeMove(move));
+      });
+      rig.time += 1000;
+      events.forEach((event) => rig.feed({ ...event, hostReceivedMs: rig.time }));
+      rig.wait(500);
+      expect(rig.ended).toHaveLength(count);
+      if (count) expect(rig.ended[0].record).toMatchObject({ outcome: "correct", recovered: true, recoveredFrom: 1 });
+    }
+  });
+
+  test("a rest after a match ends its lead-in, even if only the cube's times show it", () => {
+    const rig = only();
+    rig.turn(alg);
+    const events = [rig.makeMove("R")];
+    rig.time += 200;
+    events.push(rig.makeMove("R'"));
+    events.forEach((event) => rig.feed({ ...event, hostReceivedMs: rig.time }));
+    rig.turn(alg);
+    expect(rig.ended[1]).toMatchObject({ leadIn: [], record: { moves: ["R", "R'", ...alg] } });
+  });
+});
+
 describe("events that are lost, late or corrected", () => {
   test("a lost turn makes the attempt invalid, and the next starts from the cube's own state", () => {
     const rig = only();
@@ -330,7 +583,7 @@ describe("events that are lost, late or corrected", () => {
     rig.makeMove(alg[3]);
     rig.turn(alg.slice(4));
     expect(rig.ended).toHaveLength(1);
-    expect(rig.ended[0]).toMatchObject({ invalidReason: "moves-missing", record: { outcome: "invalid", done: null, executionMs: null } });
+    expect(rig.ended[0]).toMatchObject({ record: { outcome: "invalid", invalidReason: "moves-missing", done: null, executionMs: null } });
     expect(rig.view).toMatchObject({ phase: "waiting", waitingFor: "sync", prompt: null });
     rig.wait(1000);
     rig.snapshot();
@@ -343,7 +596,7 @@ describe("events that are lost, late or corrected", () => {
     const rig = only();
     rig.turn(alg.slice(0, 3));
     rig.connect("disconnected");
-    expect(rig.ended[0]).toMatchObject({ invalidReason: "disconnected", record: { outcome: "invalid" } });
+    expect(rig.ended[0]).toMatchObject({ record: { outcome: "invalid", invalidReason: "disconnected" } });
     rig.connect();
     rig.snapshot();
     expect(rig.view.prompt).toMatchObject({ number: 2 });
@@ -387,7 +640,7 @@ describe("events that are lost, late or corrected", () => {
     rig.wait(999);
     expect(rig.ended).toEqual([]);
     rig.wait(1);
-    expect(rig.ended[0]).toMatchObject({ invalidReason: "moves-missing", record: { outcome: "invalid", moves: [] } });
+    expect(rig.ended[0]).toMatchObject({ record: { outcome: "invalid", invalidReason: "moves-missing", moves: [] } });
     expect(rig.view.prompt).toMatchObject({ number: 2 });
     rig.turn(alg);
     expect(rig.ended[1].record).toMatchObject({ outcome: "correct", moves: alg });
@@ -401,11 +654,11 @@ describe("events that are lost, late or corrected", () => {
     rig.snapshot(other);
     expect(rig.settled).toHaveLength(2);
     expect(rig.settled[0]).toMatchObject({
-      number: 1, invalidReason: "state-corrected", record: { outcome: "invalid", done: null, executionMs: null, moves: alg },
+      number: 1, record: { outcome: "invalid", invalidReason: "state-corrected", done: null, executionMs: null, moves: alg },
     });
     expect(rig.view.last).toEqual(rig.settled[1]);
     // The next one was prompted from a wrong state, so it goes too.
-    expect(rig.settled[1]).toMatchObject({ number: 2, invalidReason: "state-corrected" });
+    expect(rig.settled[1]).toMatchObject({ number: 2, record: { invalidReason: "state-corrected" } });
     rig.truth = other;
     rig.turn(alg);
     expect(rig.ended.at(-1)!.record).toMatchObject({ outcome: "correct", startFacelets: toFacelets(other) });
@@ -417,7 +670,7 @@ describe("events that are lost, late or corrected", () => {
     rig.act("pause");
     expect(rig.view.last!.record.outcome).toBe("correct");
     rig.snapshot(applyMove(rig.truth, "R"));
-    expect(rig.view.last).toMatchObject({ number: 1, invalidReason: "state-corrected", record: { outcome: "invalid" } });
+    expect(rig.view.last).toMatchObject({ number: 1, record: { outcome: "invalid", invalidReason: "state-corrected" } });
   });
 
   test("waiting for late turns is not a pause", () => {
@@ -442,7 +695,7 @@ describe("events that are lost, late or corrected", () => {
     rig.turn(["U"]);
     rig.act("skip");
     rig.connect("disconnected");
-    expect(rig.settled.map(({ invalidReason }) => invalidReason)).toEqual(["unconfirmed", null, null, "disconnected"]);
+    expect(rig.settled.map(({ record }) => record.invalidReason)).toEqual(["unconfirmed", null, null, "disconnected"]);
     expect(rig.settled[0].record).toMatchObject({ outcome: "invalid", recovered: false, recoveredFrom: null, done: null });
     expect(rig.settled.slice(1, 3).map(({ record }) => [record.outcome, record.done])).toEqual([["skipped", null], ["skipped", null]]);
   });
@@ -466,10 +719,30 @@ describe("events that are lost, late or corrected", () => {
     expect(rig.session).toBe(before);
   });
 
+  test("what was due before turns that were awaited is done first", () => {
+    // The time limit passed while waiting for them, but so did the wait, and it came first.
+    const rig = only({ answerMs: null });
+    const late = rig.makeMove("R");
+    rig.snapshot();
+    rig.wait(1100, true);
+    rig.feed({ ...late, hostReceivedMs: rig.time });
+    expect(rig.ended[0].record).toMatchObject({ outcome: "invalid", invalidReason: "moves-missing", moves: [] });
+  });
+
+  test("of very many rests, the newest are remembered", () => {
+    const rig = only();
+    // Each leaves another state behind.
+    for (let i = 0; i < 60; i++) rig.turn([(["R", "U", "F"] as const)[i % 3]], 200);
+    rig.wait(200);
+    rig.turn(alg);
+    rig.wait(500);
+    expect(rig.ended[0].record).toMatchObject({ outcome: "correct", recovered: true, recoveredFrom: 60 });
+  });
+
   test("an attempt with too many turns to save is given up", () => {
     const rig = only();
     for (let i = 0; i < MAX_TURNS; i++) rig.turn([(["R", "U", "F"] as const)[i % 3]], 50);
-    expect(rig.ended[0]).toMatchObject({ invalidReason: "too-many-turns", record: { outcome: "invalid" } });
+    expect(rig.ended[0]).toMatchObject({ record: { outcome: "invalid", invalidReason: "too-many-turns" } });
     expect(rig.view.prompt).toMatchObject({ number: 2 });
   });
 });
@@ -485,7 +758,7 @@ describe("actions", () => {
   });
 
   test("skip ends the attempt and goes on from here", () => {
-    const rig = Rig.started(cube, { cases: [A, B] });
+    const rig = Rig.started(cube, { cases: names });
     const { name } = rig.view.prompt!;
     rig.wait(3000);
     rig.act("skip");
@@ -539,7 +812,7 @@ describe("actions", () => {
       const rig = only();
       rig.turn(["R"]);
       rig.act(action);
-      expect(rig.ended[0]).toMatchObject({ invalidReason: reason, record: { outcome: "invalid" } });
+      expect(rig.ended[0]).toMatchObject({ record: { outcome: "invalid", invalidReason: reason } });
       expect(rig.session.chooser.missed).toEqual([]);
     }
   });
@@ -571,14 +844,14 @@ describe("actions", () => {
     silent.wait(1499);
     expect(silent.settled).toEqual([]);
     silent.wait(1);
-    expect(silent.settled[0]).toMatchObject({ invalidReason: "unconfirmed", record: { outcome: "invalid" } });
+    expect(silent.settled[0]).toMatchObject({ record: { outcome: "invalid", invalidReason: "unconfirmed" } });
     expect(silent.view.unconfirmed).toBe(0);
   });
 
   test("an action that makes no sense now does nothing", () => {
     const rig = new Rig(cube, { cases: [A] });
-    const ignored = (...actions: SessionAction[]) => {
-      for (const type of actions) expect(step(rig.session, { type, now: rig.now }).outputs, type).toEqual([]);
+    const ignored = (...actions: (SessionControl | PromptAction)[]) => {
+      for (const type of actions) expect(step(rig.session, { type, prompt: 0, now: rig.now }).outputs, type).toEqual([]);
       const { phase } = rig.view;
       actions.forEach((type) => rig.act(type));
       expect(rig.view.phase).toBe(phase);
@@ -594,15 +867,173 @@ describe("actions", () => {
     ignored("start", "pause", "resume", "skip", "retry", "show-algorithm", "stop");
   });
 
-  test("a tap is not applied to a prompt that nobody has seen yet", () => {
-    for (const action of ["skip", "retry", "show-algorithm"] as const) {
-      const rig = Rig.started(cube, { cases: [A, B] });
-      rig.turn(undo(turns(rig.view.prompt!.name)));
-      rig.wait(510, true);
-      rig.act(action);
-      expect(outcomes(rig)).toEqual(["incorrect"]);
-      expect(rig.view.prompt).toMatchObject({ number: 2, hinted: false });
+  test("a tap about a prompt that is no longer shown does nothing", () => {
+    for (const action of ["skip", "retry", "show-algorithm", "retry-last"] as const) {
+      for (const late of [false, true]) {
+        const rig = Rig.started(cube, { cases: [A, B] });
+        rig.turn(undo(turns(rig.view.prompt!.name)));
+        rig.wait(510, late);
+        rig.act(action, 1);
+        expect(outcomes(rig)).toEqual(["incorrect"]);
+        expect(rig.view.prompt).toMatchObject({ number: 2, hinted: false });
+      }
     }
+  });
+
+  test("retry repeats the case once, not for ever", () => {
+    const rig = Rig.started(cube, { cases: names });
+    const { name } = rig.view.prompt!;
+    rig.act("retry");
+    rig.turn(turns(name));
+    expect(rig.view.prompt!.name).not.toBe(name);
+  });
+
+  test("pause and stop work while waiting for sync", () => {
+    for (const [action, phase] of [["pause", "paused"], ["stop", "stopped"]] as const) {
+      const rig = only();
+      rig.connect("disconnected");
+      expect(rig.view.phase).toBe("waiting");
+      rig.act(action);
+      expect(rig.view.phase).toBe(phase);
+      rig.connect();
+      rig.snapshot();
+      expect(rig.view).toMatchObject({ phase, prompt: null });
+    }
+  });
+
+  test("the case just failed can be tried again, and the one shown comes after it", () => {
+    const rig = Rig.started(cube, { cases: names, seed: 4 });
+    const failed = rig.view.prompt!.name;
+    expect(rig.view.canRetryLast).toBe(false);
+    rig.act("show-algorithm");
+    const back = undo(mistake(rig));
+    const next = rig.view.prompt!.name;
+    expect(rig.view.canRetryLast).toBe(true);
+    rig.act("retry-last");
+    expect(rig.view).toMatchObject({ canRetryLast: false, prompt: { number: 3, name: failed, hinted: true } });
+    // Once is enough.
+    rig.act("retry-last");
+    expect(rig.view.prompt!.number).toBe(3);
+    rig.act("skip");
+    expect(rig.view.prompt!.name).toBe(next);
+    // Nothing was said of the prompt that was put off.
+    expect(rig.ended.map(({ number }) => number)).toEqual([1, 3]);
+    expect(back.length).toBeGreaterThan(0);
+  });
+
+  test("trying the last one again after turning ends the one shown as skipped", () => {
+    const rig = Rig.started(cube, { cases: names, seed: 4 });
+    const failed = rig.view.prompt!.name;
+    mistake(rig);
+    rig.turn(["R", "U"]);
+    rig.act("retry-last");
+    expect(rig.ended[1].record).toMatchObject({ outcome: "skipped", done: "other", moves: ["R", "U"] });
+    expect(rig.view.prompt!.name).toBe(failed);
+    rig.turn(turns(failed));
+    expect(rig.ended[2].record).toMatchObject({ outcome: "correct", case: failed });
+    expect(rig.view.canRetryLast).toBe(false);
+  });
+
+  test("a right attempt that only waits for its pause is accepted first, whatever is tapped", () => {
+    for (const action of ["skip", "retry", "show-algorithm", "pause", "stop"] as const) {
+      const rig = Rig.started(cube, { cases: names });
+      const { name } = rig.view.prompt!;
+      rig.turn(FALSE_START);
+      rig.wait(300);
+      rig.turn(turns(name));
+      rig.wait(300);
+      rig.act(action);
+      expect(rig.ended.map(({ record }) => [record.outcome, record.recovered, record.hinted]), action).toEqual([["correct", true, false]]);
+      if (action === "pause" || action === "stop") expect(rig.view.phase).toBe(action === "pause" ? "paused" : "stopped");
+      else expect(rig.view.prompt).toMatchObject({ number: 2, hinted: false });
+      rig.wait(100);
+      expect(rig.settled).toEqual(rig.ended);
+    }
+  });
+
+  test("but not if everything together is another pair", () => {
+    const rig = Rig.started(cube, { cases: [A, B], seed: 3 });
+    const { name } = rig.view.prompt!;
+    const other = name === A ? B : A;
+    rig.turn([...turns(other), ...undo(turns(name))]);
+    rig.wait(300);
+    rig.turn(turns(name));
+    rig.wait(100);
+    rig.act("skip");
+    expect(rig.ended[0].record).toMatchObject({ outcome: "skipped", done: other });
+  });
+
+  /** The last two turns are late, and the cube's state has overtaken them. */
+  function withLateTurns() {
+    const rig = Rig.started(cube, { cases: names, answerMs: null });
+    const { name } = rig.view.prompt!;
+    rig.turn(turns(name).slice(0, -2));
+    const late = turns(name).slice(-2).map((move) => rig.makeMove(move));
+    rig.snapshot();
+    expect(rig.view.waitingFor).toBe("late-moves");
+    return { rig, late, name };
+  }
+
+  test("while turns are late, an action waits for them", () => {
+    for (const action of ["skip", "retry", "show-algorithm", "pause", "stop"] as const) {
+      const { rig, late } = withLateTurns();
+      rig.act(action);
+      expect(rig.view).toMatchObject({ queued: action, phase: "execution", prompt: { number: 1, hinted: false } });
+      expect(rig.ended).toEqual([]);
+      rig.wait(300);
+      late.forEach((event) => rig.feed(event));
+      expect(rig.ended.map(({ record }) => [record.outcome, record.hinted]), action).toEqual([["correct", false]]);
+      expect(rig.view.queued).toBeNull();
+      if (action === "pause" || action === "stop") expect(rig.view).toMatchObject({ phase: action === "pause" ? "paused" : "stopped", prompt: null });
+      else expect(rig.view.prompt).toMatchObject({ number: 2, hinted: false });
+    }
+  });
+
+  test("and is done then if the attempt was not finished by them", () => {
+    const { rig, late } = withLateTurns();
+    rig.act("skip");
+    // The second turn has still not come, so this is not yet the end of it.
+    rig.feed(late[0]);
+    expect(rig.view.queued).toBe("skip");
+    rig.feed({ ...late[1], hostReceivedMs: rig.time });
+    expect(outcomes(rig)).toEqual(["correct"]);
+
+    const other = Rig.started(cube, { cases: names, answerMs: null });
+    const event = other.makeMove("R");
+    other.snapshot();
+    other.act("skip");
+    other.feed(event);
+    expect(other.ended[0].record).toMatchObject({ outcome: "skipped", done: "other", moves: ["R"] });
+  });
+
+  test("if they never come, pause and stop still happen, and nothing takes the place of stop", () => {
+    for (const [first, second, phase] of [["skip", "pause", "paused"], ["pause", "stop", "stopped"], ["stop", "skip", "stopped"]] as const) {
+      for (const how of ["time", "disconnected"]) {
+        const { rig } = withLateTurns();
+        rig.act(first);
+        rig.act(second);
+        if (how === "time") rig.wait(1000);
+        else rig.connect("disconnected");
+        expect(rig.ended).toHaveLength(1);
+        expect(rig.ended[0].record).toMatchObject({ outcome: "invalid", invalidReason: how === "time" ? "moves-missing" : "disconnected" });
+        expect(rig.view, `${first}, ${second}`).toMatchObject({ phase, prompt: null, queued: null });
+      }
+    }
+  });
+
+  test("nothing is prompted while turns are late", () => {
+    const { rig, late } = withLateTurns();
+    const paused = only({ answerMs: null });
+    paused.act("pause");
+    const event = paused.makeMove("R");
+    paused.snapshot();
+    paused.act("resume");
+    expect(paused.view).toMatchObject({ phase: "waiting", waitingFor: "late-moves", prompt: null });
+    paused.feed(event);
+    expect(paused.view.phase).toBe("recall");
+    paused.turn(alg);
+    expect(outcomes(paused)).toEqual(["correct"]);
+    expect([rig.view.prompt!.number, late.length]).toEqual([1, 2]);
   });
 });
 
@@ -639,6 +1070,36 @@ describe("the time limit", () => {
     expect(spoiled.ended[0].record).toMatchObject({ outcome: "timeout" });
   });
 
+  test("pauses the session after a few in a row without a turn", () => {
+    const rig = only({ settings: { timeLimitMs: 5000 } });
+    rig.wait(10_000);
+    rig.turn(["R"]);
+    rig.wait(5000);
+    expect(outcomes(rig)).toEqual(["timeout", "timeout", "timeout"]);
+    rig.wait(14_000);
+    expect(rig.view).toMatchObject({ phase: "recall", pausedIdle: false });
+    rig.wait(3_600_000);
+    expect(rig.ended).toHaveLength(6);
+    expect(rig.view).toMatchObject({ phase: "paused", pausedIdle: true, prompt: null, unconfirmed: 0 });
+    expect(nextCallAt(rig.session)).toBeNull();
+    rig.act("resume");
+    expect(rig.view).toMatchObject({ phase: "recall", pausedIdle: false });
+    // An action also shows that somebody is there.
+    rig.wait(14_000);
+    rig.act("show-algorithm");
+    rig.wait(5000);
+    expect(rig.view.phase).toBe("recall");
+    rig.act("pause");
+    expect(rig.view).toMatchObject({ phase: "paused", pausedIdle: false });
+  });
+
+  test("gives no execution time, whatever was done", () => {
+    const rig = only({ settings: { timeLimitMs: 2000 } });
+    rig.turn(turns(B), 40);
+    rig.wait(2000 - turns(B).length * 40);
+    expect(rig.ended[0].record).toMatchObject({ outcome: "timeout", done: B, executionMs: null });
+  });
+
   test("is off by default", () => {
     const rig = only();
     expect(nextCallAt(rig.session)).toBeNull();
@@ -671,6 +1132,45 @@ describe("choosing in a session", () => {
       run(rig);
       expect(chosenAfter(rig, 5).indexOf(name), how).toBe(4);
     }
+  });
+
+  test("a missed case whose return is cut short or taken back comes again", () => {
+    const cut: Record<string, (rig: Rig) => void> = {
+      pause: (rig) => { rig.act("pause"); rig.act("resume"); },
+      disconnected: (rig) => { rig.connect("disconnected"); rig.connect(); rig.snapshot(); },
+      "taken back": (rig) => {
+        rig.answerMs = null;
+        rig.turn(turns(rig.view.prompt!.name));
+        rig.connect("disconnected");
+        expect(rig.settled.at(-2)!.record.invalidReason).toBe("unconfirmed");
+        rig.answerMs = 40;
+        rig.connect();
+        rig.snapshot();
+      },
+    };
+    for (const [how, run] of Object.entries(cut)) {
+      const rig = Rig.started(cube, { cases: names });
+      const { name } = rig.view.prompt!;
+      rig.act("skip");
+      expect(chosenAfter(rig, 4), how).not.toContain(name);
+      expect(rig.view.prompt!.name, how).toBe(name);
+      run(rig);
+      expect(chosenAfter(rig, 6), how).toContain(name);
+      // Now it was done and confirmed.
+      expect(rig.session.chooser.missed, how).toEqual([]);
+    }
+  });
+
+  test("a case missed again before the first answer is confirmed stays on the list", () => {
+    const rig = only({ answerMs: null });
+    rig.turn(alg);
+    rig.act("skip");
+    rig.snapshot();
+    expect(rig.settled.map(({ record }) => record.outcome)).toEqual(["correct", "skipped"]);
+    expect(rig.session.chooser.missed.map(({ name }) => name)).toEqual([A]);
+    rig.turn(alg);
+    rig.snapshot();
+    expect(rig.session.chooser.missed).toEqual([]);
   });
 
   test("a recovered or invalid attempt is not a miss", () => {

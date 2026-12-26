@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import type { QuarterTurn } from "../src/cube/moves";
 import { loadCube, toFacelets, type CubeState } from "../src/cube/state";
 import type { DeviceEvent } from "../src/device/types";
+import { checkAttempt } from "../src/storage/check";
 import { pairOfCase } from "../src/training/cases";
 import type { AttemptRecord } from "../src/training/session";
 import { fromFacelets, random, scramble } from "./algs-helpers";
@@ -202,6 +203,7 @@ function practise(seed: number, misreport: boolean) {
   return rig;
 }
 
+const ID = "11111111-1111-4111-8111-111111111111";
 const SEEDS = 400;
 test.each([["lost, late, repeated and reordered events", false], ["and turns reported wrongly", true]] as const)(
   `with %s, no settled answer is wrong (seeds 1 to ${SEEDS})`,
@@ -211,11 +213,13 @@ test.each([["lost, late, repeated and reordered events", false], ["and turns rep
       const rig = practise(seed, misreport);
       const { ended, settled } = rig;
       expect(settled.map(({ number }) => number), `seed ${seed}`).toEqual(ended.map(({ number }) => number));
-      settled.forEach(({ record, number, invalidReason }, i) => {
+      settled.forEach(({ record, number }, i) => {
+        // Throws if storage would refuse it.
+        checkAttempt({ ...record, id: ID, sessionId: ID }, "It");
         const judged = record.outcome === "correct" || record.outcome === "incorrect";
         if (judged) expect(rig.isTrue(record), `seed ${seed}, attempt ${number}`).toBe(true);
         if (record.outcome === "correct") expect(record.done).toBe(record.case);
-        expect(invalidReason !== null).toBe(record.outcome === "invalid");
+        expect(record.invalidReason !== null).toBe(record.outcome === "invalid");
         if (record.outcome === "correct") counts.correct++;
         if (record.recovered) counts.recovered++;
         if (record.outcome === "incorrect") counts.incorrect++;
