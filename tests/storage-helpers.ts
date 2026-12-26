@@ -44,13 +44,15 @@ export const newSession = (): Omit<Session, "id" | "endedAt"> => ({
   appCommit: null,
   settings: DEFAULT_SETTINGS,
   trainer: {
-    restMs: 150, judgeMs: 500, judgeRepeatedMs: 1500, timeLimitMs: null, lateMovesMs: 1000, confirmMs: 1500, clockToleranceMs: 250,
+    restMs: 150, judgeMs: 500, judgeRepeatedMs: 1500, timeLimitMs: null, lateMovesMs: 2000, confirmMs: 1500, clockToleranceMs: 250,
     avoidRecent: 3, missedAfter: 4, besideInverse: false,
   },
+  caseCount: 54,
 });
 
 export const newAttempt = (sessionId: string): Omit<Attempt, "id"> => ({
   sessionId,
+  number: 1,
   case: AB,
   algorithmId: null,
   promptedAt: "2026-01-31T09:30:05.000Z",
@@ -64,6 +66,7 @@ export const newAttempt = (sessionId: string): Omit<Attempt, "id"> => ({
   recallTiming: "host",
   executionMs: 240,
   done: AB,
+  leadIn: [],
   moves: ["R", "U'", "L", "L"],
   moveMs: [0, null, 180, 240],
   moveTiming: "device",

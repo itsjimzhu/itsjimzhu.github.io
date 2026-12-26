@@ -9,6 +9,8 @@
  *   can be called another pair half-way.
  * - `judgeRepeatedMs` is longer because one case drilled again and again would run into
  *   that every time, if its algorithm passes through another pair.
+ * - `lateMovesMs` must leave time for the regular check of the cube's state, a second after
+ *   the last turn. On some cubes that is what brings back a turn that was lost.
  * - `lateMovesMs`, `confirmMs` and `clockToleranceMs` depend on the Bluetooth delays.
  */
 import { isHold, type Hold } from "../algs/hold";
@@ -28,7 +30,7 @@ export const DEFAULT_SETTINGS: TrainingSettings = {
   judgeMs: 500,
   judgeRepeatedMs: 1500,
   timeLimitMs: null,
-  lateMovesMs: 1000,
+  lateMovesMs: 2000,
   confirmMs: 1500,
   clockToleranceMs: 250,
   avoidRecent: 3,

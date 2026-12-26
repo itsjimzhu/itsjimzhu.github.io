@@ -86,7 +86,7 @@ export interface TrainerSettings {
   clockToleranceMs: number;
   /** How many of the last cases are not chosen again. Fewer if the list is short. */
   avoidRecent: number;
-  /** How many other cases come before a missed one returns. On a short list it is only more likely then. */
+  /** At least how many other cases come before a missed one returns. On a short list it is only more likely then. */
   missedAfter: number;
   /** Put each case next to its inverse. */
   besideInverse: boolean;
@@ -112,6 +112,11 @@ export interface Session {
   settings: Settings;
   /** The same for the trainer's. They cannot change during a session. */
   trainer: TrainerSettings;
+  /**
+   * How many cases were being trained. With 1, the user knew what came next, so recall
+   * times are not real recall, and `judgeRepeatedMs` applied.
+   */
+  caseCount: number;
 }
 
 /**
@@ -140,6 +145,11 @@ export type InvalidReason = (typeof INVALID_REASONS)[number];
 export interface Attempt {
   id: string;
   sessionId: string;
+  /**
+   * Counts the prompts of the session from 1, so it gives the order even if `promptedAt` is
+   * the same or goes back. One that is missing was dropped before anything was turned.
+   */
+  number: number;
   case: string;
   /**
    * The main algorithm for the case when it was prompted, or null if there was none. It
@@ -168,13 +178,13 @@ export interface Attempt {
    */
   hinted: boolean;
   /**
-   * From the prompt to the first turn, however long that was. Never negative: if the
-   * clocks put the first turn before the prompt, it is not known, so null.
+   * From `promptedAt` to the first of `moves`, however long that was. Never negative: if
+   * the clocks put the first turn before the prompt, it is not known, so null.
    *
-   * Some turns are left out, here and in `moves`, because they were no part of this
-   * attempt: ones right after the prompt that cancelled out, which ended the algorithm
-   * before, and ones that undid the mistake before. After such an undoing the prompt
-   * counts as shown again, so `promptedAt` and this start from there.
+   * If the user undid a mistake while the prompt was shown, both count from the end of
+   * that. The user may have been looking at the prompt for much longer, so do not compare
+   * this recall with others. `leadIn` says how to find these. Turns right after the prompt that
+   * cancelled out are in `leadIn` too, but there the time still counts from the prompt.
    */
   recallMs: number | null;
   /** Null exactly when `recallMs` is. */
@@ -183,7 +193,20 @@ export interface Attempt {
   executionMs: number | null;
   /** The case that was actually done, "other" if it was no single case, or null if not worked out. */
   done: string | null;
-  /** Every turn, as the cube reported it, by colour. */
+  /**
+   * Turns between the attempt before and this one that were left out of both. Usually none.
+   * - Some right after the prompt that cancelled out: the end of the algorithm before.
+   * - Some that undid a mistake. Then `startFacelets` is that of an earlier "incorrect"
+   *   attempt, with nothing correct in between. If this `case` is the inverse of that one's,
+   *   or is what was `done` there, it may really have been a second mistake: the turns are
+   *   exactly the first one's backwards, so nothing can tell. It counts for nothing.
+   * - Some made while paused.
+   *
+   * So the end of the attempt before, with these turns, gives `startFacelets`. If not, turns
+   * were lost in between, or there were over 1,000 of these, and only the last are here.
+   */
+  leadIn: QuarterTurn[];
+  /** Every turn of the attempt, as the cube reported it, by colour. */
   moves: QuarterTurn[];
   /**
    * One for each move, in ms from the first move that has a time. Null where there is no

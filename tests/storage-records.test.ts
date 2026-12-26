@@ -437,6 +437,16 @@ describe("history", () => {
     expect(await listSessions(db)).toHaveLength(1);
   });
 
+  test("a session says how many cases it had", async () => {
+    expect(await startSession(db, { ...newSession(), caseCount: 1 })).toMatchObject({ caseCount: 1 });
+    const { caseCount: _, ...missing } = newSession();
+    await expect(startSession(db, missing as never)).rejects.toMatchObject({ code: "invalid" });
+    for (const caseCount of [0, -1, 1.5, NaN, null, "54"]) {
+      await expect(startSession(db, { ...newSession(), caseCount: caseCount as never }), String(caseCount)).rejects.toMatchObject({ code: "invalid" });
+    }
+    expect(await listSessions(db)).toHaveLength(1);
+  });
+
   test("refuses records that contradict themselves or have no session", async () => {
     const { id } = await startSession(db, newSession());
     const wrong: [string, Partial<Attempt>][] = [
@@ -445,6 +455,11 @@ describe("history", () => {
       ["quality without time", { recallMs: null }],
       ["execution without times", { moveMs: [null, null, null, null], moveTiming: null }],
       ["lengths differ", { moves: ["R"] }],
+      ["half turn in the lead-in", { leadIn: ["R2"] as never }],
+      ["no lead-in", { leadIn: null as never }],
+      ["numbered from 0", { number: 0 }],
+      ["half a number", { number: 1.5 }],
+      ["no number", { number: null as never }],
       ["half turn", { moves: ["R2", "U", "U", "U"] as never }],
       ["correct but not done", { done: BA }],
       ["incorrect but done", { outcome: "incorrect" }],

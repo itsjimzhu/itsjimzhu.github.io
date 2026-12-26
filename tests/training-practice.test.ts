@@ -1,10 +1,10 @@
 // Long simulated sessions, and sessions with faults compared with the true cube.
 import { describe, expect, test } from "vitest";
 import type { QuarterTurn } from "../src/cube/moves";
-import { loadCube, toFacelets, type CubeState } from "../src/cube/state";
+import { applyMoves, loadCube, toFacelets, type CubeState } from "../src/cube/state";
 import type { DeviceEvent } from "../src/device/types";
 import { checkAttempt } from "../src/storage/check";
-import { pairOfCase } from "../src/training/cases";
+import { inverseCase, pairOfCase } from "../src/training/cases";
 import type { AttemptRecord } from "../src/training/session";
 import { fromFacelets, random, scramble } from "./algs-helpers";
 import { afterPair, madeUpAlgs, Rig, turnsOf, undo, WHITE_GREEN, type RigOptions } from "./training-helpers";
@@ -82,6 +82,45 @@ describe(`sessions of ${ATTEMPTS} attempts`, () => {
     expect(settled.filter((record) => record.recovered)).toHaveLength(recovered);
   }, 120_000);
 });
+
+test("in long random sessions, the saved turns lead from each attempt to the next", () => {
+  let [forgiven, dropped, whilePaused] = [0, 0, 0];
+  for (let seed = 1; seed <= 20; seed++) {
+    const next = random(seed);
+    const list = seed % 3 === 0 ? names.slice(seed, seed + 1) : seed % 3 === 1 ? [names[seed], inverseCase(names[seed])] : names;
+    const rig = Rig.started(cube, { cases: list, start: scramble(cube, next), seed, settings: { timeLimitMs: seed % 4 ? null : 8000, besideInverse: seed % 2 === 0 } });
+    let made: QuarterTurn[] = [];
+    for (let i = 0; i < 100; i++) {
+      const { prompt } = rig.view;
+      const moves = algs.get(prompt?.name ?? names[0])!;
+      const anyTurns = Array.from({ length: 1 + Math.floor(next() * 3) }, () => FACE_TURNS[Math.floor(next() * 12)]);
+      const kind = next();
+      if (kind < 0.3) made = moves;
+      else if (kind < 0.55) made = undo(moves);
+      else if (kind < 0.75) made = undo(made);
+      else made = anyTurns;
+      rig.turn(made);
+      if (next() < 0.7) rig.wait(next() * 2000);
+      if (next() < 0.3) rig.act((["skip", "retry", "retry-last", "pause", "resume"] as const)[Math.floor(next() * 5)]);
+      if (rig.view.phase === "paused" && next() < 0.6) {
+        rig.turn(anyTurns);
+        whilePaused++;
+        rig.act("resume");
+      }
+      if (rig.view.undone) forgiven++;
+    }
+    rig.act("stop");
+    rig.wait(3000);
+    const records = rig.settled.map(({ record }) => record);
+    records.slice(1).forEach((record, i) => {
+      const before = records[i];
+      if (record.number > before.number + 1) dropped++;
+      const end = applyMoves(fromFacelets(cube, before.startFacelets), [...before.moves, ...record.leadIn]);
+      expect(record.startFacelets, `seed ${seed}, attempt ${record.number}`).toBe(toFacelets(end));
+    });
+  }
+  expect(Math.min(forgiven, dropped, whilePaused)).toBeGreaterThan(20);
+}, 60_000);
 
 /** What really happened, with some of it lost, late, repeated, out of order or reported wrongly. */
 class FaultyRig extends Rig {

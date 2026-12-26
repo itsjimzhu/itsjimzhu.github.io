@@ -2,12 +2,12 @@
  * Attempts as a table: one row each, oldest first, in UTF-8. The JSON export is the full
  * record, and this is for looking at. It cannot be imported.
  *
- * - An empty cell means null. `moves` and `moveMs` are separated by spaces, and a missing
+ * - An empty cell means null, or no turns in `leadIn` or `moves`. `leadIn`, `moves` and `moveMs` are separated by spaces, and a missing
  *   time inside `moveMs` is the word null, so the two always have equal lengths.
  * - `pair` and `donePair` use the current lettering, in every row.
  * - `damage` is empty, or says what is wrong with other saved data the row depends on, as
- *   words separated by spaces. "session-damaged" and "session-missing" leave `cube` and the
- *   hold empty. "lettering-damaged" means the letters are the default ones.
+ *   words separated by spaces. "session-damaged" and "session-missing" leave `cube`,
+ *   `caseCount` and the hold empty. "lettering-damaged" means the letters are the default ones.
  * - Attempts that are damaged themselves are not in the table, but are in `problems`.
  * - A spreadsheet runs a cell that starts with =, +, - or @ as a formula. Such a cell gets
  *   a ' in front, and so does one that already starts with '. Only `pair` and `donePair`
@@ -32,6 +32,8 @@ const COLUMNS: Record<string, (attempt: Attempt, session: Session | undefined, l
   id: ({ id }) => id,
   sessionId: ({ sessionId }) => sessionId,
   cube: (_, session) => session?.cube ?? null,
+  caseCount: (_, session) => session?.caseCount ?? null,
+  number: ({ number }) => number,
   promptedAt: ({ promptedAt }) => promptedAt,
   endedAt: ({ endedAt }) => endedAt,
   case: (attempt) => attempt.case,
@@ -48,6 +50,7 @@ const COLUMNS: Record<string, (attempt: Attempt, session: Session | undefined, l
   recallTiming: ({ recallTiming }) => recallTiming,
   executionMs: ({ executionMs }) => executionMs,
   moveTiming: ({ moveTiming }) => moveTiming,
+  leadIn: ({ leadIn }) => leadIn.join(" "),
   moves: ({ moves }) => moves.join(" "),
   moveMs: ({ moveMs }) => moveMs.map(String).join(" "),
   startFacelets: ({ startFacelets }) => startFacelets,

@@ -96,6 +96,36 @@ describe("choosing", () => {
     }
   });
 
+  test("nine cases are enough to wait for that, and eight are not", () => {
+    const back = (size: number) =>
+      new Set(Array.from({ length: 30 }, (_, seed) => {
+        const names = run(newChooser(some(size), seededRandom(seed)), SETTINGS, 20, (_, i) => i === 5);
+        return names.indexOf(names[5], 6) - 5;
+      }));
+    expect(back(9)).toEqual(new Set([5]));
+    expect(back(8).size).toBeGreaterThan(1);
+  });
+
+  test("if everything is missed, the whole list still gets its turn, in a varied order", () => {
+    for (const size of [9, 12, 54]) {
+      const names = run(newChooser(some(size), seededRandom(5)), SETTINGS, 1200, () => true);
+      expect(new Set(names.slice(0, 2 * size)).size, `${size} cases`).toBe(size);
+      const counts = some(size).map((name) => names.slice(-600).filter((n) => n === name).length);
+      expect(Math.min(...counts), `${size} cases`).toBeGreaterThan(600 / size / 2);
+      // What follows one case is not always the same.
+      const after = new Map<string, Set<string>>();
+      names.slice(-600).forEach((name, i, all) => { if (i) after.set(all[i - 1], (after.get(all[i - 1]) ?? new Set()).add(name)); });
+      for (const next of after.values()) expect(next.size).toBeGreaterThan(1);
+      names.forEach((name, i) => expect(names.slice(Math.max(0, i - 3), i)).not.toContain(name));
+    }
+  });
+
+  test("a new case comes after each one that returns, and of those the longest waiting come first", () => {
+    const names = run(newChooser(some(54), seededRandom(6)), SETTINGS, 12, (_, i) => i < 4);
+    expect([5, 7, 9, 11].map((i) => names.indexOf(names[i]))).toEqual([0, 1, 2, 3]);
+    expect(new Set(names).size).toBe(8);
+  });
+
   test("a missed case keeps coming back until it was done for certain", () => {
     const list = some(54);
     let chooser = newChooser(list, seededRandom(6));

@@ -19,7 +19,7 @@ beforeEach(async () => {
 });
 
 const start = (settings: TrainingSettings) =>
-  startSession(db, { ...newSession(), settings: { ...newSession().settings, hold: settings.hold }, trainer: trainerOf(settings) });
+  startSession(db, { ...newSession(), settings: { ...newSession().settings, hold: settings.hold }, trainer: trainerOf(settings), caseCount: names.length });
 
 test("every outcome and every reason for an invalid attempt is saved, exported and read again", async () => {
   const settings: TrainingSettings = { ...DEFAULT_SETTINGS, timeLimitMs: 60_000 };
@@ -74,10 +74,12 @@ test("every outcome and every reason for an invalid attempt is saved, exported a
   expect(new Set(made.flatMap(({ invalidReason }) => invalidReason ?? []))).toEqual(new Set(INVALID_REASONS));
   expect(made.some(({ recovered }) => recovered)).toBe(true);
   expect(made.some(({ hinted }) => hinted)).toBe(true);
+  expect(made.some(({ leadIn }) => leadIn.length > 0)).toBe(true);
 
   const { id: sessionId } = await start(settings);
   for (const record of made) expect(await addAttempt(db, { ...record, sessionId })).toMatchObject(record);
   expect((await listSessions(db))[0].trainer).toEqual(trainerOf(settings));
+  expect((await listSessions(db))[0].caseCount).toBe(names.length);
   expect(await listAttempts(db)).toHaveLength(made.length);
   const { json, problems } = await exportTraining(db, cube);
   expect(problems).toEqual([]);

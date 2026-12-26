@@ -62,10 +62,10 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 `src/training/` is pure: no screens, storage, timers or clocks. `session.ts` is a state machine. Give it every device event with its tracking, the user's actions, and a tick when `nextCallAt` says so. The same options and inputs always give the same outputs, so a session can be replayed. The rules for judging are at the top of that file.
 
 - An attempt is "ended" at once, for the screen, and "settled" once the cube's own state agrees. Save only settled attempts: a "correct" can be settled as invalid.
-- Send "requestFacelets" when the session asks, and while not in sync. Without answers no attempt is ever confirmed. The view's `notConfirming` says when that has gone on for too long.
-- An action about a prompt carries the number of the prompt that was on the screen, and does nothing if another is shown by then. "pause" and "stop" always count. An action taken while turns are late waits for them: the view's `queued` says so.
-- Turns that undo the last mistake count for nothing. The prompt keeps its number, but its `shownAtMs` starts again.
-- `AttemptRecord` has every field of a saved attempt, apart from the ids. Save `trainerOf(settings)` with the session. Storage accepts whatever `settingsProblem` does, because both use `storage/trainer.ts`.
+- When the session gives "request-facelets", call the Lab controller's `confirmNow()`, and ignore its result: the answer reaches the session as an ordinary event. Never send "requestFacelets" for the trainer, because only one place may ask the cube. Leave the regular checks running. Without answers no attempt is ever confirmed. The view's `notConfirming` says when that has gone on for too long.
+- An action about a prompt carries the number of the prompt that was on the screen, and does nothing if another is shown by then. "pause" and "stop" always count. An action taken while turns are late waits for them: the view's `queued` says so. Only "resume" cancels a waiting "pause", and nothing cancels a waiting "stop".
+- Turns that undo the last mistakes count for nothing. The prompt keeps its number, but its `shownAtMs` starts again. Show "Undone" for a moment when the view's `undone` says so. The turns are saved in the attempt's `leadIn`, like every other turn between two attempts.
+- `AttemptRecord` has every field of a saved attempt, apart from the ids. Save `trainerOf(settings)` and the number of cases with the session. Storage accepts whatever `settingsProblem` does, because both use `storage/trainer.ts`.
 - Cases are sticker names, as `caseOf` in `storage/cases.ts` writes them. All defaults, including the pause lengths, are in `settings.ts`.
 - A session has one hold, one set of settings and one list of cases. Make a new one to change any of them.
 

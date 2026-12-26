@@ -100,6 +100,11 @@ function date(value: unknown, where: string): string {
 /** In one attempt or algorithm. That is over half an hour of turning without a pause. */
 export const MAX_TURNS = 10_000;
 
+/** Counted from 1. */
+function count(value: unknown, where: string): number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 ? value : fail(where, "is not a whole number above 0");
+}
+
 function ms(value: unknown, where: string, least = 0): number {
   if (typeof value !== "number" || !Number.isFinite(value)) fail(where, "is not a number");
   return value >= least && value <= MAX_MS ? value : fail(where, "is out of range");
@@ -270,7 +275,7 @@ export function checkAlgorithm(cube: KPuzzle, value: unknown, where: string): Al
 
 export function checkSession(value: unknown, where: string): Session {
   const given = fields(value, where, [
-    "id", "mode", "cube", "startedAt", "endedAt", "appVersion", "appCommit", "settings", "trainer",
+    "id", "mode", "cube", "startedAt", "endedAt", "appVersion", "appCommit", "settings", "trainer", "caseCount",
   ]);
   return {
     id: id(given.id, `${where}.id`),
@@ -285,19 +290,21 @@ export function checkSession(value: unknown, where: string): Session {
     ),
     settings: checkSettings(given.settings, `${where}.settings`),
     trainer: checkTrainer(given.trainer, `${where}.trainer`),
+    caseCount: count(given.caseCount, `${where}.caseCount`),
   };
 }
 
 export function checkAttempt(value: unknown, where: string): Attempt {
   const given = fields(value, where, [
-    "id", "sessionId", "case", "algorithmId", "promptedAt", "endedAt", "outcome", "invalidReason", "recovered", "recoveredFrom", "hinted", "recallMs", "recallTiming", "executionMs",
-    "done", "moves", "moveMs", "moveTiming", "startFacelets",
+    "id", "sessionId", "number", "case", "algorithmId", "promptedAt", "endedAt", "outcome", "invalidReason", "recovered", "recoveredFrom", "hinted", "recallMs", "recallTiming", "executionMs",
+    "done", "leadIn", "moves", "moveMs", "moveTiming", "startFacelets",
   ]);
   const moves = turns(given.moves, `${where}.moves`);
   const moveMs = turnTimes(given.moveMs, `${where}.moveMs`, moves.length);
   const found: Attempt = {
     id: id(given.id, `${where}.id`),
     sessionId: id(given.sessionId, `${where}.sessionId`),
+    number: count(given.number, `${where}.number`),
     case: caseOf(pairIn(given.case, `${where}.case`)),
     algorithmId: orNull(given.algorithmId, (value) => id(value, `${where}.algorithmId`)),
     promptedAt: date(given.promptedAt, `${where}.promptedAt`),
@@ -311,6 +318,7 @@ export function checkAttempt(value: unknown, where: string): Attempt {
     recallTiming: orNull(given.recallTiming, (value) => oneOf(value, `${where}.recallTiming`, TIMINGS)),
     executionMs: orNull(given.executionMs, (value) => ms(value, `${where}.executionMs`)),
     done: orNull(given.done, (value) => (value === "other" ? value : caseOf(pairIn(value, `${where}.done`)))),
+    leadIn: turns(given.leadIn, `${where}.leadIn`),
     moves,
     moveMs,
     moveTiming: timingOf(given.moveTiming, `${where}.moveTiming`, moveMs),

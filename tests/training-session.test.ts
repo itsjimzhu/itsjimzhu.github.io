@@ -69,8 +69,8 @@ describe("a clean attempt", () => {
     expect(rig.ended).toEqual([
       {
         number: 1,
-        leadIn: [],
         record: {
+          number: 1,
           case: A,
           algorithmId: "an id",
           promptedAt: new Date(WALL + 1000).toISOString(),
@@ -84,6 +84,7 @@ describe("a clean attempt", () => {
           recallTiming: "host",
           executionMs,
           done: A,
+          leadIn: [],
           moves: alg,
           moveMs: alg.map((_, i) => i * 80),
           moveTiming: "device",
@@ -265,7 +266,7 @@ describe("the rest rule", () => {
     expect(rig.ended[0].record).toMatchObject({ recovered: true, endedAt: new Date(WALL + finished).toISOString() });
     expect(rig.ended[0].record.moves).toEqual([...FALSE_START, ...alg]);
     rig.turn(alg);
-    expect(rig.ended[1]).toMatchObject({ leadIn: ["U", "U'"], record: { moves: alg } });
+    expect(rig.ended[1]).toMatchObject({ record: { leadIn: ["U", "U'"], moves: alg } });
   });
 
   test("undoing the inverse is not doing the pair", () => {
@@ -321,7 +322,7 @@ describe("turns just after a match", () => {
     rig.wait(1000);
     expect(rig.view.phase).toBe("recall");
     rig.turn(alg);
-    expect(rig.ended[1]).toMatchObject({ leadIn: ["R", "L", "L'", "R'"], record: { moves: alg, recoveredFrom: null } });
+    expect(rig.ended[1]).toMatchObject({ record: { leadIn: ["R", "L", "L'", "R'"], moves: alg, recoveredFrom: null } });
     expect(rig.ended[1].record.recallMs).toBe(rig.time - shown - (alg.length - 1) * 80);
   });
 
@@ -332,7 +333,7 @@ describe("turns just after a match", () => {
       rig.turn(["R"], before);
       rig.turn(["R'"], between);
       rig.turn(alg);
-      expect(rig.ended[1]).toMatchObject({ leadIn: [], record: { recallMs: before } });
+      expect(rig.ended[1]).toMatchObject({ record: { leadIn: [], recallMs: before } });
       expect(rig.ended[1].record.moves).toEqual(["R", "R'", ...alg]);
     }
   });
@@ -340,7 +341,7 @@ describe("turns just after a match", () => {
   test("count at the start of a session, where there was no match", () => {
     const rig = only();
     rig.turn(["R", "R'", ...alg], 30);
-    expect(rig.ended[0]).toMatchObject({ leadIn: [], record: { recallMs: 30 } });
+    expect(rig.ended[0]).toMatchObject({ record: { leadIn: [], recallMs: 30 } });
   });
 
   test("a stray turn that is not undone needs the rest rule", () => {
@@ -380,9 +381,9 @@ describe("undoing a mistake", () => {
       expect(nextCallAt(rig.session)).toBe(undone + 8000);
       rig.turn(turns(name));
       expect(rig.ended[1]).toMatchObject({
-        number: 2, leadIn: undo(wrong),
+        number: 2,
         record: {
-          outcome: "correct", recovered: false, recallMs: 2580, moves: turns(name),
+          number: 2, leadIn: undo(wrong), outcome: "correct", recovered: false, recallMs: 2580, moves: turns(name),
           promptedAt: new Date(WALL + undone).toISOString(), startFacelets: toFacelets(start),
         },
       });
@@ -398,7 +399,136 @@ describe("undoing a mistake", () => {
     rig.turn([...back.slice(5), "R", "R'"]);
     expect(rig.view).toMatchObject({ phase: "recall", did: null });
     rig.turn(turns(rig.view.prompt!.name));
-    expect(rig.ended[1]).toMatchObject({ leadIn: [...back, "R", "R'"], record: { outcome: "correct", recovered: false } });
+    expect(rig.ended[1]).toMatchObject({ record: { leadIn: [...back, "R", "R'"], outcome: "correct", recovered: false } });
+  });
+
+  /** Turns that change nothing, though they do not cancel out one by one. */
+  const NOTHING: QuarterTurn[] = Array.from({ length: 6 }, () => ["R", "U", "R'", "U'"] as const).flat();
+
+  test("doing the inverse of the prompt is another mistake, even if it leads back there", () => {
+    for (const pair of [false, true]) {
+      const rig = Rig.started(cube, { cases: pair ? [A, inverseCase(A)] : names, settings: { besideInverse: true }, seed: 5 });
+      const asked = rig.view.prompt!.name;
+      const start = rig.truth;
+      const wrong = mistake(rig);
+      expect(rig.view.prompt!.name).toBe(inverseCase(asked));
+      // Another algorithm for the first case, with a pause in it.
+      const other = [...NOTHING, ...undo(wrong)];
+      rig.turn(other.slice(0, 26));
+      rig.wait(1000);
+      rig.turn(other.slice(26));
+      expect(toFacelets(rig.truth)).toBe(toFacelets(start));
+      expect(rig.view).toMatchObject({ phase: "execution", undone: null, prompt: { number: 2 } });
+      rig.wait(500);
+      expect(rig.ended[1].record).toMatchObject({ outcome: "incorrect", case: inverseCase(asked), done: asked, leadIn: [], moves: other });
+      // With two cases the third prompt can be the first case again, and then this does it.
+      if (pair) continue;
+      // Both can still be undone, the last one first.
+      rig.turn(undo(other));
+      expect(rig.view.undone).not.toBeNull();
+      expect(rig.view.phase).toBe("recall");
+      rig.turn(undo(wrong));
+      expect(toFacelets(rig.truth)).toBe(toFacelets(start));
+      expect(rig.view).toMatchObject({ phase: "recall", undone: { atMs: rig.time }, prompt: { number: 3 } });
+    }
+  });
+
+  test("so is it if the prompt is what was done by mistake", () => {
+    const seen = new Set<boolean>();
+    for (let seed = 1; seed <= 20; seed++) {
+      const rig = Rig.started(cube, { cases: [A, B, "UFR>DFL>UBR"], seed });
+      const did = rig.view.prompt!.name === A ? B : A;
+      rig.turn(turns(did));
+      rig.wait(500);
+      const { name } = rig.view.prompt!;
+      const back = [...NOTHING, ...undo(turns(did))];
+      rig.turn(back);
+      seen.add(name === did);
+      if (name === did) {
+        rig.wait(500);
+        expect(rig.ended[1].record).toMatchObject({ outcome: "incorrect", case: did, done: inverseCase(did), moves: back });
+      } else {
+        expect(rig.view).toMatchObject({ phase: "recall", undone: { atMs: rig.time, maybeMistake: false } });
+      }
+    }
+    expect(seen.size).toBe(2);
+  });
+
+  test("the mistake's own turns backwards are always forgiven, and the view and the record show it", () => {
+    const rig = Rig.started(cube, { cases: names, settings: { besideInverse: true }, seed: 5 });
+    const back = undo(mistake(rig));
+    expect(rig.view).toMatchObject({ undone: null, prompt: { number: 2 } });
+    rig.wait(1000);
+    rig.turn(back.slice(0, 3));
+    rig.wait(700);
+    rig.turn(["R", "R'", ...back.slice(3)]);
+    const undone = { atMs: rig.time, maybeMistake: true };
+    expect(rig.view).toMatchObject({ phase: "recall", undone, prompt: { number: 2, shownAtMs: rig.time } });
+    rig.wait(3000);
+    expect(rig.view.undone).toEqual(undone);
+    rig.turn(turns(rig.view.prompt!.name));
+    expect(outcomes(rig)).toEqual(["incorrect", "correct"]);
+    expect(rig.ended[1].record.leadIn).toEqual([...back.slice(0, 3), "R", "R'", ...back.slice(3)]);
+    expect(rig.view.undone).toBeNull();
+  });
+
+  test("several mistakes in a row can be undone, each from where it began", () => {
+    for (const besideInverse of [false, true]) {
+      const rig = Rig.started(cube, { cases: names, settings: { besideInverse }, seed: 5 });
+      const start = rig.truth;
+      const made: QuarterTurn[][] = [];
+      for (let i = 0; i < 3; i++) {
+        made.push([...(i ? NOTHING : []), ...undo(turns(rig.view.prompt!.name))]);
+        rig.turn(made[i]);
+        rig.wait(500);
+        expect(rig.ended).toHaveLength(i + 1);
+      }
+      rig.turn(undo(made[2]));
+      rig.wait(700);
+      rig.turn([...undo(made[1]), ...undo(made[0])]);
+      expect(toFacelets(rig.truth)).toBe(toFacelets(start));
+      rig.wait(2000);
+      rig.turn(turns(rig.view.prompt!.name));
+      expect(outcomes(rig)).toEqual(["incorrect", "incorrect", "incorrect", "correct"]);
+      expect(rig.ended[3].record).toMatchObject({ leadIn: undo(made.flat()), startFacelets: toFacelets(start), recovered: false, recallMs: 2080 });
+    }
+  });
+
+  test("of very many mistakes in a row, the last ten can be undone", () => {
+    const rig = Rig.started(cube, { cases: names, seed: 5 });
+    const made: QuarterTurn[][] = [];
+    for (let i = 0; i < 12; i++) {
+      made.push(undo(turns(rig.view.prompt!.name)));
+      rig.turn(made[i]);
+      rig.wait(500);
+    }
+    for (let i = 11; i >= 2; i--) rig.turn(undo(made[i]));
+    expect(rig.view.phase).toBe("recall");
+    rig.turn(undo(made[1]));
+    expect(rig.view.phase).toBe("execution");
+  });
+
+  test("turns made in between have to be undone too, if the prompt could be another mistake", () => {
+    for (const how of ["skip", "pause"] as const) {
+      const rig = Rig.started(cube, { cases: names, settings: { besideInverse: true }, seed: 5 });
+      const wrong = mistake(rig);
+      if (how === "skip") { rig.turn(["F"]); rig.act("skip"); rig.act("retry-last"); }
+      else { rig.act("pause"); rig.turn(["F"]); rig.act("resume"); }
+      rig.turn(["F'", ...undo(wrong)]);
+      expect(rig.view, how).toMatchObject({ phase: "recall", undone: { atMs: rig.time } });
+    }
+  });
+
+  test("undoing a skipped or timed-out attempt is not forgiven", () => {
+    for (const how of ["skipped", "timeout"]) {
+      const rig = Rig.started(cube, { cases: names, settings: { timeLimitMs: 5000 }, seed: 5 });
+      rig.turn(["R", "U"]);
+      if (how === "skipped") rig.act("skip");
+      else rig.wait(4900);
+      expect(outcomes(rig)).toEqual([how]);
+      rig.turn(["U'", "R'"]);
+      expect(rig.view).toMatchObject({ phase: "execution", undone: null });
+    }
   });
 
   test("is only forgiven once, and not after something was done right", () => {
@@ -443,7 +573,7 @@ describe("undoing a mistake", () => {
       rig.turn(["R", "R'"]);
       expect(rig.view.prompt).toMatchObject({ name, shownAtMs });
       rig.turn(turns(name));
-      expect(rig.ended[1]).toMatchObject({ leadIn: whilePaused ? [] : back, record: { outcome: "correct", moves: ["R", "R'", ...turns(name)] } });
+      expect(rig.ended[1]).toMatchObject({ record: { leadIn: back, outcome: "correct", moves: ["R", "R'", ...turns(name)] } });
     }
   });
 
@@ -477,16 +607,16 @@ describe("undoing a mistake", () => {
       const wrong = mistake(rig);
       const start = rig.truth;
       const { name } = rig.view.prompt!;
-      rig.act("show-algorithm");
       rig.turn(undo(wrong));
       rig.wait(pause);
+      // A hint after the undoing counts too.
+      rig.act("show-algorithm");
       rig.turn(["R", "R'", ...wrong, ...turns(name)]);
       rig.wait(500);
       if (pause === 0) {
         expect(rig.ended[1]).toMatchObject({
-          leadIn: [],
           record: {
-            outcome: "correct", recovered: false, hinted: true, startFacelets: toFacelets(start),
+            leadIn: [], outcome: "correct", recovered: false, hinted: true, startFacelets: toFacelets(start),
             moves: [...undo(wrong), "R", "R'", ...wrong, ...turns(name)],
           },
         });
@@ -495,6 +625,70 @@ describe("undoing a mistake", () => {
         expect(rig.ended).toHaveLength(1);
       }
     }
+  });
+});
+
+describe("turns that are in no attempt", () => {
+  test("go to the next one, also after a prompt that was dropped, but not from before the start", () => {
+    const rig = new Rig(cube, { cases: names, seed: 5 });
+    rig.connect();
+    rig.snapshot();
+    rig.turn(["U"]);
+    rig.act("start");
+    const wrong = mistake(rig);
+    expect(rig.ended[0].record.leadIn).toEqual([]);
+    rig.turn(undo(wrong));
+    // Each of these drops the prompt that they were forgiven for.
+    rig.act("retry");
+    expect(rig.view.undone).toBeNull();
+    rig.act("retry-last");
+    rig.act("pause");
+    rig.turn(["R", "U"]);
+    rig.act("resume");
+    rig.turn(turns(rig.view.prompt!.name));
+    expect(rig.ended[1].record).toMatchObject({ number: 5, outcome: "correct", leadIn: [...undo(wrong), "R", "U"] });
+    rig.turn(turns(rig.view.prompt!.name));
+    expect(rig.ended[2].record).toMatchObject({ number: 6, leadIn: [] });
+  });
+
+  test("are not joined across a break, and only the last of very many are kept", () => {
+    const rig = only();
+    rig.act("pause");
+    rig.turn(["R"]);
+    rig.connect("disconnected");
+    rig.connect();
+    rig.snapshot();
+    rig.act("resume");
+    rig.turn(alg);
+    expect(rig.ended[0].record.leadIn).toEqual([]);
+    rig.act("pause");
+    rig.turn(["F", ...Array<QuarterTurn>(MAX_TURNS).fill("R")], 10);
+    rig.act("resume");
+    rig.turn(alg);
+    expect(rig.ended[1].record).toMatchObject({ outcome: "correct", leadIn: Array(MAX_TURNS).fill("R") });
+  });
+
+  test("are not part of an algorithm that passes through where a mistake began", () => {
+    const rig = Rig.started(cube, { cases: names, seed: 5 });
+    const first = mistake(rig);
+    rig.act("pause");
+    rig.turn(["F"]);
+    rig.act("resume");
+    const asked = rig.view.prompt!.name;
+    const through: QuarterTurn[] = ["F'", ...undo(first)];
+    rig.turn([...through, "R", "R'", ...undo(through), ...turns(asked)]);
+    expect(rig.ended[1].record).toMatchObject({ outcome: "correct", leadIn: ["F"], moves: [...through, "R", "R'", ...undo(through), ...turns(asked)] });
+  });
+
+  test("nor of one that passes through where two began", () => {
+    const rig = Rig.started(cube, { cases: names, seed: 5 });
+    const wrong = mistake(rig);
+    const second = undo(turns(rig.view.prompt!.name));
+    rig.turn(second);
+    rig.wait(500);
+    const moves = [...undo(second), ...undo(wrong), ...wrong, ...second, ...turns(rig.view.prompt!.name)];
+    rig.turn(moves);
+    expect(rig.ended[2].record).toMatchObject({ outcome: "correct", leadIn: [], moves });
   });
 });
 
@@ -527,7 +721,7 @@ describe("asking the cube for proof", () => {
     rig.makeMove(alg.at(-1)!);
     rig.wait(150);
     expect(rig.view.waitingFor).toBe("late-moves");
-    rig.wait(1000);
+    rig.wait(2000);
     expect(rig.ended[0].record).toMatchObject({ outcome: "invalid", invalidReason: "moves-missing" });
     rig.turn(alg);
     expect(rig.ended[1].record.outcome).toBe("correct");
@@ -606,7 +800,7 @@ describe("turns that arrive in a bunch", () => {
     events.push(rig.makeMove("R'"));
     events.forEach((event) => rig.feed({ ...event, hostReceivedMs: rig.time }));
     rig.turn(alg);
-    expect(rig.ended[1]).toMatchObject({ leadIn: [], record: { moves: ["R", "R'", ...alg] } });
+    expect(rig.ended[1]).toMatchObject({ record: { leadIn: [], moves: ["R", "R'", ...alg] } });
   });
 });
 
@@ -671,7 +865,7 @@ describe("events that are lost, late or corrected", () => {
     const rig = only({ answerMs: null });
     alg.forEach((move) => rig.makeMove(move));
     rig.snapshot();
-    rig.wait(999);
+    rig.wait(1999);
     expect(rig.ended).toEqual([]);
     rig.wait(1);
     expect(rig.ended[0]).toMatchObject({ record: { outcome: "invalid", invalidReason: "moves-missing", moves: [] } });
@@ -758,7 +952,7 @@ describe("events that are lost, late or corrected", () => {
     const rig = only({ answerMs: null });
     const late = rig.makeMove("R");
     rig.snapshot();
-    rig.wait(1100, true);
+    rig.wait(2100, true);
     rig.feed({ ...late, hostReceivedMs: rig.time });
     expect(rig.ended[0].record).toMatchObject({ outcome: "invalid", invalidReason: "moves-missing", moves: [] });
   });
@@ -955,6 +1149,63 @@ describe("actions", () => {
     expect(back.length).toBeGreaterThan(0);
   });
 
+  test("the one put off still comes next after a retry or a pause, with its hint", () => {
+    for (const before of ["retry", "show-algorithm", null] as const) {
+      for (const after of ["retry", "pause", null] as const) {
+        const rig = Rig.started(cube, { cases: names, settings: { besideInverse: true }, seed: 4 });
+        const failed = rig.view.prompt!.name;
+        mistake(rig);
+        const next = rig.view.prompt!.name;
+        if (before) rig.act(before);
+        rig.act("retry-last");
+        expect(rig.view.prompt!.name).toBe(failed);
+        if (after === "retry") rig.act(after);
+        if (after === "pause") { rig.act("pause"); rig.act("resume"); }
+        else rig.turn(turns(failed));
+        expect(rig.view.prompt, `${before}, ${after}`).toMatchObject({ name: next, hinted: before === "show-algorithm" });
+        rig.act("skip");
+        expect(rig.view.prompt!.name).not.toBe(next);
+      }
+    }
+  });
+
+  test("a case failed again that way returns after the usual number of others", () => {
+    const rig = Rig.started(cube, { cases: names, seed: 4 });
+    const failed = rig.view.prompt!.name;
+    mistake(rig);
+    rig.act("retry-last");
+    rig.turn(undo(turns(failed)));
+    rig.wait(500);
+    const asked: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      asked.push(rig.view.prompt!.name);
+      rig.turn(turns(asked[i]));
+      rig.wait(200);
+    }
+    expect(asked.indexOf(failed)).toBe(4);
+  });
+
+  test("trying the last one again does not bring back a case that was done meanwhile", () => {
+    const rig = Rig.started(cube, { cases: names, seed: 4 });
+    const first = rig.view.prompt!.name;
+    rig.act("skip");
+    while (rig.view.prompt!.name !== first) {
+      rig.turn(turns(rig.view.prompt!.name));
+      rig.wait(200);
+    }
+    rig.answerMs = null;
+    rig.turn(turns(first));
+    const failed = rig.view.prompt!.name;
+    rig.turn(undo(turns(failed)));
+    rig.wait(500);
+    const missed = () => rig.session.chooser.missed.map(({ name }) => name).sort();
+    expect(missed()).toEqual([first, failed].sort());
+    rig.snapshot();
+    rig.act("retry-last");
+    expect(rig.view.prompt!.name).toBe(failed);
+    expect(missed()).toEqual([failed]);
+  });
+
   test("trying the last one again after turning ends the one shown as skipped", () => {
     const rig = Rig.started(cube, { cases: names, seed: 4 });
     const failed = rig.view.prompt!.name;
@@ -1048,12 +1299,39 @@ describe("actions", () => {
         const { rig } = withLateTurns();
         rig.act(first);
         rig.act(second);
-        if (how === "time") rig.wait(1000);
+        if (how === "time") rig.wait(2000);
         else rig.connect("disconnected");
         expect(rig.ended).toHaveLength(1);
         expect(rig.ended[0].record).toMatchObject({ outcome: "invalid", invalidReason: how === "time" ? "moves-missing" : "disconnected" });
         expect(rig.view, `${first}, ${second}`).toMatchObject({ phase, prompt: null, queued: null });
       }
+    }
+  });
+
+  test("a waiting pause is never lost, and only resume cancels it", () => {
+    for (const second of ["skip", "retry", "retry-last", "show-algorithm", "pause"] as const) {
+      const { rig, late } = withLateTurns();
+      rig.act("pause");
+      rig.act(second);
+      expect(rig.view.queued).toBe("pause");
+      late.forEach((event) => rig.feed(event));
+      expect(outcomes(rig)).toEqual(["correct"]);
+      expect(rig.view, second).toMatchObject({ phase: "paused", queued: null });
+    }
+    const { rig, late, name } = withLateTurns();
+    rig.act("pause");
+    rig.act("resume");
+    expect(rig.view).toMatchObject({ phase: "execution", queued: null, prompt: { number: 1, name } });
+    late.forEach((event) => rig.feed(event));
+    expect(rig.view).toMatchObject({ phase: "recall", prompt: { number: 2 } });
+    // But not a waiting stop, or a waiting skip.
+    for (const [first, phase] of [["stop", "stopped"], ["skip", "recall"]] as const) {
+      const other = withLateTurns();
+      other.rig.act(first);
+      other.rig.act("resume");
+      expect(other.rig.view.queued).toBe(first);
+      other.late.forEach((event) => other.rig.feed(event));
+      expect(other.rig.view.phase).toBe(phase);
     }
   });
 

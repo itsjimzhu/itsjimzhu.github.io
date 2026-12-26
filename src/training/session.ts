@@ -22,8 +22,16 @@
  *   the last algorithm. They are kept in `leadIn` and count for nothing.
  * - Undoing a mistake is no attempt either. If the turns lead back to where the last
  *   incorrect attempt began, they go to `leadIn` too, and the prompt and its recall start
- *   again from there. If that is the goal, as when the same case is asked again after its
- *   inverse, it is right: the cube cannot tell undoing the one from doing the other.
+ *   again from there. Then the mistake before that one can be undone, and so on. If that is
+ *   the goal, as when the same case is asked again after its inverse, it is right: the cube
+ *   cannot tell undoing the one from doing the other.
+ * - But doing the inverse of what is asked can lead back there too: asked AB the user does
+ *   BA, and then, asked BA, does AB. So if the prompt is the inverse of the case asked then, or
+ *   is what was done then, only the mistake's own turns backwards are undoing. Anything else
+ *   is judged as usual. If that AB is exactly the BA backwards, nothing can tell. It counts
+ *   as undoing, the view says `maybeMistake`, and `leadIn` keeps the turns.
+ * - No turn is left out silently: `leadIn` has every turn since the attempt before that is
+ *   in no attempt, also those made while paused or before a prompt that was dropped.
  * - If the list has one case, `judgeRepeatedMs` is the pause before naming another pair.
  *   A recovered attempt still needs only `judgeMs`.
  * - A pause also counts as a rest if only the cube's own times show it, because the turns
@@ -43,7 +51,9 @@
  *
  * Actions. One about a prompt names it, and does nothing if another is shown by then. If a
  * recovered match only waits for its pause, an action accepts it first. If turns are late,
- * the action waits for them, for `lateMovesMs` at most: see `queued` in the view.
+ * the action waits for them, for `lateMovesMs` at most: see `queued` in the view. Of
+ * several, the last one counts, but only "stop" or "resume" replaces a waiting "pause", and
+ * nothing replaces a waiting "stop".
  */
 import { pairBetween, pairTarget, type Pair } from "../algs/pairs";
 import { applyMove, statesEqual, toFacelets, type CubeState, type KPuzzle } from "../cube/state";
@@ -52,15 +62,18 @@ import { movesBetween, type Tracking } from "../device/tracker";
 import type { DeviceEvent, MoveEvent } from "../device/types";
 import { caseOf } from "../storage/cases";
 import type { Attempt, InvalidReason } from "../storage/types";
-import { pairOfCase } from "./cases";
+import { inverseCase, pairOfCase } from "./cases";
 import { choose, forget, newChooser, noteResult, type Chooser, type Random } from "./choose";
 import { settingsProblem, type TrainingSettings } from "./settings";
 import { timeMoves, timeRecall } from "./timing";
+import { cancelOut } from "./undo";
 
 /** Far above any real attempt, and well within what can be saved. */
 export const MAX_TURNS = 1000;
 /** Resting states remembered in one attempt. The oldest are forgotten first. */
 const MAX_RESTS = 50;
+/** Mistakes in a row that can still be undone. */
+const MAX_MISTAKES = 10;
 /** After this many timeouts in a row without a turn, nobody is there. */
 export const IDLE_TIMEOUTS = 3;
 /** With this many attempts not confirmed, something is wrong with the cube's answers. */
@@ -96,7 +109,7 @@ export type SessionOutput =
   | { type: "ended"; attempt: Ended }
   /** The final answer, once for each ended attempt and in the same order. Save this one. */
   | { type: "settled"; attempt: Ended }
-  /** Send "requestFacelets" to the cube. */
+  /** Ask the cube for its state, through the one place that does so: see docs/ARCHITECTURE.md. */
   | { type: "request-facelets" };
 
 export interface TrainingCase {
@@ -119,11 +132,9 @@ export interface SessionOptions {
 export type AttemptRecord = Omit<Attempt, "id" | "sessionId" | "startFacelets"> & { startFacelets: string };
 
 export interface Ended {
-  /** Counts prompts from 1. Some are missing, because a prompt can be dropped unanswered. */
+  /** The same as in the record. */
   number: number;
   record: AttemptRecord;
-  /** Turns before the first of `moves` that ended the algorithm before, or undid a mistake. Not saved. */
-  leadIn: QuarterTurn[];
 }
 
 interface Turn {
@@ -139,6 +150,29 @@ interface Rest {
   goal: CubeState;
   /** How many turns came before it. At least 1. */
   after: number;
+}
+
+/** An incorrect attempt that can still be undone. */
+interface Mistake {
+  asked: string;
+  done: string | null;
+  /** Where it began. */
+  from: CubeState;
+  /** Its turns, and any after it that were not undone. Not those of the open attempt or of a later mistake. */
+  moves: readonly QuarterTurn[];
+}
+
+/** `maybeMistake`: what was asked is what these turns do backwards, so it may have been another mistake. */
+export interface Undone {
+  /** On the host's clock, like `shownAtMs`. */
+  atMs: number;
+  maybeMistake: boolean;
+}
+
+/** To ask next, without choosing. */
+interface Asked {
+  name: string;
+  hinted: boolean;
 }
 
 interface OpenAttempt {
@@ -164,8 +198,7 @@ interface OpenAttempt {
    * through that state by chance, so it still counts from the old start until there is a rest.
    */
   beforeUndo: OpenAttempt | null;
-  /** Before this case was chosen, to choose it again later. Null if it was asked for. */
-  chooserBefore: Chooser | null;
+  undone: Undone | null;
 }
 
 export type Phase = "idle" | "waiting" | "running" | "paused" | "stopped";
@@ -192,15 +225,19 @@ export interface Session {
   readonly named: boolean;
   /** Whether the cube's state was asked for since the last turn. */
   readonly asked: boolean;
-  /** Where the last incorrect attempt began, until that is undone or something is done right. */
-  readonly mistakeFrom: CubeState | null;
+  /** Newest last. Each until it is undone, and all until something is done right. */
+  readonly mistakes: readonly Mistake[];
+  /** Turns since the last attempt that belong to none. The next prompt takes them as its `leadIn`. */
+  readonly loose: readonly Turn[];
   /** An action that waits for late turns. */
   readonly queued: Action | null;
   /** Timeouts in a row without a turn. */
   readonly idle: number;
   readonly prompts: number;
   readonly chooser: Chooser;
-  readonly retry: { readonly name: string; readonly hinted: boolean } | null;
+  readonly retry: Asked | null;
+  /** The case that "retry-last" replaced. It comes after that one. */
+  readonly putOff: Asked | null;
   /** Ended, but not settled. */
   readonly pending: readonly Ended[];
   /** After stopping: when to give up on `pending`. */
@@ -216,6 +253,11 @@ export interface SessionView {
   prompt: { number: number; name: string; pair: Pair; algorithmId: string | null; hinted: boolean; shownAtMs: number } | null;
   /** "other" if, after a pause, what was done so far is no pair. The attempt is still open. */
   did: "other" | null;
+  /**
+   * Turns were forgiven while this prompt was shown, because they undid a mistake. Show
+   * "Undone" for a moment from `atMs`. Null once the prompt is gone.
+   */
+  undone: Undone | null;
   /** The last attempt that ended. It changes if that one is found to be invalid. */
   last: Ended | null;
   /** Whether "retry-last" would do something: the last attempt was not done, and is not what is asked now. */
@@ -254,12 +296,14 @@ export function createSession({ cube, cases, settings, random, tracking }: Sessi
     judged: true,
     named: true,
     asked: false,
-    mistakeFrom: null,
+    mistakes: [],
+    loose: [],
     queued: null,
     idle: 0,
     prompts: 0,
     chooser: newChooser([...algorithmIds.keys()], random),
     retry: null,
+    putOff: null,
     pending: [],
     closeAt: Infinity,
     last: null,
@@ -287,6 +331,7 @@ export function viewOf(session: Session): SessionView {
       shownAtMs: attempt.shownAtMs,
     },
     did: attempt?.did ?? null,
+    undone: attempt?.undone ?? null,
     last,
     canRetryLast: canRetryLast(session),
     queued: session.queued?.type ?? null,
@@ -496,7 +541,8 @@ function breakChain(d: Draft, reason: InvalidReason, at: number) {
   settle(d, reason === "state-corrected" ? reason : "unconfirmed");
   d.chain = null;
   d.awaitingSince = null;
-  d.mistakeFrom = null;
+  d.mistakes = [];
+  d.loose = [];
   d.lastTurnDeviceMs = null;
 }
 
@@ -510,10 +556,16 @@ function turn(d: Draft, event: MoveEvent, atMs: number) {
   d.named = false;
   d.asked = false;
   d.idle = 0;
-  if (!d.attempt) return;
+  const made: Turn = { event, atMs, processedMs: d.now.hostMs };
+  if (!d.attempt) {
+    d.loose = [...d.loose, made].slice(-MAX_TURNS);
+    addToMistake(d, [event.move]);
+    dropUndone(d);
+    return;
+  }
 
   const { base, goal, settlingIn, leadIn, beforeUndo } = d.attempt;
-  const turns = [...d.attempt.turns, { event, atMs, processedMs: d.now.hostMs }];
+  const turns = [...d.attempt.turns, made];
   d.attempt = { ...d.attempt, turns, did: null };
   if (settlingIn && statesEqual(state, base)) {
     d.attempt = { ...d.attempt, turns: [], leadIn: [...leadIn, ...turns] };
@@ -524,7 +576,7 @@ function turn(d: Draft, event: MoveEvent, atMs: number) {
     const all = [...leadIn.slice(beforeUndo.leadIn.length), ...turns];
     d.attempt = { ...beforeUndo, hinted: d.attempt.hinted, turns: all };
     finish(d, { from: null, upTo: all.length });
-  } else if (d.mistakeFrom && statesEqual(state, d.mistakeFrom)) {
+  } else if (isUndone(d)) {
     startAgain(d, atMs);
   } else if (turns.length >= MAX_TURNS) {
     end(d, "invalid", atMs, { reason: "too-many-turns" });
@@ -532,11 +584,39 @@ function turn(d: Draft, event: MoveEvent, atMs: number) {
   }
 }
 
+/** Whether the prompt can be a mistake that leads back to where this one began. */
+const maybeMistake = (name: string, { asked, done }: Mistake) => name === inverseCase(asked) || name === done;
+
+const movesOf = (turns: readonly Turn[]) => turns.map(({ event }) => event.move);
+
+/** Whether the turns of the open attempt have just undone the last mistake. */
+function isUndone({ mistakes, attempt, chain }: Draft): boolean {
+  const last = mistakes.at(-1);
+  if (!last || !statesEqual(chain!.state, last.from)) return false;
+  return !maybeMistake(attempt!.name, last) || cancelOut([...last.moves, ...movesOf(attempt!.turns)]);
+}
+
+/** Turns that are in no mistake, but have to be undone before the last one can be. */
+function addToMistake(d: Draft, added: readonly QuarterTurn[]) {
+  const last = d.mistakes.at(-1);
+  if (!last || added.length === 0) return;
+  const moves = [...last.moves, ...added];
+  // Nobody undoes that many.
+  d.mistakes = moves.length > 2 * MAX_TURNS ? [] : [...d.mistakes.slice(0, -1), { ...last, moves }];
+}
+
+/** Forgets the last mistake if the cube is back where it began, though nothing was asked meanwhile. */
+function dropUndone(d: Draft) {
+  const last = d.mistakes.at(-1);
+  if (last && statesEqual(d.chain!.state, last.from)) d.mistakes = d.mistakes.slice(0, -1);
+}
+
 /** The last mistake was undone, which says nothing about this prompt. So it counts as shown from now. */
 function startAgain(d: Draft, atMs: number) {
-  const { turns, leadIn, name } = d.attempt!;
+  const { turns, leadIn, name, beforeUndo } = d.attempt!;
   const base = d.chain!.state;
-  d.mistakeFrom = null;
+  const undone = { atMs, maybeMistake: maybeMistake(name, d.mistakes.at(-1)!) };
+  d.mistakes = d.mistakes.slice(0, -1);
   d.attempt = {
     ...d.attempt!,
     ...shownAt(d, atMs),
@@ -546,7 +626,9 @@ function startAgain(d: Draft, atMs: number) {
     rests: [],
     settlingIn: true,
     leadIn: [...leadIn, ...turns],
-    beforeUndo: d.attempt!,
+    // If two were undone without a rest, the prompt still began before the first.
+    beforeUndo: beforeUndo ?? d.attempt!,
+    undone,
   };
 }
 
@@ -598,19 +680,17 @@ function finish(d: Draft, { from, upTo }: Match) {
   const after = turns.slice(upTo);
   d.attempt = { ...d.attempt!, turns: turns.slice(0, upTo) };
   end(d, "correct", turns[upTo - 1].atMs, { done: name, recoveredFrom: from });
-  begin(d, { settlingIn: from === null, leadIn: after });
+  d.loose = after;
+  begin(d, from === null);
 }
 
 /** Prompts the next case from the state now, or waits until that is known. */
-function begin(d: Draft, { settlingIn = false, leadIn = [] as readonly Turn[] } = {}) {
+function begin(d: Draft, settlingIn = false) {
   d.phase = "waiting";
   if (!d.chain || d.awaitingSince !== null) return;
-  let name = d.retry?.name;
-  const chooserBefore = name === undefined ? d.chooser : null;
-  if (name === undefined) ({ name, chooser: d.chooser } = choose(d.chooser, d.settings));
+  const { name, hinted } = nextCase(d);
   const base = d.chain.state;
-  // It may have been undone while nothing was asked.
-  if (d.mistakeFrom && statesEqual(base, d.mistakeFrom)) d.mistakeFrom = null;
+  dropUndone(d);
   d.phase = "running";
   d.prompts += 1;
   d.attempt = {
@@ -622,14 +702,34 @@ function begin(d: Draft, { settlingIn = false, leadIn = [] as readonly Turn[] } 
     turns: [],
     rests: [],
     settlingIn,
-    leadIn,
-    hinted: d.retry?.hinted ?? false,
+    leadIn: d.loose,
+    hinted,
     did: null,
     asked: false,
     beforeUndo: null,
-    chooserBefore,
+    undone: null,
   };
+  d.loose = [];
+}
+
+function nextCase(d: Draft): Asked {
+  const { retry, putOff } = d;
   d.retry = null;
+  if (retry) return retry;
+  d.putOff = null;
+  if (putOff) {
+    d.chooser = { ...d.chooser, count: d.chooser.count + 1 };
+    return putOff;
+  }
+  const { name, chooser } = choose(d.chooser, d.settings);
+  d.chooser = chooser;
+  return { name, hinted: false };
+}
+
+/** Closes the open attempt without a record, because nothing was turned. */
+function drop(d: Draft) {
+  d.loose = d.attempt!.leadIn;
+  d.attempt = null;
 }
 
 interface How {
@@ -649,8 +749,8 @@ function end(d: Draft, outcome: AttemptRecord["outcome"], atMs: number, how: How
   const didCase = (outcome === "correct" || outcome === "incorrect") && isPair(done);
   const attempt: Ended = {
     number,
-    leadIn: leadIn.map(({ event }) => event.move),
     record: {
+      number,
       case: name,
       algorithmId: d.algorithmIds.get(name)!,
       promptedAt,
@@ -663,7 +763,8 @@ function end(d: Draft, outcome: AttemptRecord["outcome"], atMs: number, how: How
       ...timeRecall(shownAtMs, first, clockToleranceMs),
       executionMs: didCase ? spanMs : null,
       done,
-      moves: events.map(({ move }) => move),
+      leadIn: movesOf(leadIn).slice(-MAX_TURNS),
+      moves: movesOf(turns),
       moveMs,
       moveTiming,
       startFacelets: toFacelets(base),
@@ -673,8 +774,9 @@ function end(d: Draft, outcome: AttemptRecord["outcome"], atMs: number, how: How
   d.last = attempt;
   d.pending = [...d.pending, attempt];
   d.outputs.push({ type: "ended", attempt });
-  if (outcome === "correct") d.mistakeFrom = null;
-  if (outcome === "incorrect") d.mistakeFrom = base;
+  if (outcome === "correct") d.mistakes = [];
+  else if (outcome === "incorrect") d.mistakes = [...d.mistakes, { asked: name, done, from: base, moves: movesOf(turns) }].slice(-MAX_MISTAKES);
+  else addToMistake(d, movesOf(turns));
   if (outcome === "invalid") return;
   d.chooser = noteResult(d.chooser, name, wasMissed(attempt.record), d.settings);
   ask(d);
@@ -712,9 +814,15 @@ function withoutProof(ended: Ended, invalidReason: InvalidReason): Ended {
 
 function act(d: Draft, action: Action) {
   const { phase } = d;
+  if (action.type === "resume" && d.queued?.type === "pause") {
+    d.queued = null;
+    return;
+  }
   if (action.type === "start" || action.type === "resume") {
     if (phase !== (action.type === "start" ? "idle" : "paused")) return;
     d.idle = 0;
+    // Turns before the start belong to nothing.
+    if (action.type === "start") d.loose = [];
     d.phase = "waiting";
     if (d.chain) begin(d);
     else join(d);
@@ -725,8 +833,9 @@ function act(d: Draft, action: Action) {
   if (!isShown()) return;
   d.idle = 0;
   if (d.attempt && d.awaitingSince !== null) {
-    // It may be done already. Nothing takes the place of "stop".
-    if (d.queued?.type !== "stop") d.queued = action;
+    // It may be done already.
+    const waiting = d.queued?.type;
+    if (waiting !== "stop" && (waiting !== "pause" || action.type === "stop")) d.queued = action;
     return;
   }
   const match = d.attempt && !d.judged ? recovery(d) : null;
@@ -764,6 +873,7 @@ function retry(d: Draft) {
   const { name, hinted, turns } = d.attempt!;
   const done = whatWasDone(d);
   if (turns.length > 0) end(d, done ? "incorrect" : "skipped", d.clockMs, { done });
+  else drop(d);
   d.retry = { name, hinted };
   begin(d);
 }
@@ -772,12 +882,16 @@ const canRetryLast = ({ attempt, last }: Session): boolean =>
   attempt !== null && last !== null && last.record.outcome !== "correct" && last.record.case !== attempt.name;
 
 function retryLast(d: Draft) {
-  const { turns, chooserBefore } = d.attempt!;
-  const { case: name, hinted } = d.last!.record;
+  const { turns, name, hinted } = d.attempt!;
+  const { case: last, hinted: lastHinted } = d.last!.record;
   if (turns.length > 0) end(d, "skipped", d.clockMs, { done: whatWasDone(d) });
-  // Not answered, so choose it again after this one. Only what was missed may have changed since.
-  else if (chooserBefore) d.chooser = { ...chooserBefore, missed: d.chooser.missed };
-  d.retry = { name, hinted };
+  else {
+    drop(d);
+    // Not answered, so it comes after this one, and only counts as chosen then.
+    d.putOff = { name, hinted };
+    d.chooser = { ...d.chooser, count: d.chooser.count - 1 };
+  }
+  d.retry = { name: last, hinted: lastHinted };
   begin(d);
 }
 
@@ -785,7 +899,7 @@ function halt(d: Draft, action: "pause" | "stop") {
   const { phase, attempt, clockMs } = d;
   if (phase === "stopped" || (action === "pause" ? phase !== "running" && phase !== "waiting" : phase === "idle")) return;
   if (attempt && attempt.turns.length > 0) end(d, "invalid", clockMs, { reason: action === "pause" ? "paused" : "stopped" });
-  d.attempt = null;
+  else if (attempt) drop(d);
   d.phase = action === "pause" ? "paused" : "stopped";
   d.closeAt = clockMs + d.settings.confirmMs;
   // Unless it was asked for in this very call.

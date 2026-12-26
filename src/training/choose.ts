@@ -5,7 +5,10 @@
  * 1. With `besideInverse`, the inverse of the case just chosen, if it is in the list.
  * 2. A missed case, once `missedAfter` others have come since it was missed. It stays on
  *    the missed list until `forget` says that it was done, however often it is chosen.
- * 3. Any other at random, except the last few and missed ones still waiting.
+ *    If several are due, one of those that have waited longest, at random.
+ * 3. Any other at random, except the last few and missed ones still waiting. One of these
+ *    also comes after each returning missed case, so that a new list where everything is
+ *    missed is still gone through. So with many missed, each can wait longer.
  * Short lists stay random. At most half of the other cases are kept out, and if there are
  * too few for `missedAfter`, a missed case is only twice as likely from then on.
  * To repeat one case, give a list with only that case.
@@ -37,12 +40,14 @@ export interface Chooser {
   readonly recent: readonly string[];
   /** Oldest first. `due` is the `count` from which each may return. */
   readonly missed: readonly { name: string; due: number }[];
+  /** Whether the last one, or the one its inverse followed, was a missed case returning. */
+  readonly returned: boolean;
   /** The inverse to choose next. */
   readonly owed: string | null;
 }
 
 export function newChooser(names: readonly string[], random: Random): Chooser {
-  return { names: [...new Set(names)], random, count: 0, recent: [], missed: [], owed: null };
+  return { names: [...new Set(names)], random, count: 0, recent: [], missed: [], returned: false, owed: null };
 }
 
 /** The most that may be kept out of a short list, so that there is still a choice. */
@@ -55,12 +60,14 @@ export function choose(chooser: Chooser, settings: ChooseSettings): { name: stri
   const due = missed.filter((m) => m.due <= count && !recent.includes(m.name)).map((m) => m.name);
   // Too short to wait that many others: the order would be fixed.
   const isShort = settings.missedAfter > half(names);
-  let { random } = chooser;
-  let name = owed ?? (isShort ? undefined : due[0]);
-  if (name === undefined) {
+  let { random, returned } = chooser;
+  let name = owed;
+  if (name === null) {
     const allowed = names.filter((n) => !recent.includes(n));
     const fresh = allowed.filter((n) => !missed.some((m) => m.name === n));
-    const pool = isShort ? [...allowed, ...due] : fresh.length > 0 ? fresh : allowed;
+    returned = !isShort && due.length > 0 && (!chooser.returned || fresh.length === 0);
+    const longest = due.slice(0, Math.ceil(due.length / 2));
+    const pool = isShort ? [...allowed, ...due] : returned ? longest : fresh.length > 0 ? fresh : allowed;
     const { value, next } = random();
     random = next;
     name = pool[Math.floor(value * pool.length)];
@@ -72,6 +79,7 @@ export function choose(chooser: Chooser, settings: ChooseSettings): { name: stri
     count: count + 1,
     recent: [...recent, name].slice(-Math.max(settings.avoidRecent, 1)),
     missed,
+    returned,
     owed: settings.besideInverse && owed === null && names.includes(inverse) ? inverse : null,
   };
   return { name, chooser: chosen };

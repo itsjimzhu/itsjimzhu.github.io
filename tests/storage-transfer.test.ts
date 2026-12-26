@@ -491,6 +491,13 @@ describe("CSV", () => {
     expect(rows.map(({ donePair }) => donePair).sort()).toEqual(["", "AB", "BA"]);
   });
 
+  test("has the prompt's number, the turns left out and the number of cases", async () => {
+    const { id } = await startSession(db, { ...newSession(), caseCount: 7 });
+    await addAttempt(db, { ...newAttempt(id), number: 12, leadIn: ["U", "U'"] });
+    await addAttempt(db, { ...newAttempt(id), number: 13, promptedAt: "2026-01-31T09:31:00.000Z" });
+    expect(rowsOf(await csvOf(db)).map(({ number, leadIn, caseCount }) => [number, leadIn, caseCount])).toEqual([["12", "U U'", "7"], ["13", "", "7"]]);
+  });
+
   test("is oldest first", async () => {
     const { id } = await startSession(db, newSession());
     const times = Array.from({ length: 10 }, (_, i) => `2026-01-31T09:3${9 - i}:00.000Z`);
@@ -508,7 +515,7 @@ describe("CSV", () => {
     const row = (sessionId: string) => rowsOf(csv).find((each) => each.sessionId === sessionId);
     expect(row(good.id)).toMatchObject({ cube: "simulated", holdTop: "U", damage: "" });
     expect(row(damaged.id)).toMatchObject({ moves: "R U' L L", cube: "", holdTop: "", holdFront: "", damage: "session-damaged" });
-    expect(row(missing.id)).toMatchObject({ moves: "R U' L L", cube: "", damage: "session-missing" });
+    expect(row(missing.id)).toMatchObject({ moves: "R U' L L", cube: "", caseCount: "", damage: "session-missing" });
     expect(problems).toEqual([expect.stringMatching(/^sessions\[\d\] has no "mode"/), "Attempts whose session is missing: 1."]);
 
     const whole = await exportTraining(db, cube);
