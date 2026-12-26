@@ -907,7 +907,8 @@ describe("events that are lost, late or corrected", () => {
     expect(rig.settled[0]).toMatchObject({
       number: 1, record: { outcome: "invalid", invalidReason: "state-corrected", done: null, executionMs: null, moves: alg },
     });
-    expect(rig.view.last).toEqual(rig.settled[1]);
+    // Nothing was turned in the second one, so the last that was done is the first.
+    expect(rig.view.last).toEqual(rig.settled[0]);
     // The next one was prompted from a wrong state, so it goes too.
     expect(rig.settled[1]).toMatchObject({ number: 2, record: { invalidReason: "state-corrected" } });
     rig.truth = other;
@@ -1189,6 +1190,30 @@ describe("actions", () => {
         rig.act("skip");
         expect(rig.view.prompt!.name).not.toBe(next);
       }
+    }
+  });
+
+  test("after an undoing and a pause, it is still the missed case that can be tried again", () => {
+    for (const interrupt of [(rig: Rig) => rig.act("pause"), (rig: Rig) => (rig.connect("disconnected"), rig.connect(), rig.snapshot())]) {
+      const rig = Rig.started(cube, { cases: names.slice(0, 12) });
+      const missed = rig.view.prompt!.name;
+      const wrong = turns(inverseCase(missed));
+      rig.turn(wrong);
+      rig.wait(1000);
+      expect(rig.view.last!.record).toMatchObject({ case: missed, outcome: "incorrect" });
+      const next = rig.view.prompt!.name;
+      rig.turn(undo(wrong));
+      rig.wait(1000);
+      expect(rig.view).toMatchObject({ phase: "recall", undone: { maybeMistake: false } });
+      interrupt(rig);
+      // It is saved, for its `leadIn`, but it is not what the user did last.
+      expect(rig.ended.at(-1)!.record).toMatchObject({ case: next, outcome: "invalid", moves: [] });
+      expect(rig.view.last!.record).toMatchObject({ case: missed, outcome: "incorrect" });
+      rig.act("resume");
+      if (rig.view.prompt!.name === missed) continue;
+      expect(rig.view.canRetryLast).toBe(true);
+      rig.act("retry-last");
+      expect(rig.view.prompt!.name).toBe(missed);
     }
   });
 

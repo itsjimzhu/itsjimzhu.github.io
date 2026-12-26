@@ -258,7 +258,10 @@ export interface SessionView {
    * "Undone" for a moment from `atMs`. Null once the prompt is gone.
    */
   undone: Undone | null;
-  /** The last attempt that ended. It changes if that one is found to be invalid. */
+  /**
+   * The last attempt that ended, leaving out invalid ones without a turn: the user did
+   * nothing in those. It changes if that one is found to be invalid.
+   */
   last: Ended | null;
   /** Whether "retry-last" would do something: the last attempt was not done, and is not what is asked now. */
   canRetryLast: boolean;
@@ -771,7 +774,8 @@ function end(d: Draft, outcome: AttemptRecord["outcome"], atMs: number, how: How
     },
   };
   d.attempt = null;
-  d.last = attempt;
+  // If a pause or a break ends one before anything was turned, the one before is still the last that was done.
+  if (outcome !== "invalid" || turns.length > 0) d.last = attempt;
   d.pending = [...d.pending, attempt];
   d.outputs.push({ type: "ended", attempt });
   if (outcome === "correct") d.mistakes = [];
