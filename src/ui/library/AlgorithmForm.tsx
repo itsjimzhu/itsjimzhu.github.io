@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Algorithm, LibraryController, PairRow } from "../../app/libraryTypes";
+import { useForm } from "./leaving";
 import { Screen } from "./parts";
 
 interface AlgorithmFormProps {
@@ -21,6 +22,11 @@ export function AlgorithmForm({ library, row, seen: opened, bar, onClose }: Algo
   useEffect(() => box.current?.focus(), []);
 
   const check = useMemo(() => (text.trim() ? actions.checkText(row.case, text) : null), [actions, row.case, text]);
+
+  const { question, close } = useForm(text.trim() !== (seen?.text ?? "").trim(), () => {
+    actions.dismissMessage();
+    onClose();
+  });
 
   async function save() {
     if (!check?.ok) return;
@@ -88,17 +94,16 @@ export function AlgorithmForm({ library, row, seen: opened, bar, onClose }: Algo
       dock={
         <>
           {bar}
-          <div className="lab-actions">
-            <button key="cancel" type="button" onClick={() => {
-              actions.dismissMessage();
-              onClose();
-            }}>
-              Cancel
-            </button>
-            <button key="save" type="submit" form={id} className="lab-primary" disabled={!check?.ok}>
-              Save
-            </button>
-          </div>
+          {question ?? (
+            <div className="lab-actions">
+              <button key="cancel" type="button" onClick={close}>
+                Cancel
+              </button>
+              <button key="save" type="submit" form={id} className="lab-primary" disabled={!check?.ok}>
+                Save
+              </button>
+            </div>
+          )}
         </>
       }
     />

@@ -7,6 +7,7 @@ import {
   addAlgorithm, deleteAlgorithm, editAlgorithm, listAlgorithms, setMainAlgorithm, type NewAlgorithm,
 } from "../src/storage/algorithms";
 import { MAX_MS, MAX_TURNS } from "../src/storage/check";
+import { exportAttemptsCsv } from "../src/storage/csv";
 import { done, transact } from "../src/storage/database";
 import { addAttempt, endSession, listAttempts, listSessions, startSession } from "../src/storage/history";
 import { DEFAULT_SETTINGS, readSettings, saveSettings } from "../src/storage/settings";
@@ -39,7 +40,7 @@ const mains = async (name: string) => (await listAlgorithms(db, name)).filter(({
 describe("settings", () => {
   test("start from the spec's defaults", async () => {
     expect(await readSettings(db)).toEqual({ settings: DEFAULT_SETTINGS, saved: [], damaged: [], problems: [] });
-    expect(DEFAULT_SETTINGS).toMatchObject({ edgeBuffer: "UF", cornerBuffer: "UFR", hold: { top: "U", front: "F" } });
+    expect(DEFAULT_SETTINGS).toMatchObject({ edgeBuffer: "UF", cornerBuffer: "UFR", hold: { top: "U", front: "L" } });
   });
 
   test("are saved separately", async () => {
@@ -83,7 +84,7 @@ describe("settings", () => {
   });
 
   test("are as the page showed them even if it has their fields in another order", async () => {
-    const seen = { ...DEFAULT_SETTINGS, hold: { front: "F", top: "U" } as const };
+    const seen = { ...DEFAULT_SETTINGS, hold: { front: "L", top: "U" } as const };
     expect(await saveSettings(db, { hold: { top: "D", front: "F" } }, seen)).toMatchObject({ ok: true });
     expect(await saveSettings(db, { hold: { top: "F", front: "U" } }, seen)).toMatchObject({ ok: false });
     expect(await saveSettings(db, { hold: { top: "F", front: "U" } }, { ...seen, hold: null as never })).toMatchObject({ ok: false });
@@ -390,6 +391,23 @@ describe("history", () => {
     await expect(addAttempt(db, { ...newAttempt(id), moves: more, moveMs: more.map((_, i) => i) })).rejects.toMatchObject({
       message: expect.stringContaining("more than 10000 turns"),
     });
+  });
+
+  test("attempts with the same time are in the order of their session and number", async () => {
+    const at = "2026-01-31T09:35:00.000Z";
+    const sessions = [await startSession(db, newSession()), await startSession(db, newSession())].map(({ id }) => id).sort();
+    const wanted = sessions.flatMap((sessionId) => [2, 3, 10, 11].map((number) => ({ sessionId, number })));
+    // Saved in another order, and their random ids are in yet another.
+    for (const each of [...wanted].reverse()) await addAttempt(db, { ...newAttempt(each.sessionId), number: each.number, promptedAt: at });
+    const first = await addAttempt(db, { ...newAttempt(sessions[1]), number: 12, promptedAt: "2026-01-31T09:34:59.999Z" });
+    const order = (list: Attempt[]) => list.map(({ sessionId, number }) => ({ sessionId, number }));
+    const all = [{ sessionId: first.sessionId, number: 12 }, ...wanted];
+    expect(order(await listAttempts(db))).toEqual(all);
+    expect(order(await listAttempts(db, { case: AB }))).toEqual(all);
+    expect(order(await listAttempts(db, { sessionId: sessions[0] }))).toEqual(wanted.slice(0, 4));
+    const lines = (await exportAttemptsCsv(db)).csv.trimEnd().split("\r\n").map((line) => line.split(","));
+    const column = (name: string) => lines[0].indexOf(name);
+    expect(lines.slice(1).map((cells) => ({ sessionId: cells[column("sessionId")], number: Number(cells[column("number")]) }))).toEqual(all);
   });
 
   test("saving waits for the disk", async () => {

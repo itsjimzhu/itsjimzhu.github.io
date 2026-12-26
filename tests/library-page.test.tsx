@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The algorithm screens with the real logic and a made-up database. Everything is synthetic.
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { IDBObjectStore } from "fake-indexeddb";
 import { StrictMode } from "react";
@@ -15,6 +15,10 @@ import { readSettings } from "../src/storage/settings";
 import { exportTraining } from "../src/storage/transfer";
 import { findPairs } from "../src/ui/library/search";
 import { AA_BRACKET, AA_TURNED, AB, Aa, Ab, BA, freshBrowser, newAttempt, newSession, open, typed } from "./storage-helpers";
+
+// Finding something by its role takes long with hundreds of rows on the page, and longer on a busy machine.
+configure({ asyncUtilTimeout: 8000 });
+vi.setConfig({ testTimeout: 30_000 });
 
 let cube: KPuzzle;
 let db: IDBDatabase;
@@ -51,7 +55,7 @@ const add = (text: string, name = AB) => addAlgorithm(db, cube, typed(name, text
 const upgradeInAnotherTab = () => open("one", { steps: [...STEPS, () => {}] });
 
 async function show(leave = () => {}) {
-  render(<StrictMode><LibraryPage db={db} leave={leave} /></StrictMode>);
+  render(<StrictMode><LibraryPage db={db} leave={leave} leaveAnyway={leave} beforeLeave={() => () => {}} /></StrictMode>);
   await screen.findByRole("navigation", { name: "Sections" });
   await waitFor(() => expect(rows().length).toBe(378));
 }
@@ -245,7 +249,7 @@ describe("the page", () => {
     vi.spyOn(IDBObjectStore.prototype, "getAll").mockImplementation(() => {
       throw new Error("made up");
     });
-    render(<LibraryPage db={db} leave={() => {}} />);
+    render(<LibraryPage db={db} leave={() => {}} leaveAnyway={() => {}} beforeLeave={() => () => {}} />);
     await seen(/could not be read/);
     expect(button("Reload the page")).toBeTruthy();
   });
@@ -270,7 +274,7 @@ describe("settings", () => {
   test("the usual hold can be confirmed, and only that is saved", async () => {
     await add(Aa);
     await show();
-    await seen(/white on top and green in front. If that is wrong, every pair will be judged wrong/);
+    await seen(/white on top and orange in front. If that is wrong, every pair will be judged wrong/);
     await tap("Check it under Settings");
     await tap("Check or change: how you hold the cube");
     await tap("Yes, this is right");
@@ -285,15 +289,15 @@ describe("settings", () => {
     await tap("Check or change: how you hold the cube");
     const top = within(screen.getByRole("group", { name: "On top" }));
     const front = within(screen.getByRole("group", { name: "In front" }));
-    fireEvent.click(top.getByRole("button", { name: "Green" }));
+    fireEvent.click(top.getByRole("button", { name: "Red" }));
     await seen("! Now choose the colour in front.");
     expect(button("Save").disabled).toBe(true);
-    expect(front.getByRole<HTMLButtonElement>("button", { name: "Blue" }).disabled).toBe(true);
-    fireEvent.click(front.getByRole("button", { name: "Orange" }));
-    await seen("You hold the cube with green on top and orange in front.");
+    expect(front.getByRole<HTMLButtonElement>("button", { name: "Orange" }).disabled).toBe(true);
+    fireEvent.click(front.getByRole("button", { name: "Blue" }));
+    await seen("You hold the cube with red on top and blue in front.");
     await tap("Save");
-    await seen("Green on top and orange in front");
-    expect((await readSettings(db)).settings.hold).toEqual({ top: "F", front: "L" });
+    await seen("Red on top and blue in front");
+    expect((await readSettings(db)).settings.hold).toEqual({ top: "R", front: "B" });
   });
 
   test("a buffer: only the changed one is saved, and says what happens to the algorithms", async () => {

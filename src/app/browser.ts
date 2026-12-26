@@ -4,6 +4,7 @@ import { BluetoothCube } from "../device/bluetooth";
 import type { Clock } from "../device/simulated";
 import { hasLiveCube, hasUnsavedRecording, SmartCubeLab } from "./lab";
 import { createMacStore } from "./macStore";
+import { saveFile } from "./saveFile";
 
 /** Wrapped, because browsers refuse these functions when called on another object. */
 const clock: Clock = {
@@ -11,16 +12,6 @@ const clock: Clock = {
   setTimeout: (callback, delayMs) => window.setTimeout(callback, delayMs),
   clearTimeout: (id) => window.clearTimeout(id),
 };
-
-function saveFile(name: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  // The browser may still be reading it.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
 
 function nextFrame(callback: () => void): () => void {
   const id = requestAnimationFrame(callback);
@@ -45,7 +36,7 @@ export function openLab(cube: KPuzzle): OpenLab {
     createBluetoothCube: () => new BluetoothCube(),
     simulated: { batteryPercent: 80, gyro: { intervalMs: 20 } },
     mac: createMacStore(() => localStorage),
-    saveFile,
+    saveFile: (name, text) => saveFile(name, "application/json", text),
     nextFrame,
   });
   const screen = keepAwake(lab);

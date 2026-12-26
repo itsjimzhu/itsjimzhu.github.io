@@ -358,7 +358,7 @@ class Practice {
   #begin(tracking: Following["tracking"]) {
     this.sessions++;
     const cases = [{ pair: pairOfCase(CASE), algorithmId: null }];
-    this.session = createSession({ cube, cases, settings: DEFAULT_SETTINGS, random: seededRandom(1), tracking });
+    this.session = createSession({ cube, cases, settings: { ...DEFAULT_SETTINGS, hold: WHITE_GREEN }, random: seededRandom(1), tracking });
     this.input({ type: "start", now: this.now });
   }
   input(input: SessionInput) {

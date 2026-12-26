@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { CellNote, LibraryController, PieceKind, SheetReportView } from "../../app/libraryTypes";
+import { useBack } from "./leaving";
 import { FileButton, KIND_TEXT, Problems, Screen, many, useLibrary } from "./parts";
 import type { Tab } from "./LibraryScreens";
 
@@ -17,6 +18,8 @@ interface ImportScreenProps {
 export function ImportScreen({ library, bar, tabs, onSee, onGo }: ImportScreenProps) {
   const { sheet, busy, backup } = useLibrary(library);
   const { actions } = library;
+  // While it is being saved, back does nothing, because that cannot be stopped.
+  useBack(sheet && (() => void (busy || actions.closeSheet())));
   const choose = (text: string, primary = false) => (
     <FileButton key="choose" text={text} label="Sheet file" accept={CSV_TYPES} primary={primary} onFile={(file) => void actions.openSheet(file)} />
   );

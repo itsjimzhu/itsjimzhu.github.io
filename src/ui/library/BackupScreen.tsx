@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { Counts, LibraryController, LoadView, SettingName } from "../../app/libraryTypes";
+import { useBack } from "./leaving";
 import { FileButton, Problems, Question, Screen, listed, many, useLibrary } from "./parts";
 
 const SETTING_TEXT: Record<SettingName, string> = { edgeBuffer: "edge buffer", cornerBuffer: "corner buffer", lettering: "letters", hold: "hold" };
@@ -24,6 +25,12 @@ export function BackupScreen({ library, bar, tabs }: BackupScreenProps) {
   const { actions } = library;
   const [replacing, setReplacing] = useState(false);
   const { counts, saved, load } = backup;
+  let close: (() => void) | null = null;
+  if (load && replacing) close = () => setReplacing(false);
+  // While it is being loaded, back does nothing, because that cannot be stopped.
+  else if (load) close = () => void (busy || actions.closeBackup());
+  else if (saved && !saved.seen) close = () => actions.closeFile();
+  useBack(close);
   const choose = (text: string) => (
     <FileButton key="load" text={text} label="Backup file" accept=".json,application/json" onFile={(file) => {
       setReplacing(false);

@@ -118,6 +118,8 @@ test("the page gives the export date, the WCA notice and the number of events", 
   );
   expect(text).toContain(`every current WCA event. There were ${totals.events} on ${date}.`);
   expect(text).toContain(`the final of all ${totals.events} events.`);
+  expect(text).toContain("Face Turning Octahedron (FTO) counts from 2 January 2027, when it becomes an official event.");
+  expect(text.includes("This table is from before that.")).toBe(exportDate < "2027-01-02");
 });
 
 test("a search updates the tier links, and hides tiers with no matches", () => {

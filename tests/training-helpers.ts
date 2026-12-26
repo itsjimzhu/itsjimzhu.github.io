@@ -61,6 +61,7 @@ export function afterPair(cube: KPuzzle, start: CubeState, { buffer, first, seco
 
 export interface RigOptions {
   cases: readonly string[];
+  /** The hold is white on top and green in front unless given, as for `turnsOf`. */
   settings?: Partial<TrainingSettings>;
   seed?: number;
   start?: CubeState;
@@ -93,7 +94,7 @@ export class Rig {
     this.session = createSession({
       cube,
       cases: options.cases.map((name) => ({ pair: pairOfCase(name), algorithmId: options.algorithmId ?? null })),
-      settings: { ...DEFAULT_SETTINGS, ...options.settings },
+      settings: { ...DEFAULT_SETTINGS, hold: WHITE_GREEN, ...options.settings },
       random: seededRandom(options.seed ?? 1),
       tracking: this.tracking,
     });
