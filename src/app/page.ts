@@ -4,6 +4,7 @@
  */
 import type { KPuzzle } from "../cube/state";
 import type { SmartCubeLab } from "./lab";
+import type { PageName } from "./pages";
 
 /** The ways out. These functions stay the same ones for as long as the app is open. */
 export interface PageExit {
@@ -11,6 +12,11 @@ export interface PageExit {
   leave(): void;
   /** Goes without asking. For the button that answers the page's own question. */
   leaveAnyway(): void;
+  /**
+   * Shows another page in place of this one, without asking. Back then leads home. `detail` goes
+   * into the address after a slash: see `detailHere` in pages.ts.
+   */
+  goTo(page: PageName, detail?: string): void;
   /**
    * `check` is called when the user is about to leave, by the back gesture, `leave` or another
    * address. Return true to let him go. To keep him, return false after closing what is open,

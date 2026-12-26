@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { loadCube } from "../../cube/state";
 import { askToKeepData } from "../../storage/database";
 import { LibraryScreens } from "../../ui/library/LibraryScreens";
+import { detailOf } from "../adding/wanted";
 import type { DatabaseParts, PageExit } from "../page";
 import { saveFile } from "../saveFile";
 import { Library } from "./controller";
 
 /** Algorithms, sheet import, settings and backups. It needs no cube. */
-export function LibraryPage({ db, leave, leaveAnyway, beforeLeave }: DatabaseParts & PageExit) {
+export function LibraryPage({ db, leave, leaveAnyway, goTo, beforeLeave }: DatabaseParts & PageExit) {
   const [library, setLibrary] = useState<Library | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -42,7 +43,10 @@ export function LibraryPage({ db, leave, leaveAnyway, beforeLeave }: DatabasePar
     };
   }, [db]);
 
-  if (library) return <LibraryScreens library={library} leaveAnyway={leaveAnyway} beforeLeave={beforeLeave} />;
+  if (library) {
+    const addOnCube = (name: string | null) => goTo("add", name === null ? undefined : detailOf(name));
+    return <LibraryScreens library={library} leaveAnyway={leaveAnyway} beforeLeave={beforeLeave} addOnCube={addOnCube} />;
+  }
   return (
     <main>
       <h1>Algorithms</h1>

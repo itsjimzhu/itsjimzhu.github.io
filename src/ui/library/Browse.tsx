@@ -15,10 +15,11 @@ interface BrowseProps {
   onGo: (tab: Tab) => void;
   bar: ReactNode;
   tabs: ReactNode;
+  addOnCube: (name: string | null) => void;
 }
 
 /** The list of pairs, and one pair when it is open. The list stays in the page, so it keeps its place. */
-export function Browse({ library, hidden, kind, onKind, onGo, bar, tabs }: BrowseProps) {
+export function Browse({ library, hidden, kind, onKind, onGo, bar, tabs, addOnCube }: BrowseProps) {
   const state = useLibrary(library);
   const [typed, setTyped] = useState("");
   const [onlyWithout, setOnlyWithout] = useState(false);
@@ -57,6 +58,9 @@ export function Browse({ library, hidden, kind, onKind, onGo, bar, tabs }: Brows
         panel={
           <section className="lab-panel" ref={panel} aria-label={`${KIND_TEXT[kind]}, pairs`}>
             <Notice library={library} state={state} onGo={onGo} />
+            <button type="button" onClick={() => addOnCube(null)}>
+              Add one by doing it on the cube
+            </button>
             {why && <p role="status">{why}</p>}
             <Rows rows={rows} onOpen={setOpen} />
             {list.elsewhere > 0 && (
@@ -109,7 +113,7 @@ export function Browse({ library, hidden, kind, onKind, onGo, bar, tabs }: Brows
           </>
         }
       />
-      {!hidden && row && <PairScreen key={row.case} library={library} row={row} buffer={list.buffer} bar={bar} onBack={closePair} />}
+      {!hidden && row && <PairScreen key={row.case} library={library} row={row} buffer={list.buffer} bar={bar} onBack={closePair} addOnCube={addOnCube} />}
     </>
   );
 }

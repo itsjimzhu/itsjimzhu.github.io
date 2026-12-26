@@ -6,7 +6,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "../src/app/App";
 import * as browser from "../src/app/browser";
-import { usePages } from "../src/app/pages";
+import { detailHere, usePages } from "../src/app/pages";
 import { loadCube } from "../src/cube/state";
 import { DATABASE_NAME, StorageError } from "../src/storage/database";
 import { FakeBluetooth } from "./fake-browser";
@@ -49,7 +49,7 @@ const homeOf = (page: string) => ({ lab: "Home, leave the Lab", algorithms: "Hom
 const ready = async (page: Coming) => {
   if (page === "algorithms") return void (await screen.findByRole("navigation", { name: "Sections" }));
   // There are no algorithms saved here.
-  await screen.findByText(page === "practice" ? /There are no algorithms for corners yet/ : "This page is not ready yet.");
+  await screen.findByText(page === "practice" ? /There are no algorithms for corners yet/ : /It does not have to be solved/);
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(TITLES[page]);
 };
 const arrive = (page: "lab" | Coming) => (page === "lab" ? lab() : ready(page));
@@ -157,12 +157,16 @@ describe("getting to a page and back", () => {
     expect(back).toHaveBeenCalledTimes(1);
   });
 
-  test("home links to practice first, and to no page that is not ready", async () => {
+  test("home links to every page, practice first", async () => {
     show();
     await home();
-    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["#practice", "#algorithms", "#lab", "./mollerz.html"]);
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["#practice", "#add", "#algorithms", "#lab", "./mollerz.html"]);
     fireEvent.click(screen.getByRole("link", { name: "Practise 3-style" }));
     await ready("practice");
+    history.back();
+    await home();
+    fireEvent.click(screen.getByRole("link", { name: "Add an algorithm" }));
+    await ready("add");
     history.back();
     await home();
     fireEvent.click(screen.getByRole("link", { name: "Algorithms" }));
@@ -191,6 +195,22 @@ describe("beforeLeave", () => {
     mayGo = true;
     act(() => result.current.leave());
     await waitFor(() => expect(result.current.page).toBe("home"));
+  });
+
+  test("goTo puts another page in place of this one, asks nobody, and back leads home", async () => {
+    const { result } = renderHook(() => usePages(always));
+    act(() => result.current.open("algorithms"));
+    result.current.beforeLeave(() => false);
+    const { length } = history;
+    act(() => result.current.goTo("add", "UFR-UBL-FDR"));
+    expect([result.current.page, location.hash, detailHere(), history.length]).toEqual(["add", "#add/UFR-UBL-FDR", "UFR-UBL-FDR", length]);
+    act(() => result.current.goTo("practice"));
+    expect([result.current.page, detailHere()]).toEqual(["practice", null]);
+    act(() => result.current.leaveAnyway());
+    await waitFor(() => expect(result.current.page).toBe("home"));
+    // Nothing to replace there.
+    act(() => result.current.goTo("add"));
+    expect(result.current.page).toBe("home");
   });
 
   test("leaveAnyway asks nobody", async () => {
@@ -594,7 +614,7 @@ describe("the saved data", () => {
     });
     await screen.findByText(/connection to the saved data was closed/);
     button("Reload the page");
-    expect(screen.queryByText("This page is not ready yet.")).toBeNull();
+    expect(screen.queryByText(/There are no algorithms for corners yet/)).toBeNull();
     tap("Home");
     await home();
     address("algorithms");

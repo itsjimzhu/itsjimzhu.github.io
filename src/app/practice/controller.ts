@@ -310,7 +310,7 @@ const sameChips = (old: readonly PairChip[], now: readonly PairChip[]) =>
   old.length === now.length && old.every((each, i) => each === now[i]) ? old : now;
 
 /** A damaged or missing lettering is read as the usual one, so this always works. */
-function letteringOf({ settings }: SettingsRead): Lettering {
+export function letteringOf({ settings }: SettingsRead): Lettering {
   const result = readLettering(settings.lettering);
   const usual = readLettering(DEFAULT_SAVED.lettering);
   if (result.ok) return result.lettering;

@@ -41,7 +41,7 @@ function Preview() {
   }, []);
   const close = () => setOpen(false);
   // There is no back gesture here: see tests/library-leaving.test.tsx for that.
-  if (db && open) return <LibraryPage db={db} leave={close} leaveAnyway={close} beforeLeave={() => () => {}} />;
+  if (db && open) return <LibraryPage db={db} leave={close} leaveAnyway={close} goTo={close} beforeLeave={() => () => {}} />;
   return (
     <main>
       <h1>Algorithms preview</h1>
