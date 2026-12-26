@@ -399,7 +399,8 @@ describe("CSV", () => {
   // Much looser than the real times, because the tests share the processor.
   test("a sheet with too many moves is refused quickly", () => {
     const { result, ms } = timed(filled(39, "((R U)125)2"));
-    expect(result).toEqual({ ok: false, message: `Written out in full, this sheet has more than ${MAX_SHEET_MOVES} moves.` });
+    // Only the message, because printing the whole report on failure takes minutes.
+    expect(result.ok ? "accepted" : result.message).toBe(`Written out in full, this sheet has more than ${MAX_SHEET_MOVES} moves.`);
     expect(ms).toBeLessThan(2000);
   });
 
