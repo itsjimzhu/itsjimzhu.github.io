@@ -283,6 +283,18 @@ export const scenarios = {
     ...recording({ status: "stopped", endState: now, exported: true }),
     message: { id: 3, kind: "info", text: "Saved to your downloads." },
   },
+  "recording-not-clean": {
+    ...recording({ status: "stopped", endState: now }),
+    message: {
+      id: 4,
+      kind: "problem",
+      text:
+        "The file was made, but it is not a full copy, so the recording is kept here too. " +
+        'Event 12: "deviceMs" must be a number, not NaN. It was left empty. ' +
+        'Event 40: "deviceSerial" must be a whole number, not NaN. It was left empty. ' +
+        'Event 41: "percent" must be a number, not NaN. The event was left out. There is more like this.',
+    },
+  },
   "replay-paused": replay({}),
   "replay-playing": replay({ status: "playing", speed: 2, position: 1500, positionMs: 30100 }),
   "replay-finished": replay({ status: "finished", position: 3712, positionMs: 74200 }),

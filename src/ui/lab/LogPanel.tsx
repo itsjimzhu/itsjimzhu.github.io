@@ -61,9 +61,9 @@ const MoveRow = memo(function MoveRow({ event }: { event: MoveEvent }) {
         {event.move}
         {event.hostMoveMs === null && <small> late</small>}
       </th>
-      <td>{event.deviceSerial ?? "none"}</td>
-      <td>{formatClock(event.deviceMs)}</td>
-      <td>{formatClock(event.hostReceivedMs)}</td>
+      <td data-name="Serial">{event.deviceSerial ?? "none"}</td>
+      <td data-name="Cube clock, s">{formatClock(event.deviceMs)}</td>
+      <td data-name="Received, s">{formatClock(event.hostReceivedMs)}</td>
     </tr>
   );
 });
