@@ -1,5 +1,6 @@
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { LibraryController, LibraryState, PairRow, PieceKind } from "../../app/libraryTypes";
+import { useBack } from "./leaving";
 import { PairScreen } from "./PairScreen";
 import { Choices, KIND_TEXT, Screen, many, useLibrary } from "./parts";
 import { findPairs } from "./search";
@@ -32,6 +33,12 @@ export function Browse({ library, hidden, kind, onKind, onGo, bar, tabs }: Brows
   );
   const panel = useRef<HTMLElement>(null);
   const row = open === null ? undefined : list.rows.find((each) => each.case === open);
+
+  const closePair = () => {
+    library.actions.dismissMessage();
+    setOpen(null);
+  };
+  useBack(!hidden && row ? closePair : null);
 
   /** From the top for a new search. Not when coming back from a pair. */
   const top = () => panel.current?.scrollTo?.(0, 0);
@@ -102,10 +109,7 @@ export function Browse({ library, hidden, kind, onKind, onGo, bar, tabs }: Brows
           </>
         }
       />
-      {!hidden && row && <PairScreen key={row.case} library={library} row={row} buffer={list.buffer} bar={bar} onBack={() => {
-        library.actions.dismissMessage();
-        setOpen(null);
-      }} />}
+      {!hidden && row && <PairScreen key={row.case} library={library} row={row} buffer={list.buffer} bar={bar} onBack={closePair} />}
     </>
   );
 }

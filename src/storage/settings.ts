@@ -7,12 +7,12 @@ import { checkSetting, resultOf, same } from "./check";
 import { done, transact } from "./database";
 import { SETTING_NAMES, type Result, type SettingName, type Settings } from "./types";
 
-/** As in docs/SPEC.md. The hold is white on top and green in front. */
+/** As in docs/SPEC.md. The hold is the owner's: white on top and orange in front. */
 export const DEFAULT_SETTINGS: Settings = {
   edgeBuffer: "UF",
   cornerBuffer: "UFR",
   lettering: DEFAULT_SCHEME,
-  hold: { top: "U", front: "F" },
+  hold: { top: "U", front: "L" },
 };
 
 export interface SettingRow {

@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { CubeConnection } from "../ui/lab/CubeConnection";
 import { DOUBLE_TAP_MS } from "../ui/lab/taps";
 import { DeploymentCheck } from "../ui/DeploymentCheck";
 import { ComingPage } from "./ComingPage";
+import { HomeCube } from "./HomeCube";
 import { LabPage } from "./LabPage";
+import { LibraryPage } from "./library/LibraryPage";
 import { NeedsCube, NeedsDatabase } from "./Needs";
 import { usePages, type PageName, type Pages } from "./pages";
 import { PracticePage } from "./practice/PracticePage";
@@ -31,7 +33,7 @@ export function App() {
 
   switch (page) {
     case "home":
-      return <Home pages={pages} />;
+      return <Home pages={pages} shared={shared} />;
     case "lab":
       return (
         <NeedsCube shared={shared} title="Smart Cube Lab" leave={leave}>
@@ -41,8 +43,7 @@ export function App() {
     case "algorithms":
       return (
         <NeedsDatabase shared={shared} title="Algorithms" leave={leave}>
-          {/* SC-005B: <LibraryPage db={db} leave={leave} /> */}
-          {(_db) => <ComingPage title="Algorithms" leave={leave} />}
+          {(db) => <LibraryPage db={db} {...exit} />}
         </NeedsDatabase>
       );
     case "practice":
@@ -75,11 +76,15 @@ export function App() {
   }
 }
 
-function Home({ pages }: { pages: Pages }) {
-  /** The second tap of a double tap on another page lands here, and was not meant for this one. */
+function Home({ pages, shared }: { pages: Pages; shared: Shared }) {
+  const { cube } = useSyncExternalStore(shared.subscribe, shared.getState);
+  /** When Disconnect was tapped. The links then move up to where it was. */
+  const disconnectedAt = useRef(-Infinity);
+
+  /** The second tap of a double tap, on another page or on Disconnect, was not meant for what is here now. */
   function dropSecondTap(event: MouseEvent) {
     // `detail` is 0 for a key press.
-    if (event.detail === 0 || performance.now() - pages.arrivedHomeAt() > DOUBLE_TAP_MS) return;
+    if (event.detail === 0 || performance.now() - Math.max(pages.arrivedHomeAt(), disconnectedAt.current) > DOUBLE_TAP_MS) return;
     event.preventDefault();
     event.stopPropagation();
   }
@@ -94,12 +99,19 @@ function Home({ pages }: { pages: Pages }) {
   return (
     <main onClickCapture={dropSecondTap}>
       <h1>Smart Cube Trainer</h1>
+      {cube && <HomeCube lab={cube.lab} onDisconnect={() => (disconnectedAt.current = performance.now())} />}
       <p>
         <a className="big-link" href="#practice" onClick={open("practice")}>
           Practise 3-style
         </a>
       </p>
       <p>Do letter pairs on your cube, one after another.</p>
+      <p>
+        <a className="big-link" href="#algorithms" onClick={open("algorithms")}>
+          Algorithms
+        </a>
+      </p>
+      <p>Import your sheets, look up and edit algorithms, set how you hold the cube, and save a backup.</p>
       <p>
         <a className="big-link" href="#lab" onClick={open("lab")}>
           Open the Smart Cube Lab

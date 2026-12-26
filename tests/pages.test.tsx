@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The pages of the app, and what stays the same between them. The cube, its address and all data are made up.
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { IDBFactory } from "fake-indexeddb";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -11,6 +11,10 @@ import { loadCube } from "../src/cube/state";
 import { DATABASE_NAME, StorageError } from "../src/storage/database";
 import { FakeBluetooth } from "./fake-browser";
 import { FAKE_MAC, FakeGanCube } from "./fake-gan-cube";
+
+// Finding something by its role takes long with hundreds of rows on the page, and longer on a busy machine.
+configure({ asyncUtilTimeout: 8000 });
+vi.setConfig({ testTimeout: 30_000 });
 
 const puzzle = await loadCube();
 
@@ -40,7 +44,10 @@ const lab = () => screen.findByRole("navigation", { name: "Lab sections" });
 const TITLES = { practice: "Practice", algorithms: "Algorithms", add: "Add an algorithm" };
 type Coming = keyof typeof TITLES;
 const COMING = Object.keys(TITLES) as Coming[];
+/** What the page's Home button is called. */
+const homeOf = (page: string) => ({ lab: "Home, leave the Lab", algorithms: "Home, leave Algorithms" })[page] ?? "Home";
 const ready = async (page: Coming) => {
+  if (page === "algorithms") return void (await screen.findByRole("navigation", { name: "Sections" }));
   // There are no algorithms saved here.
   await screen.findByText(page === "practice" ? /There are no algorithms for corners yet/ : "This page is not ready yet.");
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(TITLES[page]);
@@ -95,7 +102,7 @@ describe("getting to a page and back", () => {
     expect(location.hash).toBe("");
     history.forward();
     await arrive(page);
-    tap(page === "lab" ? "Home, leave the Lab" : "Home");
+    tap(homeOf(page));
     await home();
     expect(location.hash).toBe("");
     expect(history.length).toBe(length + 1);
@@ -153,9 +160,16 @@ describe("getting to a page and back", () => {
   test("home links to practice first, and to no page that is not ready", async () => {
     show();
     await home();
-    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["#practice", "#lab", "./mollerz.html"]);
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["#practice", "#algorithms", "#lab", "./mollerz.html"]);
     fireEvent.click(screen.getByRole("link", { name: "Practise 3-style" }));
     await ready("practice");
+    history.back();
+    await home();
+    fireEvent.click(screen.getByRole("link", { name: "Algorithms" }));
+    await ready("algorithms");
+    expect(location.hash).toBe("#algorithms");
+    history.back();
+    await home();
   });
 });
 
@@ -263,8 +277,10 @@ describe("one cube for all pages", () => {
     await openLab();
     await connect();
     act(() => cube.turn("R"));
+    let from = "lab";
     for (const page of COMING) {
-      tap(page === COMING[0] ? "Home, leave the Lab" : "Home");
+      tap(homeOf(from));
+      from = page;
       await home();
       address(page);
       await ready(page);
@@ -281,6 +297,47 @@ describe("one cube for all pages", () => {
     expect(opened).toHaveLength(1);
     tap("Disconnect");
     await waitFor(() => expect(cube.gatt.connected).toBe(false));
+  });
+
+  test("home says that it is connected, and can disconnect it", async () => {
+    const { cube } = useCube();
+    show();
+    await home();
+    expect(screen.queryByText(/cube is/)).toBeNull();
+    await openLab();
+    // A simulated one is not a cube to disconnect here, and ends with the Lab.
+    tap("Use simulated cube");
+    await waitFor(() => button("Disconnect"));
+    tap("Home, leave the Lab");
+    await home();
+    await pause(20);
+    expect(screen.queryByText(/cube is/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Disconnect" })).toBeNull();
+    await openLab();
+    await connect();
+    tap("Home, leave the Lab");
+    await home();
+    expect((await screen.findByText("✓ Your cube is connected.")).getAttribute("role")).toBe("status");
+    const now = vi.spyOn(performance, "now").mockReturnValue(performance.now() + 1000);
+    fireEvent.click(button("Disconnect"), { detail: 1 });
+    // The links have moved up to where the button was.
+    fireEvent.click(screen.getByRole("link", { name: "Algorithms" }), { detail: 2 });
+    expect(location.hash).toBe("");
+    now.mockRestore();
+    await screen.findByText("Your cube is disconnected.");
+    expect(screen.queryByRole("button", { name: "Disconnect" })).toBeNull();
+    await waitFor(() => expect(cube.gatt.connected).toBe(false));
+  });
+
+  test("home notices when the connection is lost", async () => {
+    const { cube } = useCube();
+    show();
+    await openLab();
+    await connect();
+    tap("Home, leave the Lab");
+    await screen.findByText("✓ Your cube is connected.");
+    act(() => cube.gatt.disconnect());
+    await screen.findByText("Your cube is disconnected.");
   });
 
   test("closing the app lets go of it", async () => {
@@ -401,7 +458,7 @@ test("the screen is kept awake only on pages that use the cube", async () => {
     await waitFor(() => expect(held).toBe(count));
     await pause(20);
     expect(held).toBe(count);
-    tap("Home");
+    tap(homeOf(page));
     await home();
   }
   await waitFor(() => expect(held).toBe(0));
@@ -452,7 +509,7 @@ test("no listener, timer or request is left after leaving a page, or doubled aft
       address(page);
       await pass(100);
       expect(screen.queryByRole("link", { name: "Open the Smart Cube Lab" })).toBeNull();
-      tap(page === "lab" ? "Home, leave the Lab" : "Home");
+      tap(homeOf(page));
       await pass(100);
     }
     expect(await measure(), page).toEqual(before);
@@ -476,7 +533,7 @@ describe("the saved data", () => {
     for (const page of [...COMING, ...COMING]) {
       address(page);
       await ready(page);
-      tap("Home");
+      tap(homeOf(page));
       await home();
     }
     expect(open).toHaveBeenCalledTimes(1);
@@ -496,10 +553,10 @@ describe("the saved data", () => {
     history.replaceState(null, "", "/#algorithms");
     render(<App />);
     expect((await screen.findByText(/not letting the app save data/)).closest("[role=alert]")).not.toBeNull();
-    expect(screen.queryByText("This page is not ready yet.")).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull();
     tap("Try again");
     await ready("algorithms");
-    tap("Home");
+    tap("Home, leave Algorithms");
     await openLab();
     tap("Use simulated cube");
     await waitFor(() => button("Disconnect"));

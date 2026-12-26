@@ -21,6 +21,7 @@ import { pairLetters, readLettering, type Lettering } from "../algs/lettering";
 import { pairOf } from "./cases";
 import { checkAttempt, checkSession, resultOf } from "./check";
 import { done, transact } from "./database";
+import { oldestFirst } from "./history";
 import { settingsFrom, type SettingRow } from "./settings";
 import type { Attempt, Session, Settings } from "./types";
 
@@ -106,7 +107,7 @@ export async function exportAttemptsCsv(db: IDBDatabase): Promise<AttemptsCsv> {
   const sessions = new Map(good(sessionRows, "sessions", checkSession).map((session) => [session.id, session]));
   const savedSessions = new Set(sessionRows.map(({ id }) => id));
   const attempts = good(attemptRows, "attempts", checkAttempt);
-  attempts.sort((a, b) => (a.promptedAt < b.promptedAt ? -1 : a.promptedAt > b.promptedAt ? 1 : 0));
+  attempts.sort(oldestFirst);
 
   let missing = 0;
   const rows = attempts.map((attempt) => {

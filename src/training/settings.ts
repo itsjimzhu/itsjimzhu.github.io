@@ -26,8 +26,8 @@ export interface TrainingSettings extends TrainerSettings {
 }
 
 export const DEFAULT_SETTINGS: TrainingSettings = {
-  // White on top and green in front. The owner has not confirmed it.
-  hold: { top: "U", front: "F" },
+  // White on top and orange in front, confirmed by the owner. L is orange, because F is green.
+  hold: { top: "U", front: "L" },
   restMs: 150,
   judgeMs: 1000,
   judgeRepeatedMs: 1500,

@@ -45,7 +45,7 @@ Read the comments in these files before building against them. Changing one affe
 - `NeedsCube` and `NeedsDatabase` give a page its parts, or say why it cannot have them. If the browser closes the database, `NeedsDatabase` replaces the page with a request to reload. The Lab does not use it.
 - When a page is left, `leavePage()` on the controller keeps a connected Bluetooth cube and drops the rest: a recording, a replay, the simulated cube, an attempt to connect, and a forgotten pause of the checks. So a replay or simulated cube never reaches another page, and a recording is never open outside the Lab.
 - The regular checks go on while a cube is connected, whatever the page. The screen is kept awake only on pages that use the cube.
-- Any other page than the Lab shows the connection with `src/ui/lab/CubeConnection.tsx`.
+- A page that uses the cube, other than the Lab, shows the connection with `src/ui/lab/CubeConnection.tsx`. Home only says that a cube is connected, with Disconnect (`src/app/HomeCube.tsx`).
 - `mollerz.html` is a separate page, so opening it closes the app and disconnects the cube.
 
 ## Data flow
@@ -73,7 +73,7 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
   - Call `resume()` when the attempt ends, fails or its screen closes. Until then nothing else notices a lost turn.
 - A recording is confirmed the same way at its start and end, for up to a second each. See `startChecked` and `endChecked` in `src/app/types.ts`.
 - The cube's address is kept only by `src/app/macStore.ts`, in this browser. It reaches the device and the address prompt, and never `LabState`, an event or a file.
-- `src/app/lab.ts` is the controller. `src/app/browser.ts` gives it the real browser: timers, downloads, the screen lock, and a warning before an unsaved recording is lost.
+- `src/app/lab.ts` is the controller. `src/app/browser.ts` gives it the real browser: timers, downloads (`src/app/saveFile.ts`, which the algorithm screens use too), the screen lock, and a warning before an unsaved recording is lost.
 - A replay delivers recorded events unchanged, and tracking starts from the capture's `startState` and `device`. So the same capture always gives the same result.
 
 ## Cube state
@@ -125,6 +125,7 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 - A setting is saved only when the user chooses it. Pass `saveSettings` only what they changed. An export names the chosen ones in `settingsChosen`, and an import ignores the rest, so one device's defaults never replace another's choice.
 - `saveSettings` and `editAlgorithm` also take what the page was showing, and refuse if that has changed since, so an old tab cannot undo a newer change.
 - A saved algorithm with `endsTurned`, and the cells in a sheet preview's `endsTurned`, leave the whole cube turned: warn about them.
+- Lists of attempts and the CSV use `oldestFirst` in `history.ts`: by time, then by session and `number`, because two prompts can have the same time.
 - An attempt's `algorithmId` can point to an algorithm that has been deleted. A merge that keeps this device's copy of an algorithm points the imported attempts to it.
 - `check.ts` limits an attempt or algorithm to `MAX_TURNS` turns and a time to a year, and `transfer.ts` limits a file to `MAX_FILE_LENGTH`. The trainer must end an attempt before it passes the first limit, or it cannot be saved.
 - Turns are saved by colour, as the cube reports them. Algorithms from the cube carry their hold, and attempts use the hold in their session's settings.
@@ -137,10 +138,11 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 
 ## Algorithm screens
 
-`LibraryPage` in `src/app/library/` takes an open database and `leave`, and needs no cube. `controller.ts` there does all reading, checking and saving. The screens in `src/ui/library/` only render its state, and use the Lab's styles and double-tap guard.
+`LibraryPage` in `src/app/library/` takes an open database and the ways out, and needs no cube. `controller.ts` there does all reading, checking and saving. The screens in `src/ui/library/` only render its state, and use the Lab's styles and double-tap guard.
 
 - After every change, and whenever the page is looked at again, everything is read from the database again, so another tab's changes show up. A change is refused if what it is about is no longer as it was on the screen.
 - `LibraryPage` notices by itself when its database is closed, and then only offers a reload.
+- `src/ui/library/leaving.tsx` decides what back and Home do. Whatever opens over the list or tabs calls `useBack`, and a form calls `useForm`, which asks before typed text is lost and makes the browser ask before a reload. The one opened last is closed first. Home does not close things one by one: it leaves, after that question if it is needed. If the browser closes the database, the text is lost, because nothing can be saved any more.
 - When the last backup was made is in `localStorage`, not in the database, because it is about this browser. A backup counts only once the user says that the file arrived.
 - Rows of the list that are off the screen are not drawn (`content-visibility`). Keep `PairRow` objects the same when nothing changed, or every row is rendered again.
 - `npm run build:library-preview` builds the page by itself, with made-up algorithms to fill it. They are made by a search in `preview/madeUp.ts`: never put real ones there.

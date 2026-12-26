@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { Algorithm, LibraryController, PairRow } from "../../app/libraryTypes";
 import { AlgorithmForm } from "./AlgorithmForm";
+import { useBack } from "./leaving";
 import { Question, Screen, Title } from "./parts";
 
 const SOURCE = { sheet: "From your sheet", typed: "Typed", cube: "Done on the cube" } as const;
@@ -19,6 +20,7 @@ export function PairScreen({ library, row, buffer, bar, onBack }: PairScreenProp
   const [form, setForm] = useState<{ seen: Algorithm | null } | null>(null);
   const [deleting, setDeleting] = useState<Algorithm | null>(null);
   const { letters, algorithms, main } = row;
+  useBack(deleting && (() => setDeleting(null)));
 
   if (form) return <AlgorithmForm library={library} row={row} seen={form.seen} bar={bar} onClose={() => setForm(null)} />;
 

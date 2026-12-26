@@ -2,27 +2,12 @@ import { useEffect, useState } from "react";
 import { loadCube } from "../../cube/state";
 import { askToKeepData } from "../../storage/database";
 import { LibraryScreens } from "../../ui/library/LibraryScreens";
+import type { DatabaseParts, PageExit } from "../page";
+import { saveFile } from "../saveFile";
 import { Library } from "./controller";
 
-export interface LibraryPageProps {
-  /** Open. The page never closes it. */
-  db: IDBDatabase;
-  /** Goes to the app's home. */
-  leave: () => void;
-}
-
-function saveFile(name: string, type: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  // The browser may still be reading it.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
-
 /** Algorithms, sheet import, settings and backups. It needs no cube. */
-export function LibraryPage({ db, leave }: LibraryPageProps) {
+export function LibraryPage({ db, leave, leaveAnyway, beforeLeave }: DatabaseParts & PageExit) {
   const [library, setLibrary] = useState<Library | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -57,7 +42,7 @@ export function LibraryPage({ db, leave }: LibraryPageProps) {
     };
   }, [db]);
 
-  if (library) return <LibraryScreens library={library} leave={leave} />;
+  if (library) return <LibraryScreens library={library} leaveAnyway={leaveAnyway} beforeLeave={beforeLeave} />;
   return (
     <main>
       <h1>Algorithms</h1>

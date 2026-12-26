@@ -5,6 +5,7 @@ import { BackupScreen } from "./BackupScreen";
 import { Browse } from "./Browse";
 import { useVisibleHeight } from "./height";
 import { ImportScreen } from "./ImportScreen";
+import { LeavingProvider, useGoHome, type LibraryExit } from "./leaving";
 import { MessageBar, many, useLibrary } from "./parts";
 import { SettingsScreen } from "./SettingsScreen";
 import "../lab/lab.css";
@@ -17,7 +18,17 @@ export type Tab = keyof typeof TABS;
  * Algorithms, sheet import, settings and backups. It fills the height of the screen, so
  * give it the whole page. What is tapped often is at the bottom, within reach of a thumb.
  */
-export function LibraryScreens({ library, leave }: { library: LibraryController; leave: () => void }) {
+export function LibraryScreens({ library, leaveAnyway, beforeLeave }: { library: LibraryController } & LibraryExit) {
+  const { status } = useLibrary(library);
+  return (
+    <LeavingProvider leaveAnyway={leaveAnyway} beforeLeave={beforeLeave} active={status !== "closed"}>
+      <Sections library={library} />
+    </LeavingProvider>
+  );
+}
+
+function Sections({ library }: { library: LibraryController }) {
+  const goHome = useGoHome();
   const [tab, setTab] = useState<Tab>("algorithms");
   const [kind, setKind] = useState<PieceKind>("corner");
   const { status, trouble, message, busy, pairs, backup } = useLibrary(library);
@@ -52,7 +63,7 @@ export function LibraryScreens({ library, leave }: { library: LibraryController;
                 <p>{busy ? "Working…" : `${many(backup.counts.algorithms, "algorithm")} saved. ${many(without, "pair")} without one.`}</p>
               )}
             </div>
-            <button type="button" aria-label="Home, leave Algorithms" onClick={leave}>
+            <button type="button" aria-label="Home, leave Algorithms" onClick={goHome}>
               <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
                 <path d="M3 11.5 12 4l9 7.5M6 9.5V20h12V9.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" />
               </svg>
@@ -110,7 +121,7 @@ export function LibraryScreens({ library, leave }: { library: LibraryController;
               <button type="button" className="lab-primary" autoFocus onClick={() => library.actions.reload()}>
                 Reload the page
               </button>
-              <button type="button" onClick={leave}>
+              <button type="button" onClick={goHome}>
                 Home
               </button>
             </div>

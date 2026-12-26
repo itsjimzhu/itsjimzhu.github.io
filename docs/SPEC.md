@@ -30,6 +30,11 @@ solving the cube. (Handover)
 ### Interface
 - Usable one-handed in portrait, with prompts readable at a glance. (Handover)
 - Colourblind-friendly: prefer blue/orange, and never rely on red versus green alone. Pair colour with text or icons. (Handover)
+- The back gesture first closes what is open on a page, and typed text that can still be saved is not lost without a question, also on a reload. (Default)
+- The cube stays connected on every page until the user disconnects it, connects another or closes the app. (Default)
+- The home page says when a cube is connected, and can disconnect it. (Default)
+- The simulated cube and replays exist only in the Lab, and end when it is left. (Default)
+- The screen is kept awake only on pages that use the cube. (Default)
 
 ### Training
 - Judge attempts by the full cube state, not by matching move notation, so any correct algorithm counts. (Handover)
@@ -43,9 +48,16 @@ solving the cube. (Handover)
 - A new algorithm or commutator can be added to training by doing it on the smart cube. The app notes the moves and saves them. (Confirmed)
   - The app works out the pair from the start and end states, and saves only after the user confirms. It saves nothing if moves may have been missed. (Default)
   - The face turns the cube reported are the saved record. Any slice, wide-move or bracket notation shown with them must have the same effect. (Default)
+  - A commutator that the app suggests may be worded differently from how the owner would write it. (Confirmed)
 - Buffers and lettering are settings, with the values above as defaults. (Default)
-- The hold, meaning the colours on top and in front, is a setting. The cube reports turns by colour, so pairs can only be judged in a known hold. The starting value is white on top and green in front until the owner says otherwise. (Default)
-- An attempt is accepted at the first exact match. After a pause it may also be judged from the paused state, and is then marked as recovered. (Default)
+- The owner holds the cube with white on top and orange in front. (Confirmed)
+  - The hold is a setting, and that is its starting value. The cube reports turns by colour, so pairs can only be judged in a known hold. (Default)
+  - The app asks the user to confirm the hold, and says which one it assumes until then. (Default)
+  - The Lab's picture always has white on top and green in front, so to compare a cube with it, hold it that way. That is not the hold for practice, and the Lab's words stay as they are. (Default)
+- An attempt is accepted at the first exact match. (Default)
+- After a false start and a pause, an attempt may also be judged from the paused state. It then counts as correct and is marked as recovered. (Confirmed)
+- Undoing a mistake is not an attempt. If a second mistake cannot be told apart from undoing the first, the app shows "Undone" and does not count it. (Confirmed)
+- New pairs keep coming while missed ones wait to return, without a limit. (Confirmed)
 - Algorithms and history are stored by sticker name, and letters are added for display and export. (Default)
 - After a pause in an incorrect attempt, identify what was actually done, such as the inverse cycle. (Default)
 
@@ -54,12 +66,16 @@ solving the cube. (Handover)
 - Exports should be easy to analyse in Python. (Handover)
 - Algorithm sheets are imported as CSV grids, one for corners and one for edges. The column is the first letter of the pair, the row is the second, and same-piece cells are blank. (Confirmed) Two header rows and two header columns give the sticker names, then the letters. The buffer's own letters are left out.
 - Sheet import checks every algorithm against its pair and lists the ones that do something else. It never changes them silently. (Default)
+- Before a backup is loaded, the app says what will be added, kept or deleted. (Default)
+- The app reminds about backups at most once a week, and only if something changed. (Default)
 - The MAC address is entered in the app, stored only in that browser, and left out of exports. (Default)
 - Short cube recordings may be committed as test data in `tests/fixtures/recorded/`, with the MAC address and device name removed. The owner approves each one before it is added. (Confirmed) The hardware name is removed too, because it can contain part of the MAC address. (Default)
 
 ### Side page: Mollerz memberships
 - A page lists every WCA competitor with a Platinum, Opal or Diamond Mollerz membership, with their WCA ID. The app's home page links to it. (Confirmed)
 - It replaces [the original list](https://sam596.github.io/WCA-Stats/mollerzmembership/Bronze), which is no longer updated, and keeps its rules. (Confirmed)
+- Face Turning Octahedron counts from 2 January 2027, when it becomes an official event. A table from an older export does not have it, and the page says so. (Confirmed)
+- Clock stops counting after the World Championship in July 2027. (Confirmed)
 - The table is a saved snapshot made from the WCA results export. The page shows the export date and the WCA's attribution. (Default)
 - Names, countries and WCA IDs on this page are public WCA results, so they are an exception to the rule above on personal details. (Default)
 
@@ -77,8 +93,6 @@ solving the cube. (Handover)
 - [ ] Algorithm library, history and offline use.
 
 ## Open questions
-- Which colours the owner holds on top and in front.
-- Whether a correct algorithm after a false start counts as correct or is recorded separately.
 - Which pairs to train first.
 - Whether syncing between devices is ever needed.
 
@@ -88,3 +102,7 @@ solving the cube. (Handover)
 - 2026-12-27: Buffers, lettering, pair direction and algorithm sheet layout confirmed.
 - 2026-12-27: Adding an algorithm by doing it on the cube requested.
 - 2026-12-27: Mollerz membership side page requested.
+- 2026-12-27: Hold confirmed as white on top and orange in front. It was assumed to be green in front.
+- 2026-12-27: Confirmed: recovered attempts count as correct, "Undone" for a mistake that looks like undoing, no limit on new pairs, and commutators in other words.
+- 2026-12-27: Face Turning Octahedron counts for Mollerz memberships from 2 January 2027, and Clock until the World Championship in July 2027.
+- 2026-12-27: Defaults added for confirming the hold, backups, leaving a page, and the cube and screen between pages.

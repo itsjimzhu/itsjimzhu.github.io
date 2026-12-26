@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { LibraryController, LetteringScheme, PieceKind, SettingName, Settings } from "../../app/libraryTypes";
 import { FACES, type Face } from "../../cube/moves";
 import { COLOURS, canBeInFront, holdText } from "./colours";
+import { useForm } from "./leaving";
 import { Choices, KIND_TEXT, Screen, Title, many, useLibrary } from "./parts";
 
 const HOLD_WHY = "Choose the colours on top and in front when you start an algorithm: if they are wrong, every pair is judged wrong.";
@@ -101,21 +102,32 @@ function useSaving({ library, onClose }: EditorProps) {
   return { seen, save };
 }
 
-function EditorDock({ library, bar, onClose, save, text = "Save", disabled }: EditorProps & { save: () => void; text?: string; disabled: boolean }) {
+interface EditorDockProps extends EditorProps {
+  save: () => void;
+  text?: string;
+  disabled: boolean;
+  /** Something was typed that is not saved, so ask before it is lost. A choice is quickly made again. */
+  typed?: boolean;
+}
+
+function EditorDock({ library, bar, onClose, save, text = "Save", disabled, typed = false }: EditorDockProps) {
+  const { question, close } = useForm(typed, () => {
+    library.actions.dismissMessage();
+    onClose();
+  });
   return (
     <>
       {bar}
-      <div className="lab-actions">
-        <button key="cancel" type="button" onClick={() => {
-          library.actions.dismissMessage();
-          onClose();
-        }}>
-          Cancel
-        </button>
-        <button key="save" type="button" className="lab-primary" disabled={disabled} onClick={save}>
-          {text}
-        </button>
-      </div>
+      {question ?? (
+        <div className="lab-actions">
+          <button key="cancel" type="button" onClick={close}>
+            Cancel
+          </button>
+          <button key="save" type="button" className="lab-primary" disabled={disabled} onClick={save}>
+            {text}
+          </button>
+        </div>
+      )}
     </>
   );
 }
@@ -143,6 +155,7 @@ function HoldEditor(props: EditorProps) {
         <section className="lab-panel" aria-label="How you hold the cube">
           <Title>How you hold the cube</Title>
           <p>{HOLD_WHY}</p>
+          <p>This is not about the picture in the Lab. To compare with that, always hold white on top and green in front.</p>
           {colours("On top", top, (face) => {
             setTop(face);
             if (front && !canBeInFront(face, front)) setFront(null);
@@ -280,7 +293,7 @@ function LetterEditor(props: EditorProps) {
             {problems.length > 0 && `! ${problems[0]}${problems.length > 1 ? ` ${problems.length - 1} more to correct.` : ""}`}
           </p>
           <Choices label="Corners or edges" options={KIND_TEXT} value={kind} onChoose={setKind} />
-          <EditorDock {...props} disabled={!changed || problems.length > 0} save={() => void save({ lettering: draft }, ({ lettering }) => setDraft(lettering))} />
+          <EditorDock {...props} typed={differs(seen.lettering)} disabled={!changed || problems.length > 0} save={() => void save({ lettering: draft }, ({ lettering }) => setDraft(lettering))} />
         </>
       }
     />

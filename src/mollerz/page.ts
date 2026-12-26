@@ -83,6 +83,11 @@ for (const span of document.querySelectorAll("[data-event-count]")) {
   span.textContent = String(totals.events);
 }
 
+// Says that the results are older than a change of the rules, which stops being true with newer ones.
+for (const note of document.querySelectorAll<HTMLElement>("[data-before]")) {
+  if (exportDate >= note.dataset.before!) note.remove();
+}
+
 const groups = (Object.keys(TIERS) as Tier[]).map(tierGroup);
 find("#members").append(...groups.map(({ body }) => body));
 find("#counts").append(...groups.map(({ link }) => make("li", {}, link)));

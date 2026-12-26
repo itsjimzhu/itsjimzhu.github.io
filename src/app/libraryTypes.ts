@@ -195,6 +195,8 @@ export interface LibraryActions {
   saveAttempts(): Promise<void>;
   /** The user says that the file is there. */
   confirmFile(): void;
+  /** Stops asking whether the file is there. Without an answer it does not count as a backup. */
+  closeFile(): void;
   /** Closes the reminder for a week. */
   remindLater(): void;
   /** Checks it and changes nothing. */

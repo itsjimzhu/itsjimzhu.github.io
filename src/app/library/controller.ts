@@ -147,6 +147,10 @@ export class Library implements LibraryController {
       saveBackup: () => this.#work(() => this.#saveBackup()),
       saveAttempts: () => this.#work(() => this.#saveAttempts()),
       confirmFile: () => this.#confirmFile(),
+      closeFile: () => {
+        this.#sent = null;
+        this.#setBackup({ saved: null });
+      },
       remindLater: () => this.#noteDown({ ...this.#note, laterAt: deps.now().toISOString() }),
       openBackup: (file) => this.#work(() => this.#openBackup(file)),
       loadBackup: (mode) => this.#work(() => this.#loadBackup(mode)),

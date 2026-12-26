@@ -54,6 +54,16 @@ export function listSessions(db: IDBDatabase): Promise<Session[]> {
   return transact(db, "readonly", ["sessions"], (tx) => done(tx.objectStore("sessions").index("startedAt").getAll()));
 }
 
+/**
+ * Oldest first. Two prompts can have the same time, for example after the clock was corrected.
+ * Then those of one session stay together, in the order in which they were asked.
+ */
+export function oldestFirst(a: Attempt, b: Attempt): number {
+  if (a.promptedAt !== b.promptedAt) return a.promptedAt < b.promptedAt ? -1 : 1;
+  if (a.sessionId !== b.sessionId) return a.sessionId < b.sessionId ? -1 : 1;
+  return a.number - b.number;
+}
+
 /** Oldest first: all of them, or those for one case or one session. */
 export async function listAttempts(
   db: IDBDatabase,
@@ -64,5 +74,5 @@ export async function listAttempts(
     if (!only) return done(store.index("promptedAt").getAll());
     return done("case" in only ? store.index("case").getAll(only.case) : store.index("sessionId").getAll(only.sessionId));
   });
-  return attempts.sort((a, b) => (a.promptedAt < b.promptedAt ? -1 : a.promptedAt > b.promptedAt ? 1 : 0));
+  return attempts.sort(oldestFirst);
 }
