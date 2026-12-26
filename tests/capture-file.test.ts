@@ -1,8 +1,18 @@
 // All captures here are synthetic, and so are the names and addresses.
 import { describe, expect, test } from "vitest";
 import { readCapture, writeCapture } from "../src/capture/file";
-import type { CaptureFile } from "../src/capture/types";
-import type { DeviceEvent } from "../src/device/types";
+import type { CaptureCubeState, CaptureFile } from "../src/capture/types";
+import { SOLVED_FACELETS } from "../src/cube/facelets";
+import type { QuarterTurn } from "../src/cube/moves";
+import type {
+  ConnectionEvent,
+  ConnectionStatus,
+  DeviceEvent,
+  DeviceInfo,
+  DeviceKind,
+  ErrorEvent,
+  FaceletsEvent,
+} from "../src/device/types";
 import { record, syntheticCaptures } from "./synthetic-captures";
 
 const details = { label: null, expectedAlgorithm: null, notes: null };
@@ -25,9 +35,16 @@ const sample = await record(details, { batteryPercent: 80, gyro }, async ({ devi
 
 /** Reads the sample after changing it, as someone editing the file might. */
 function readChanged(change: (capture: any) => unknown) {
-  const capture = JSON.parse(writeCapture(sample));
+  const capture = JSON.parse(writeCapture(sample).text);
   change(capture);
   return readCapture(JSON.stringify(capture));
+}
+
+/** Saves a recording that has nothing wrong with it. */
+function save(capture: CaptureFile): string {
+  const { text, ...result } = writeCapture(capture);
+  expect(result).toEqual({ loads: true, problems: [] });
+  return text;
 }
 
 function problemsOf(change: (capture: any) => unknown): string {
@@ -47,36 +64,122 @@ test("a capture with every kind of event reads back exactly", () => {
   const error: DeviceEvent = { ...base, seq: 999, type: "error", code: "command-failed", message: "No answer." };
   const capture = { ...sample, events: [...sample.events, error] };
   expect(new Set(capture.events.map((event) => event.type)).size).toBe(7);
-  expect(readCapture(writeCapture(capture))).toEqual({ ok: true, capture });
+  expect(readCapture(save(capture))).toEqual({ ok: true, capture });
 });
 
 test("text the user typed survives, whatever is in it", () => {
   const label = 'quotes " \\ \n\u2028 </script> é 魔方 🧊 \ud800';
-  expect(readCapture(writeCapture({ ...sample, label, notes: "" }))).toMatchObject({ capture: { label, notes: "" } });
+  expect(readCapture(save({ ...sample, label, notes: "" }))).toMatchObject({ capture: { label, notes: "" } });
 });
 
 test("an empty recording can be saved", () => {
   const capture = { ...withEvents(), device: null, startState: null, endState: null };
-  expect(readCapture(writeCapture(capture))).toEqual({ ok: true, capture });
+  expect(readCapture(save(capture))).toEqual({ ok: true, capture });
 });
 
-test("an exported file has no device name, hardware name or address", () => {
-  // What a careless adapter could pass on, even though the types forbid it.
-  const secrets = { deviceName: "GANi-FAKE", hardwareName: "GAN-HW-FAKE", deviceMAC: "AA:BB:CC:DD:EE:FF" };
-  const leaky = JSON.parse(writeCapture(sample), (_key, value) =>
-    value && typeof value === "object" && !Array.isArray(value) ? { ...value, ...secrets } : value,
-  ) as CaptureFile;
-  leaky.events.push(
-    { ...base, seq: 1000, type: "error", code: "connection-failed", message: "AA:BB:CC:DD:EE:FF timed out" },
-    { ...base, seq: 1001, type: "error", code: "connection-failed", message: "aa-bb-cc-dd-ee-ff timed out" },
-  );
-  expect(JSON.stringify(leaky)).toContain("GANi-FAKE");
-  const text = writeCapture(leaky);
-  expect(text).not.toMatch(/FAKE|deviceName|hardwareName|MAC|AA.?BB.?CC/i);
-  expect(text).toContain("[address removed] timed out");
-  const keys = new Set<string>();
-  JSON.parse(text, (key, value) => (keys.add(key), value));
-  expect([...keys].filter((key) => /name|mac|address/i.test(key))).toEqual([]);
+const ADDRESS = "AA:BB:CC:DD:EE:FF";
+
+/** Adds an event of any shape, as a careless adapter could. */
+function withEvent(event: object): CaptureFile {
+  return withEvents({ ...base, seq: 1, ...event } as DeviceEvent);
+}
+
+function savedMessage(message: string): string {
+  const { text, loads } = writeCapture(withEvent({ type: "error", code: "unexpected-data", message }));
+  expect(loads).toBe(true);
+  return JSON.parse(text).events[0].message;
+}
+
+describe("an exported file has no names or addresses where the app could put them by mistake", () => {
+  test("fields that are not in the format are dropped, at every level", () => {
+    // What a careless adapter could pass on, even though the types forbid it.
+    const secrets = { deviceName: "GANi-FAKE", hardwareName: "GAN-HW-FAKE", deviceMAC: ADDRESS };
+    const leaky = JSON.parse(save(sample), (_key, value) =>
+      value && typeof value === "object" && !Array.isArray(value) ? { ...value, ...secrets } : value,
+    ) as CaptureFile;
+    expect(JSON.stringify(leaky)).toContain("GANi-FAKE");
+    const text = save(leaky);
+    expect(text).toBe(save(sample));
+    const keys = new Set<string>();
+    JSON.parse(text, (key, value) => (keys.add(key), value));
+    expect([...keys].filter((key) => /name|mac|address/i.test(key))).toEqual([]);
+  });
+
+  const info = sample.device!;
+  const wrong = [ADDRESS, "aabbccddeeff", "aa-bb-cc-dd-ee-ff", "GANi-FAKE", "1.2 GANi-FAKE", ""];
+
+  test.each(["protocol", "hardwareVersion", "softwareVersion"])("%s is left empty if it looks wrong", (field) => {
+    for (const value of wrong) {
+      const event = { ...base, seq: 1, type: "info", info: { ...info, [field]: value } } as DeviceEvent;
+      const { text, loads, problems } = writeCapture({ ...withEvents(event), device: { ...info, [field]: value } });
+      expect(loads).toBe(true);
+      expect(problems).toEqual([
+        `"device.${field}" was left empty, because it could hold a name or address.`,
+        `Event 1: "info.${field}" was left empty, because it could hold a name or address.`,
+      ]);
+      expect(text).not.toMatch(/FAKE|aa.?bb.?cc/i);
+      expect(readCapture(text)).toMatchObject({ capture: { device: info, events: [{ info }] } });
+    }
+  });
+
+  test("ordinary versions and protocols are kept", () => {
+    for (const protocol of ["gan-gen2", "gan-gen4", "moyu32", "giiker"]) {
+      const device = { ...info, protocol, hardwareVersion: "1.12", softwareVersion: "255.0.3" };
+      expect(readCapture(save({ ...sample, device }))).toMatchObject({ capture: { device } });
+    }
+  });
+
+  test("facelets with other text are not saved, or repeated in the problem", () => {
+    const { text, loads, problems } = writeCapture({
+      ...withEvent({ type: "facelets", facelets: ADDRESS, source: "device", deviceSerial: 1 }),
+      startState: { facelets: ADDRESS, source: "device", deviceSerial: 1 },
+    });
+    expect(loads).toBe(true);
+    expect(problems).toHaveLength(2);
+    expect(text + problems.join()).not.toContain("AA:BB");
+    expect(JSON.parse(text)).toMatchObject({ startState: null, events: [] });
+  });
+
+  test.each([
+    "AA:BB:CC:DD:EE:FF",
+    "aa-bb-cc-dd-ee-ff",
+    "AA_BB_CC_DD_EE_FF",
+    "AA BB CC DD EE FF",
+    "AA, BB, CC, DD, EE, FF",
+    "AABB.CCDD.EEFF",
+    "aabbccddeeff",
+    "0xAABBCCDDEEFF",
+    "GAN_AA:BB:CC:DD:EE:FF",
+    "GANAABBCCDDEEFF",
+    "MACAABBCCDDEEFF",
+    "12:34:56:78:90:12",
+  ])("the address %s is taken out of an error message", (address) => {
+    const saved = savedMessage(`Cube (${address}) timed out`);
+    expect(saved).toMatch(/^Cube \(.*\[address removed\]\) timed out$/);
+    expect(saved).not.toMatch(/bb.?cc|34.?56/i);
+  });
+
+  test("taking an address out is reported", () => {
+    const capture = withEvent({ type: "error", code: "command-failed", message: `${ADDRESS} timed out` });
+    expect(writeCapture(capture).problems).toEqual([
+      'Event 1: "message" held what looks like an address, which was removed.',
+    ]);
+  });
+
+  test.each([
+    "at time 202612270930",
+    "at 2026-12-27T09:30:00.000Z",
+    "at 2026-12-27-09-30-00",
+    "on 26-12-27 09:30:00",
+    "after 1.2345678901234e-7 ms",
+    "0.123456789012345",
+    "got 10 20 30 40 50 60 bytes",
+    "got 10, 20, 30, 40, 50, 60",
+    "1234.5678.9012",
+    "No answer. Added a decade of bad data.",
+  ])("the message %j is unchanged", (message) => {
+    expect(savedMessage(message)).toBe(message);
+  });
 });
 
 test("reading drops fields it does not know, so they cannot be passed on", () => {
@@ -88,21 +191,187 @@ test("reading drops fields it does not know, so they cannot be passed on", () =>
 });
 
 describe("files that must load", () => {
-  test("a recorded event may hold impossible facelets", () => {
-    const bad: DeviceEvent = { ...base, seq: 1, type: "facelets", facelets: "nonsense", source: "device", deviceSerial: 9 };
-    expect(readCapture(writeCapture(withEvents(bad)))).toMatchObject({ ok: true, capture: { events: [bad] } });
+  test.each(["U", "U".repeat(54)])("a recorded event may hold impossible facelets: %s", (facelets) => {
+    const capture = withEvent({ type: "facelets", facelets, source: "device", deviceSerial: 9 });
+    expect(readCapture(save(capture))).toEqual({ ok: true, capture });
+  });
+
+  test("a start time may leave out the fractions of a second", () => {
+    const capture = { ...sample, startedAt: "2026-01-31T09:30:00Z" };
+    expect(readCapture(save(capture))).toEqual({ ok: true, capture });
   });
 
   test("times may go backwards, seq may have gaps, and serials may have 16 bits", () => {
     const events = [1000, 1200, 1100].map((hostReceivedMs, i): DeviceEvent => {
       return { type: "move", seq: 40 + i * 3, hostReceivedMs, deviceMs: null, move: "U", hostMoveMs: null, deviceSerial: 65535 };
     });
-    expect(readCapture(writeCapture(withEvents(...events)))).toMatchObject({ ok: true, capture: { events } });
+    expect(readCapture(save(withEvents(...events)))).toMatchObject({ ok: true, capture: { events } });
+  });
+});
+
+/**
+ * Every value the contract allows, for each field with a fixed list. `Record` stops
+ * `npm run build` when the contract gains one, until it is added here and so tested.
+ */
+describe("every value the contract allows loads, whichever device made it", () => {
+  const values = <T extends string>(all: Record<T, true>) => Object.keys(all) as T[];
+  const kinds = values<DeviceKind>({ bluetooth: true, simulated: true, replay: true });
+  const statuses = values<ConnectionStatus>({ disconnected: true, connecting: true, connected: true });
+  const reasons = values<NonNullable<ConnectionEvent["reason"]>>({
+    requested: true,
+    lost: true,
+    cancelled: true,
+    failed: true,
+  });
+  const sources = values<FaceletsEvent["source"]>({ device: true, accumulated: true, unknown: true });
+  const stateSources = values<CaptureCubeState["source"]>({ device: true, accumulated: true });
+  const codes = values<ErrorEvent["code"]>({ "connection-failed": true, "command-failed": true, "unexpected-data": true });
+  const moves = values<QuarterTurn>({
+    U: true, "U'": true, R: true, "R'": true, F: true, "F'": true,
+    D: true, "D'": true, L: true, "L'": true, B: true, "B'": true,
+  });
+  const infoOf = (kind: DeviceKind, yes: boolean): DeviceInfo => ({
+    kind,
+    protocol: "gan-gen4",
+    hardwareVersion: "1.2",
+    softwareVersion: "3.4",
+    capabilities: {
+      gyro: yes,
+      battery: yes,
+      commands: { requestFacelets: yes, requestBattery: yes, requestInfo: yes },
+    },
+  });
+  const infos = kinds.flatMap((kind) => [infoOf(kind, true), infoOf(kind, false)]);
+
+  type Body<E = DeviceEvent> = E extends DeviceEvent ? Omit<E, "seq" | "hostReceivedMs" | "deviceMs"> : never;
+  const bodies: { [T in DeviceEvent["type"]]: Extract<Body, { type: T }>[] } = {
+    connection: statuses.flatMap((status): Extract<Body, { type: "connection" }>[] => {
+      if (status === "connected") return infos.map((info) => ({ type: "connection", status, info, reason: null }));
+      if (status === "connecting") return [{ type: "connection", status, info: null, reason: null }];
+      return reasons.map((reason) => ({ type: "connection", status, info: null, reason }));
+    }),
+    info: infos.map((info) => ({ type: "info", info })),
+    move: moves.flatMap((move) => [
+      { type: "move", move, hostMoveMs: 5199.5, deviceSerial: 65535 },
+      { type: "move", move, hostMoveMs: null, deviceSerial: null },
+    ]),
+    facelets: sources.flatMap((source) => [
+      { type: "facelets", facelets: SOLVED_FACELETS, source, deviceSerial: 300 },
+      { type: "facelets", facelets: SOLVED_FACELETS, source, deviceSerial: null },
+    ]),
+    gyro: [
+      { type: "gyro", quaternion: { x: -0.5, y: 0.5, z: 0, w: 1 }, angularVelocity: { x: -3, y: 0, z: 7 } },
+      { type: "gyro", quaternion: { x: 0, y: 0, z: 0, w: 1 }, angularVelocity: null },
+    ],
+    battery: [0, 100].map((percent) => ({ type: "battery", percent })),
+    error: codes.map((code) => ({ type: "error", code, message: "Synthetic problem." })),
+  };
+
+  test.each(Object.entries(bodies))("in %s events", (_type, list) => {
+    const events = list.flatMap((body, i) => [
+      { ...base, seq: i * 2, ...body } as DeviceEvent,
+      { ...base, deviceMs: 12.5, seq: i * 2 + 1, ...body } as DeviceEvent,
+    ]);
+    const capture = withEvents(...events);
+    expect(readCapture(save(capture))).toEqual({ ok: true, capture });
+  });
+
+  test("in the device and the states", () => {
+    for (const device of infos) {
+      for (const source of stateSources) {
+        const state = { facelets: SOLVED_FACELETS, source, deviceSerial: 255 };
+        const capture = { ...sample, device, startState: state, endState: { ...state, deviceSerial: null } };
+        expect(readCapture(save(capture))).toEqual({ ok: true, capture });
+      }
+    }
+  });
+});
+
+describe("one bad value never costs the recording", () => {
+  const good = Array.from({ length: 1000 }, (_, seq): DeviceEvent => ({ ...base, seq, type: "battery", percent: 50 }));
+  const still = { x: 0, y: 0, z: 0, w: 1 };
+
+  test.each<[string, object, string]>([
+    ["NaN in a rotation", { type: "gyro", quaternion: { ...still, x: NaN }, angularVelocity: null }, '"quaternion.x" must be a number, not NaN.'],
+    ["NaN in a battery level", { type: "battery", percent: NaN }, '"percent" must be a number, not NaN.'],
+    ["infinity", { type: "battery", percent: 5, hostReceivedMs: Infinity }, '"hostReceivedMs" must be a number, not Infinity.'],
+    ["NaN in a device time", { type: "battery", percent: 5, deviceMs: NaN }, '"deviceMs" must be a number, not NaN.'],
+    ["NaN in seq", { type: "battery", percent: 5, seq: NaN }, '"seq" must be a whole number, 0 or above, not NaN.'],
+    ["seq repeated", { type: "battery", percent: 5, seq: 999 }, '"seq" must be higher than in the event before, but 999 follows 999.'],
+    ["an unknown move", { type: "move", move: "M", hostMoveMs: 1, deviceSerial: 1 }, '"move" must be one of'],
+    ["a missing serial", { type: "move", move: "R", hostMoveMs: 1 }, '"deviceSerial" is missing.'],
+    ["an unknown type", { type: "temperature", degrees: 3 }, '"type" must be one of'],
+  ])("%s: that event is left out and the rest loads", (_name, bad, problem) => {
+    const after = { ...good[0], seq: 1001 };
+    const capture = withEvents(...good, { ...base, seq: 1000, ...bad } as DeviceEvent, after);
+    const { text, loads, problems } = writeCapture(capture);
+    expect(loads).toBe(true);
+    expect(problems).toEqual([expect.stringContaining(`Event 1001: ${problem}`)]);
+    expect(problems[0]).toMatch(/\. The event was left out\.$/);
+    expect(readCapture(text)).toEqual({ ok: true, capture: withEvents(...good, after) });
+    expect(capture.events).toHaveLength(1002);
+  });
+
+  test("something that is not an event, or a hole in the list, is left out", () => {
+    const events = [good[0], null, 5, , good[1]] as DeviceEvent[];
+    const { text, loads, problems } = writeCapture({ ...sample, events });
+    expect({ loads, count: problems.length }).toEqual({ loads: true, count: 3 });
+    expect(readCapture(text)).toMatchObject({ capture: { events: [good[0], good[1]] } });
+  });
+
+  test("a bad event with a high seq does not cost the ones after it", () => {
+    const bad = { ...good[0], seq: 900, percent: NaN } as DeviceEvent;
+    const { text } = writeCapture(withEvents(good[0], bad, good[1], good[2]));
+    expect(readCapture(text)).toMatchObject({ capture: { events: [good[0], good[1], good[2]] } });
+  });
+
+  const state = { facelets: SOLVED_FACELETS, source: "device", deviceSerial: 1 };
+  test.each<[string, unknown]>([
+    ["device", { ...sample.device, kind: "other" }],
+    ["device", undefined],
+    ["label", 5],
+    ["expectedAlgorithm", {}],
+    ["notes", undefined],
+    ["startState", { ...state, facelets: "UUU" }],
+    // Not just the serial: null there would claim that the cube gives none.
+    ["startState", { ...state, deviceSerial: 256 }],
+    ["endState", { ...state, source: "unknown" }],
+  ])("%s is saved as null if it is wrong, case %#", (field, wrong) => {
+    const { text, loads, problems } = writeCapture({ ...sample, [field]: wrong });
+    expect(loads).toBe(true);
+    expect(problems).toEqual([expect.stringContaining(`"${field}" was left empty. "${field}`)]);
+    expect(readCapture(text)).toEqual({ ok: true, capture: { ...sample, [field]: null } });
+  });
+
+  test("the commit can be null too", () => {
+    const { text, loads } = writeCapture({ ...sample, app: { version: "1", commit: 5 as never } });
+    expect({ loads, app: JSON.parse(text).app }).toEqual({ loads: true, app: { version: "1", commit: null } });
+  });
+
+  test("if the file still cannot load, it says so first, and still holds the events", () => {
+    const many = good.map((event) => ({ ...event, percent: NaN }) as DeviceEvent);
+    const capture = { ...sample, startedAt: "yesterday", endedAtHostMs: NaN, events: [...many, { ...good[0], seq: 2000 }] };
+    const { text, loads, problems } = writeCapture(capture);
+    expect(loads).toBe(false);
+    expect(problems.slice(0, 2)).toEqual([
+      expect.stringContaining('"startedAt" must be a UTC time'),
+      '"endedAtHostMs" must be a number, not NaN.',
+    ]);
+    expect(problems).toHaveLength(2 + 10 + 1);
+    expect(problems.at(-1)).toBe("There are 990 more problems.");
+    expect(readCapture(text).ok).toBe(false);
+    expect(JSON.parse(text).events).toHaveLength(1);
   });
 });
 
 describe("files that must be refused", () => {
-  test.each(["", "{", "not json", writeCapture(sample).slice(0, 500), "[".repeat(200_000)])("broken JSON %#", (text) => {
+  test("facelets with other letters, without repeating them", () => {
+    const problems = problemsOf((c) => (c.events.find((e: any) => e.type === "facelets").facelets = "GANi-FAKE"));
+    expect(problems).toContain('"facelets" must hold only the letters U, R, F, D, L and B.');
+    expect(problems).not.toContain("FAKE");
+  });
+
+  test.each(["", "{", "not json", writeCapture(sample).text.slice(0, 500), "[".repeat(200_000)])("broken JSON %#", (text) => {
     expect(readCapture(text)).toEqual({ ok: false, problems: [expect.stringContaining("not valid JSON")] });
   });
 
@@ -145,7 +414,7 @@ describe("files that must be refused", () => {
     ];
     const accepted = new Set<string>();
     const small = { ...sample, events: sample.events.filter((e, i, all) => all.findIndex((x) => x.type === e.type) === i) };
-    const text = writeCapture(small);
+    const text = save(small);
     const all = paths(JSON.parse(text));
     expect(all.length).toBeGreaterThan(80);
     for (const path of all) {
@@ -156,6 +425,13 @@ describe("files that must be refused", () => {
         const old = holder[path.at(-1)!];
         holder[path.at(-1)!] = wrong;
         const result = readCapture(JSON.stringify(capture));
+        // Whatever is wrong, saving tells the truth about whether the file loads.
+        const written = writeCapture(capture);
+        // Without a list of events at all, an empty file loads, but `loads` rightly says no.
+        if (path.join() === "events" && !Array.isArray(wrong)) expect(written.loads).toBe(false);
+        else expect(readCapture(written.text).ok).toBe(written.loads);
+        if (!result.ok) expect(written.problems).not.toEqual([]);
+        if (path[0] === "events" && path.length > 1) expect(written.loads).toBe(true);
         if (!result.ok) expect(result.problems.join()).not.toBe("");
         const sameType = old !== null && wrong !== null && typeof old === typeof wrong && !Array.isArray(wrong);
         if (result.ok && !sameType && old !== wrong) accepted.add(path.at(-1)!);
@@ -216,7 +492,7 @@ describe("files that must be refused", () => {
 
 test.each(Object.entries(syntheticCaptures))("fixture %s is what the simulated cube makes", async (name, make) => {
   const capture = await make();
-  const text = writeCapture(capture);
+  const text = save(capture);
   await expect(text).toMatchFileSnapshot(`fixtures/synthetic/${name}.json`);
   expect(readCapture(text)).toEqual({ ok: true, capture });
   expect(capture.label).toMatch(/^Synthetic/);

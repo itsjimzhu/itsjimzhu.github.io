@@ -38,7 +38,7 @@ describe("record, save, load and replay", () => {
     for (const speed of REPLAY_SPEEDS) {
       test(`${name} at speed ${speed}, with pauses, gives the same events and end state`, async () => {
         const recorded = await make();
-        const file = readCapture(writeCapture(recorded));
+        const file = readCapture(writeCapture(recorded).text);
         if (!file.ok) throw new Error(file.problems.join());
         const { clock, device, seen } = await open(file.capture);
         let tracking = startTracking(cube, file.capture);
@@ -124,6 +124,17 @@ describe("pacing", () => {
     expect(seen).toHaveLength(1);
   });
 
+  test("changing speed takes effect at once, not at the next update", async () => {
+    const { clock, device, seen } = await open(captureAt([1090], 2000));
+    device.play();
+    clock.advance(10);
+    device.setSpeed(10);
+    clock.advance(7);
+    expect(seen).toHaveLength(0);
+    clock.advance(1);
+    expect(seen).toHaveLength(1);
+  });
+
   test("the position moves between events, and never goes backwards or past the next event", async () => {
     const { clock, device, seen } = await open(captureAt([5000], 9000));
     const positions: Playback[] = [];
@@ -142,6 +153,23 @@ describe("pacing", () => {
     expect(device.playback.positionMs).toBe(4000);
     const times = positions.map((playback) => playback.positionMs);
     expect(times).toEqual([...times].sort((a, b) => a - b));
+  });
+
+  test("it does not finish with an event still to come, even if the clock slips back at the end", async () => {
+    const { clock, device, seen } = await open(captureAt([2000, 2000], 2000));
+    const stop = device.subscribe(() => device.pause());
+    device.play();
+    clock.advance(1000);
+    stop();
+    const stopSlipping = device.subscribePlayback(() => {
+      stopSlipping();
+      clock.stall(-1);
+    });
+    device.play();
+    expect(device.playback).toMatchObject({ status: "playing", position: 1 });
+    clock.advance(1);
+    expect(seen).toHaveLength(2);
+    expect(device.playback.status).toBe("finished");
   });
 
   test("a stalled browser catches up in order", async () => {
@@ -168,6 +196,42 @@ describe("listeners that act during delivery", () => {
     expect(seen).toHaveLength(3);
     clock.advance(900);
     expect(device.playback.status).toBe("finished");
+  });
+
+  test("pausing during a late delivery gives the position of the event, not of the clock", async () => {
+    const { clock, device, seen } = await open(captureAt([1100, 1200, 3000], 5000));
+    device.subscribe(() => device.pause());
+    device.play();
+    clock.stall(1500);
+    clock.advance(0);
+    expect(seen).toHaveLength(1);
+    expect(device.playback).toMatchObject({ status: "paused", position: 1, positionMs: 100 });
+  });
+
+  test("a playback listener hears of each event due together, and of each change once", async () => {
+    const { device } = await open(captureAt([1000, 1000, 1000], 2000));
+    const heard: Playback[] = [];
+    device.subscribePlayback(() => heard.push(device.playback));
+    device.subscribe((event) => {
+      if (event.seq === 9) device.pause();
+    });
+    device.play();
+    expect(heard.map(({ status, position }) => `${status} ${position}`)).toEqual([
+      "playing 0",
+      "playing 1",
+      "playing 2",
+      "paused 3",
+    ]);
+  });
+
+  test("a playback listener is not called after another one unsubscribes it", async () => {
+    const { device } = await open(captureAt([2000], 3000));
+    let calls = 0;
+    let stop = () => {};
+    device.subscribePlayback(() => stop());
+    stop = device.subscribePlayback(() => (calls += 1));
+    device.play();
+    expect(calls).toBe(0);
   });
 
   test("a playback listener can pause too, and no event slips through", async () => {
@@ -297,6 +361,15 @@ describe("the device contract", () => {
     device.play();
     clock.advance(5000);
     expect(infos).toEqual([null, null, capture.device]);
+  });
+
+  test("info follows a recorded info event", async () => {
+    const info = { ...template.device!, hardwareVersion: "9.9" };
+    const event: DeviceEvent = { type: "info", seq: 1, hostReceivedMs: 1000, deviceMs: null, info };
+    const { device } = await open({ ...captureAt([], 2000), events: [event] });
+    expect(device.info).toEqual(template.device);
+    device.play();
+    expect(device.info).toEqual(info);
   });
 
   test("an empty capture finishes", async () => {

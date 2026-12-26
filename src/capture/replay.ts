@@ -13,7 +13,11 @@ import type { CaptureFile, Playback, ReplayDevice, ReplaySpeed } from "./types";
 /** How often `positionMs` is updated while no event is due, in real time. */
 const TICK_MS = 100;
 
-/** See `ReplayDevice`. `play()` delivers any event that is already due before it returns. */
+/**
+ * See `ReplayDevice`. `play()` delivers any event that is already due before it returns.
+ *
+ * Listeners get the capture's own events, not copies, so they must not change them.
+ */
 export class CaptureReplay implements ReplayDevice {
   readonly kind = "replay";
   readonly name = null;
@@ -190,6 +194,8 @@ export class CaptureReplay implements ReplayDevice {
   #notify(): void {
     if (this.#notified === this.#playback) return;
     this.#notified = this.#playback;
-    for (const { listener } of [...this.#watchers]) callSafely(listener);
+    for (const entry of [...this.#watchers]) {
+      if (this.#watchers.has(entry)) callSafely(entry.listener);
+    }
   }
 }

@@ -1,5 +1,6 @@
 // All events here are synthetic.
 import { expect, test } from "vitest";
+import { readCapture, writeCapture } from "../src/capture/file";
 import { captureState, Recorder, type RecordingStart } from "../src/capture/recorder";
 import { SOLVED_FACELETS } from "../src/cube/facelets";
 import { loadCube } from "../src/cube/state";
@@ -80,4 +81,35 @@ test("a state is saved only if the tracker is in sync", async () => {
   const synced = startTracking(cube, start);
   expect(captureState(synced)).toEqual(start.startState);
   expect(captureState({ ...synced, status: "lost" })).toBeNull();
+});
+
+test("stopping with a time before the last event keeps the later one", () => {
+  const recorder = new Recorder(start);
+  recorder.add(battery(0, 1400));
+  recorder.stop(1300, null);
+  expect(recorder.capture().endedAtHostMs).toBe(1400);
+});
+
+test("one bad event or time does not cost the recording", () => {
+  const recorder = new Recorder(start);
+  recorder.add(battery(0, 1100));
+  for (const wrong of [NaN, Infinity, 1e300]) {
+    recorder.add(battery(wrong, 1200));
+    recorder.add(battery(recorder.eventCount, wrong));
+  }
+  recorder.add(battery(20, 1300));
+  expect(recorder.durationMs(NaN)).toBe(300);
+  recorder.stop(NaN, null);
+  const { text, loads, problems } = writeCapture(recorder.capture());
+  expect(loads).toBe(true);
+  expect(problems).toHaveLength(6);
+  expect(readCapture(text)).toMatchObject({
+    ok: true,
+    capture: { endedAtHostMs: 1300, events: [battery(0, 1100), battery(20, 1300)] },
+  });
+});
+
+test("a recording cannot begin without a real start time, because it could not be read back", () => {
+  expect(() => new Recorder({ ...start, startedAt: new Date(NaN) })).toThrow("start time");
+  expect(() => new Recorder({ ...start, startedAtHostMs: NaN })).toThrow("start time");
 });

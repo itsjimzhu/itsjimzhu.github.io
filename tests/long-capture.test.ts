@@ -13,12 +13,13 @@ test("20 minutes with gyro at 50 samples a second records, saves, loads and repl
   const count = capture.events.length;
   expect(count).toBeGreaterThan(62_000);
 
-  const text = writeCapture(capture);
+  const { text, problems } = writeCapture(capture);
+  expect(problems).toEqual([]);
   expect(text.length).toBeLessThan(20_000_000);
   const result = readCapture(text);
   if (!result.ok) throw new Error(result.problems.join());
   // Comparing text is much faster than a deep comparison of this many events.
-  expect(writeCapture(result.capture) === text).toBe(true);
+  expect(writeCapture(result.capture).text === text).toBe(true);
 
   const clock = new FakeClock();
   const device = new CaptureReplay(result.capture, clock);
