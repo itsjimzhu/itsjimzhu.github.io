@@ -34,7 +34,8 @@
 .practice-last[data-tone="good"] { border-color: var(--blue); background: var(--blue-pale); }
 .practice-last[data-tone="wrong"] { border-color: var(--orange); background: var(--orange-pale); }
 .practice-last > [role="status"] { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.practice-last strong { font-size: 1.35rem; line-height: 1.15; }
+.practice-last strong { display: block; font-size: min(1.35rem, 32px); line-height: 1.15; }
+.practice :is(.practice-last, .practice-about) p { font-size: min(1rem, 24px); line-height: 1.25; }
 .practice-sign { flex: none; width: min(3rem, 56px); height: min(3rem, 56px); font-size: min(2rem, 38px); font-weight: 700; line-height: min(3rem, 56px); text-align: center; color: #fff; }
 [data-tone="good"] > .practice-sign { background: var(--blue); border-radius: 50%; }
 [data-tone="wrong"] > .practice-sign { background: var(--orange-dark); border-radius: 0.3rem; }
@@ -43,11 +44,11 @@
 
 .practice-pair { flex: 1 1 0; display: grid; place-items: center; max-width: none; min-height: 0; margin: 0; padding: 0; overflow: hidden; container-type: size; }
 .practice-pair > * { grid-area: 1 / 1; }
-/* Two of the widest letters, W, just fit. */
-.practice .practice-letters { font-size: min(52cqw, 98cqh); font-weight: 700; line-height: 1; white-space: nowrap; }
+/* Two of the widest letters, W, just fit. A capital is about 0.7 of the font's size high. */
+.practice .practice-letters { font-size: min(56cqw, 112cqh); font-weight: 700; line-height: 1; white-space: nowrap; }
 .practice .practice-waiting { padding: 0 1rem; font-size: 1.35rem; font-weight: 600; text-align: center; }
 .practice-about { flex: none; height: min(6.6rem, 22dvh); padding: 0.25rem 1rem; overflow-y: auto; text-align: center; overflow-wrap: anywhere; }
-.practice .practice-alg { font-size: 1.5rem; font-weight: 600; line-height: 1.2; }
+.practice .practice-about .practice-alg { font-size: min(1.5rem, 32px); font-weight: 600; line-height: 1.2; }
 
 .practice-dock { padding-bottom: 0.75rem; }
 .practice-keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }

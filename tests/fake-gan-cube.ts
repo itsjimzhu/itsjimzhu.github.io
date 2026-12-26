@@ -221,6 +221,8 @@ export class FakeGanCube {
   asked = 0;
   state: FakeCharacteristic | null = null;
   serial = 0;
+  /** The time that a Gen3 or Gen4 cube gives each turn. It stands still unless this is replaced. */
+  now = () => 100;
   /** Every turn. The first one has serial 1. */
   readonly done: QuarterTurn[] = [];
   #cube;
@@ -273,7 +275,9 @@ export class FakeGanCube {
     const at = this.generation === 3 ? 8 : 0;
     const head: Field[] = this.generation === 3 ? [[0, 8, 0x55], [8, 8, 1], [16, 8, 7]] : [[0, 8, 1], [8, 8, 7]];
     const serial: Field[] = [[at + 48, 8, this.serial], [at + 56, 8, this.serial >> 8]];
-    this.#notify([...head, [at + 16, 8, 100], ...serial, [at + 64, 2, prime], [at + 66, 6, face]]);
+    const time = Math.round(this.now());
+    const times = [0, 8, 16, 24].map((shift): Field => [at + 16 + shift, 8, (time >> shift) & 255]);
+    this.#notify([...head, ...times, ...serial, [at + 64, 2, prime], [at + 66, 6, face]]);
   }
 
   receive(encrypted: Uint8Array) {

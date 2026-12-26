@@ -18,21 +18,21 @@ export interface Said {
 
 const NOT_COUNTED: Record<InvalidWhy, string> = {
   paused: "You paused part-way.",
-  hidden: "The page was hidden or asleep.",
+  hidden: "The page was hidden.",
   "not-answering": "The cube stopped answering.",
-  connection: "The connection was lost.",
+  connection: "Connection lost.",
   moves: "Some turns did not arrive.",
   unconfirmed: "The cube did not confirm it.",
   "too-long": "That was too many turns.",
 };
 
-export function feedbackWords(feedback: Feedback, hold: Hold): Said {
+export function feedbackWords(feedback: Feedback): Said {
   switch (feedback.kind) {
     case "correct": {
-      const { letters, recovered, hinted, executionMs, recallMs, turned } = feedback;
-      const time = executionMs === null ? "No time." : `${seconds(executionMs)}${recallMs === null ? "" : `, after ${seconds(recallMs)}`}.`;
-      const notes = [hinted && "With the algorithm shown.", turned && `Turn the cube back: ${holdWords(hold).toLowerCase()}.`].filter(Boolean);
-      return { tone: "good", sign: recovered ? "↷" : "✓", title: `${letters} correct${recovered ? ", after a false start" : ""}`, detail: [time, ...notes].join(" ") };
+      const { letters, recovered, hinted, executionMs, recallMs } = feedback;
+      const time = executionMs === null ? "No time" : `${seconds(executionMs)}${recallMs === null ? "" : `, after ${seconds(recallMs)}`}`;
+      const notes = [recovered && "After a false start.", hinted && "With help."].filter(Boolean);
+      return { tone: "good", sign: recovered ? "↷" : "✓", title: `${letters} correct`, detail: [...notes, time].join(" ") };
     }
     case "incorrect": {
       const { letters, did, inverse } = feedback;
@@ -58,9 +58,10 @@ export function feedbackWords(feedback: Feedback, hold: Hold): Said {
 }
 
 /** The line under the letters: about the pair that is shown. */
-export function aboutWords({ prompt, didOther, queued, notConfirming, retry }: DrillView, hold: Hold): string | null {
+export function aboutWords({ prompt, didOther, queued, notConfirming, retry, feedback, phase, hold }: DrillView): string | null {
   if (queued) return "One moment, some turns are still arriving.";
-  if (didOther && prompt) return `Not ${prompt.letters} so far, and no other pair. Go on, or tap Retry${retry ? ` ${retry.letters}` : ""}. Hold: ${holdWords(hold).toLowerCase()}.`;
+  if (didOther && prompt) return `Not ${prompt.letters} so far. Go on, or tap Retry${retry ? ` ${retry.letters}` : ""}. Hold: ${holdWords(hold).toLowerCase()}.`;
+  if (feedback?.kind === "correct" && feedback.turned && phase === "recall") return `! Turn the cube back: ${holdWords(hold).toLowerCase()}.`;
   if (notConfirming) return "Hold the cube still for a moment, so that it can confirm the last pairs.";
   return null;
 }

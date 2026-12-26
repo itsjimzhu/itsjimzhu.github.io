@@ -13,7 +13,7 @@ A static web app: everything runs in the browser. Requirements are in [SPEC.md](
 | `src/training/` | The trainer's logic: choosing cases, judging attempts and timing them | `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, and `types.ts`, `cases.ts` and `trainer.ts` in `storage` |
 | `src/storage/` | Saved settings, algorithms, sessions and attempts, sheet import, and export files | `algs`, `cube` |
 | `src/learn/` | The logic for adding an algorithm by doing it on the cube | `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, and `timing.ts` in `training` |
-| `src/ui/` | React screens, one folder per area, with their own styles | `react`, `react-dom`, `cubing`, `cube`, `src/checks.ts`, the three contracts below, and `storage/types.ts` and `app/libraryTypes.ts` for the algorithm screens |
+| `src/ui/` | React screens, one folder per area, with their own styles | `react`, `react-dom`, `cubing`, `cube`, `src/checks.ts`, the contracts below, and `storage/types.ts` for the algorithm screens |
 | `src/app/` | The controller and `App.tsx`, which join the others together | everything above |
 | `src/mollerz/` | The Mollerz memberships page: its data, code and styles | nothing |
 
@@ -34,6 +34,7 @@ Read the comments in these files before building against them. Changing one affe
 | `src/capture/types.ts` | The capture file format, version 1, and `ReplayDevice` |
 | `src/app/types.ts` | `LabState`, `LabActions` and `LabController`: what the Lab screens render and call |
 | `src/app/libraryTypes.ts` | `LibraryState`, `LibraryActions` and `LibraryController`: the same for the algorithm screens |
+| `src/app/practiceTypes.ts` | `PracticeState`, `PracticeActions` and `PracticeController`: the same for the practice screens |
 
 ## The app and its pages
 
@@ -92,11 +93,28 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 
 - An attempt is "ended" at once, for the screen, and "settled" once the cube's own state agrees. Save only settled attempts: a "correct" can be settled as invalid.
 - When the session gives "request-facelets", call the Lab controller's `confirmNow()`, and ignore its result: the answer reaches the session as an ordinary event. Never send "requestFacelets" for the trainer, because only one place may ask the cube. Leave the regular checks running. Without answers no attempt is ever confirmed. The view's `notConfirming` says when that has gone on for too long.
+- The view's `last` leaves out an invalid attempt without a turn, so "retry-last" goes to what the user really did last.
 - An action about a prompt carries the number of the prompt that was on the screen, and does nothing if another is shown by then. "pause" and "stop" always count. An action taken while turns are late waits for them: the view's `queued` says so. Only "resume" cancels a waiting "pause", and nothing cancels a waiting "stop".
 - Turns that undo the last mistakes count for nothing. The prompt keeps its number, but its `shownAtMs` starts again. Show "Undone" for a moment when the view's `undone` says so. The turns are saved in the attempt's `leadIn`, like every other turn between two attempts.
 - `AttemptRecord` has every field of a saved attempt, apart from the ids. Save `trainerOf(settings)` and the number of cases with the session. Storage accepts whatever `settingsProblem` does, because both use `storage/trainer.ts`.
 - Cases are sticker names, as `caseOf` in `storage/cases.ts` writes them. All defaults, including the pause lengths, are in `settings.ts`.
 - A session has one hold, one set of settings and one list of cases. Make a new one to change any of them.
+
+## Practice
+
+`PracticePage` in `src/app/practice/` needs the cube and the database. The screens in `src/ui/practice/` only render its state.
+
+- `controller.ts` reads what is saved, remembers the last choice and runs one drill at a time. `pick.ts` decides which pairs, and which times count. `drill.ts` drives the trainer with the cube. `saver.ts` saves.
+- Pause lengths and waiting times are in `src/training/settings.ts` and `src/app/practice/times.ts`, and nowhere else.
+- The drill holds the trainer by itself while the page is hidden or the cube gives no answer. It goes on after `confirmNow()` has answered, so that no pair is shown before the cube's state is known. If the user paused, only the user resumes.
+- After a lost connection the trainer waits for the cube by itself. The user only connects again.
+- The owner's cube also sends its state about once a second without being asked. One from before the last turn has a lower serial, so it confirms nothing.
+- A replaced cube starts a new saved session, because prompts are numbered from 1 again. The result at the end is about both.
+- Closing the page stops the trainer, but the drill follows the cube until its last attempts are settled, a few seconds at most, and then lets go of everything.
+- A session is saved with its first attempt, so one without attempts leaves nothing. Attempts that cannot be saved wait in memory, and every later one tries again.
+- The last choice is in `localStorage`, because it is about this browser. The hold is an ordinary setting.
+- The parts of the drill screen have fixed heights, so that the letters never move. Keep it so: a message that needs more room belongs on another screen.
+- The simulated cube never reaches this page: see `leavePage`. If development uses one here, its session is saved as "simulated".
 
 ## Saved data
 

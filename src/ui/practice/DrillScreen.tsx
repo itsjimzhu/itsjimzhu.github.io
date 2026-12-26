@@ -46,11 +46,10 @@ export function DrillScreen({ drill, saving, actions, lab }: DrillScreenProps) {
             </p>
             {!prompt && <p className="practice-waiting">{trouble ? WAITING[trouble] : ""}</p>}
           </main>
-          <About drill={drill} />
+          <About drill={drill} saving={saving} />
         </>
       )}
       <footer className="lab-dock practice-dock">
-        <Unsaved saving={saving} actions={actions} />
         {blocked || !prompt ? (
           <div className="practice-keys">
             <span />
@@ -68,8 +67,8 @@ export function DrillScreen({ drill, saving, actions, lab }: DrillScreenProps) {
 }
 
 function Last({ drill }: { drill: DrillView }) {
-  const { feedback, hold, right, done } = drill;
-  const said = feedback && feedbackWords(feedback, hold);
+  const { feedback, right, done } = drill;
+  const said = feedback && feedbackWords(feedback);
   return (
     <header className="practice-last" data-tone={said?.tone}>
       <span className="practice-sign" aria-hidden="true">
@@ -90,11 +89,14 @@ function Last({ drill }: { drill: DrillView }) {
   );
 }
 
-function About({ drill }: { drill: DrillView }) {
-  const { prompt, hold } = drill;
-  const words = aboutWords(drill, hold);
+function About({ drill, saving }: { drill: DrillView; saving: SavingView }) {
+  const { prompt } = drill;
+  const words = aboutWords(drill);
+  const unsaved = saving.waiting + saving.lost;
   return (
     <div className="practice-about" role="status" aria-label="This pair">
+      {/* A button here would push the letters away. It is on the next screen, and every new attempt tries again. */}
+      {unsaved > 0 && <p>! {unsaved} not saved. Tap Pause to see why.</p>}
       {words && <p>{words}</p>}
       {prompt?.shown && (
         <>

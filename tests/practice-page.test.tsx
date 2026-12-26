@@ -15,7 +15,7 @@ import { inverseCase } from "../src/training/cases";
 import { cube } from "./lab-kit";
 import { FakeBluetooth } from "./fake-browser";
 import { FAKE_MAC, FakeGanCube } from "./fake-gan-cube";
-import { ALGS, practiceKit, WHITE_ORANGE, type Kit } from "./practice-kit";
+import { ALGS, practiceKit, type Kit } from "./practice-kit";
 import { turnsOf } from "./training-helpers";
 
 afterEach(() => {
@@ -120,8 +120,23 @@ describe("drilling", () => {
     expect(last()).toContain(`${skipped} skipped`);
     await during(() => kit.pass(600));
     await during(async () => (kit.turn(["F", "R", "B"]), await kit.pass(1200)));
-    expect(about()).toContain(`Not ${letters()} so far, and no other pair`);
+    expect(about()).toContain(`Not ${letters()} so far. Go on, or tap Retry ${letters()}.`);
     expect(about()).toContain("white on top, orange in front");
+  });
+
+  test("after an algorithm that leaves the cube turned, it says to turn it back and how", async () => {
+    const { kit } = await show({ cases: [] });
+    const [[name, text], [other, second]] = [...ALGS];
+    await during(async () => {
+      await addAlgorithm(kit.db, cube, { source: "typed", case: name, text: `${text} y` });
+      await addAlgorithm(kit.db, cube, { source: "typed", case: other, text: `${second} y` });
+      kit.practice.actions.refresh();
+      await kit.saved();
+    });
+    expect(document.body.textContent).toContain("leave the whole cube turned");
+    await start(kit);
+    await during(() => kit.right());
+    expect(about()).toBe("! Turn the cube back: white on top, orange in front.");
   });
 
   test("pause, resume, finish, and the pairs to practise again", async () => {
@@ -163,8 +178,10 @@ describe("drilling", () => {
       throw new DOMException("synthetic", "QuotaExceededError");
     });
     await during(async () => (await kit.right(), await kit.saved()));
-    expect(screen.getByRole("alert", { name: "Saving" }).textContent).toContain("1 attempt not saved. There is no space left");
     expect(letters()).toHaveLength(2);
+    expect(about()).toContain("1 not saved. Tap Pause");
+    tap("Pause");
+    expect(screen.getByRole("alert", { name: "Saving" }).textContent).toContain("1 attempt not saved. There is no space left");
     put.mockRestore();
     await during(async () => (tap("Save again"), await kit.saved()));
     expect(screen.queryByRole("alert", { name: "Saving" })).toBeNull();
@@ -172,7 +189,7 @@ describe("drilling", () => {
 });
 
 describe("words", () => {
-  const said = (feedback: object) => feedbackWords({ id: 1, ...feedback } as Parameters<typeof feedbackWords>[0], WHITE_ORANGE);
+  const said = (feedback: object) => feedbackWords({ id: 1, ...feedback } as Parameters<typeof feedbackWords>[0]);
   test("every kind has its own sign and title", () => {
     const right = { kind: "correct", letters: "AB", recovered: false, hinted: false, executionMs: 1234, recallMs: null, turned: false };
     const kinds = [
@@ -185,7 +202,6 @@ describe("words", () => {
     ].map(said);
     expect(new Set(kinds.map(({ sign }) => sign)).size).toBe(kinds.length);
     expect(kinds.every(({ title }) => title !== "")).toBe(true);
-    expect(said({ ...right, turned: true }).detail).toContain("Turn the cube back: white on top, orange in front.");
     expect(said({ kind: "invalid", letters: "AB", reason: "unconfirmed", takenBack: true, count: 1 }).title).toBe("AB does not count after all");
     expect(said({ kind: "invalid", letters: "AB", reason: "unconfirmed", takenBack: true, count: 3 }).title).toBe("The last 3 do not count");
   });
@@ -212,6 +228,43 @@ describe("in the app", () => {
     Object.defineProperty(navigator, "bluetooth", { configurable: true, value: Object.assign(new FakeBluetooth(async () => gan.device), { getAvailability: async () => true }) });
   });
   const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  test("leaving asks first if attempts could not be saved, also on a reload", async () => {
+    history.replaceState(null, "", "/#practice");
+    render(<StrictMode><App /></StrictMode>);
+    await pass(200);
+    tap("Connect and start: 12 pairs");
+    await pass(100);
+    fireEvent.change(screen.getByRole("textbox", { name: "MAC address" }), { target: { value: FAKE_MAC } });
+    tap("Connect");
+    await pass(2000);
+    const put = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
+      throw new DOMException("synthetic", "QuotaExceededError");
+    });
+    const reload = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(reload()).toBe(false);
+    tap("Skip");
+    await pass(500);
+    expect(reload()).toBe(true);
+    history.back();
+    await pass(500);
+    tap("Home");
+    await pass(100);
+    expect(screen.getByRole("alertdialog").textContent).toContain("Not saved yet: 1");
+    tap("Stay here");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    tap("Home");
+    await pass(100);
+    tap("Leave and lose it");
+    await pass(500);
+    expect(screen.getByRole("link", { name: "Practise 3-style" })).toBeTruthy();
+    expect(reload()).toBe(false);
+    put.mockRestore();
+  });
 
   test("from home to a saved attempt, then back ends the drill, and back again leads home", async () => {
     render(<StrictMode><App /></StrictMode>);
