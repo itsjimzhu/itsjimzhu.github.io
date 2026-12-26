@@ -4,7 +4,8 @@ The living record of what this app is for and how it should behave. Read it befo
 starting work, and update it in the same PR as any change to a requirement.
 
 This repo is public. Never record cube MAC addresses, personal details, raw
-captures or full personal algorithm sheets here.
+captures or full personal algorithm sheets here. The one exception is the short
+test recordings described under Data.
 
 Status labels: **Confirmed** = stated or tested by the owner. **Handover** = from the
 project handover, not yet discussed further. **Default** = chosen by the developer, open to change.
@@ -40,6 +41,7 @@ solving the cube. (Handover)
 - History stays on the device, with export and import. PC and phone histories are separate. (Handover)
 - Exports should be easy to analyse in Python. (Handover)
 - The MAC address is entered in the app, stored only in that browser, and left out of exports. (Default)
+- Short cube recordings may be committed as test data in `tests/fixtures/recorded/`, with the MAC address and device name removed. The owner approves each one before it is added. (Confirmed)
 
 ## Development decisions
 - TypeScript and Vite, with React for the interface. (Default)
@@ -63,3 +65,4 @@ solving the cube. (Handover)
 
 ## Change log
 - 2026-12-27: Spec created. Android confirmed as the primary target. Finding the cube confirmed on Windows and Android.
+- 2026-12-27: Short, sanitised cube recordings allowed as test data, each one approved by the owner.
