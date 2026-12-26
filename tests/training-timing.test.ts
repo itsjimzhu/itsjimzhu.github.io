@@ -30,6 +30,11 @@ describe("execution", () => {
     expect(timeMoves([], TOLERANCE)).toEqual({ moveMs: [], moveTiming: null, spanMs: null });
   });
 
+  test("counts from the first turn that has a time", () => {
+    const late = timeMoves(moves({}, { device: 5100, host: 200 }, { device: 5300, host: 400 }), TOLERANCE);
+    expect(late).toEqual({ moveMs: [null, 0, 200], moveTiming: "uncertain", spanMs: null });
+  });
+
   test("one turn takes no time", () => {
     expect(timeMoves(moves({ device: 7, host: 7 }), TOLERANCE)).toMatchObject({ spanMs: 0, moveTiming: "device" });
   });
