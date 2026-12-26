@@ -207,81 +207,97 @@ export interface ImportSummary {
  *   one. Settings are taken only if chosen in the file and not here.
  * - "replace" deletes everything here first. The screen should ask before this.
  */
-export async function importTraining(
-  db: IDBDatabase,
-  training: CheckedTraining,
-  mode: "merge" | "replace",
-): Promise<ImportSummary> {
+export function importTraining(db: IDBDatabase, training: CheckedTraining, mode: "merge" | "replace"): Promise<ImportSummary> {
+  return transact(db, "readwrite", STORES, (tx) => importInto(tx, training, mode));
+}
+
+/**
+ * What `importTraining` would do now, without changing anything. It does the import and
+ * then takes it back, so the two can never disagree.
+ */
+export async function previewImport(db: IDBDatabase, training: CheckedTraining, mode: "merge" | "replace"): Promise<ImportSummary> {
+  const undo = new Error("Only a preview.");
+  let summary: ImportSummary | undefined;
+  try {
+    await transact(db, "readwrite", STORES, async (tx) => {
+      summary = await importInto(tx, training, mode);
+      throw undo;
+    });
+  } catch (error) {
+    if ((error as Error).cause !== undo) throw error;
+  }
+  return summary!;
+}
+
+async function importInto(tx: IDBTransaction, training: CheckedTraining, mode: "merge" | "replace"): Promise<ImportSummary> {
   const counts = (): Counts => ({ algorithms: 0, sessions: 0, attempts: 0 });
   const summary: ImportSummary = {
     added: counts(), unchanged: counts(), kept: counts(),
     sessionsEnded: 0, attemptsRelinked: 0, mainsKept: [], settingsKept: [], settingsRepaired: [],
   };
 
-  return transact(db, "readwrite", STORES, async (tx) => {
-    if (mode === "replace") for (const name of STORES) tx.objectStore(name).clear();
-    const everything = <T>(name: keyof Records) => done<T[]>(tx.objectStore(name).getAll());
+  if (mode === "replace") for (const name of STORES) tx.objectStore(name).clear();
+  const everything = <T>(name: keyof Records) => done<T[]>(tx.objectStore(name).getAll());
 
-    const settings = settingsFrom(await done<SettingRow[]>(tx.objectStore("settings").getAll()));
-    for (const key of training.settingsChosen) {
-      const value = training.settings[key];
-      if (settings.saved.includes(key)) {
-        if (!same(settings.settings[key], value)) summary.settingsKept.push(key);
-        continue;
-      }
-      tx.objectStore("settings").put({ key, value });
-      if (settings.damaged.includes(key)) summary.settingsRepaired.push(key);
+  const settings = settingsFrom(await done<SettingRow[]>(tx.objectStore("settings").getAll()));
+  for (const key of training.settingsChosen) {
+    const value = training.settings[key];
+    if (settings.saved.includes(key)) {
+      if (!same(settings.settings[key], value)) summary.settingsKept.push(key);
+      continue;
     }
+    tx.objectStore("settings").put({ key, value });
+    if (settings.damaged.includes(key)) summary.settingsRepaired.push(key);
+  }
 
-    // Compared only with what was here before: the file has no repeats of its own.
-    const here = await allAlgorithms(tx);
-    const algorithmsById = new Map(here.map((algorithm) => [algorithm.id, algorithm]));
-    const mains = new Set(here.filter(({ isMain }) => isMain).map((algorithm) => algorithm.case));
-    const caseOfAlgorithm = new Map(here.map((algorithm) => [algorithm.id, algorithm.case]));
-    /** From an id in the file to the id of the same algorithm here. */
-    const idHere = new Map<string, string>();
-    for (const algorithm of training.algorithms) {
-      const before = algorithmsById.get(algorithm.id);
-      const copy = before ?? repeatOf(algorithm, here);
-      const isMain = copy ? copy.isMain : algorithm.isMain && !mains.has(algorithm.case);
-      const mainDropped = algorithm.isMain && !isMain;
-      if (mainDropped) summary.mainsKept.push(algorithm.case);
-      if (copy) {
-        idHere.set(algorithm.id, copy.id);
-        const differs = before ? !same(before, algorithm) : mainDropped;
-        summary[differs ? "kept" : "unchanged"].algorithms++;
-      } else {
-        caseOfAlgorithm.set(algorithm.id, algorithm.case);
-        tx.objectStore("algorithms").put(toRow({ ...algorithm, isMain }));
-        summary.added.algorithms++;
-      }
+  // Compared only with what was here before: the file has no repeats of its own.
+  const here = await allAlgorithms(tx);
+  const algorithmsById = new Map(here.map((algorithm) => [algorithm.id, algorithm]));
+  const mains = new Set(here.filter(({ isMain }) => isMain).map((algorithm) => algorithm.case));
+  const caseOfAlgorithm = new Map(here.map((algorithm) => [algorithm.id, algorithm.case]));
+  /** From an id in the file to the id of the same algorithm here. */
+  const idHere = new Map<string, string>();
+  for (const algorithm of training.algorithms) {
+    const before = algorithmsById.get(algorithm.id);
+    const copy = before ?? repeatOf(algorithm, here);
+    const isMain = copy ? copy.isMain : algorithm.isMain && !mains.has(algorithm.case);
+    const mainDropped = algorithm.isMain && !isMain;
+    if (mainDropped) summary.mainsKept.push(algorithm.case);
+    if (copy) {
+      idHere.set(algorithm.id, copy.id);
+      const differs = before ? !same(before, algorithm) : mainDropped;
+      summary[differs ? "kept" : "unchanged"].algorithms++;
+    } else {
+      caseOfAlgorithm.set(algorithm.id, algorithm.case);
+      tx.objectStore("algorithms").put(toRow({ ...algorithm, isMain }));
+      summary.added.algorithms++;
     }
+  }
 
-    const sessions = new Map((await everything<Session>("sessions")).map((session) => [session.id, session]));
-    for (const session of training.sessions) {
-      const before = sessions.get(session.id);
-      const ends = before?.endedAt === null && session.endedAt !== null && same({ ...before, endedAt: session.endedAt }, session);
-      if (!before || ends) tx.objectStore("sessions").put(session);
-      if (ends) summary.sessionsEnded++;
-      else summary[!before ? "added" : same(before, session) ? "unchanged" : "kept"].sessions++;
-    }
+  const sessions = new Map((await everything<Session>("sessions")).map((session) => [session.id, session]));
+  for (const session of training.sessions) {
+    const before = sessions.get(session.id);
+    const ends = before?.endedAt === null && session.endedAt !== null && same({ ...before, endedAt: session.endedAt }, session);
+    if (!before || ends) tx.objectStore("sessions").put(session);
+    if (ends) summary.sessionsEnded++;
+    else summary[!before ? "added" : same(before, session) ? "unchanged" : "kept"].sessions++;
+  }
 
-    const attempts = new Map((await everything<Attempt>("attempts")).map((attempt) => [attempt.id, attempt]));
-    for (const given of training.attempts) {
-      const algorithmId = given.algorithmId && (idHere.get(given.algorithmId) ?? given.algorithmId);
-      const attempt: Attempt = { ...given, algorithmId };
-      const before = attempts.get(attempt.id);
-      const isLost = (id: string | null) => id !== null && !caseOfAlgorithm.has(id);
-      const relink =
-        before !== undefined && isLost(before.algorithmId) && algorithmId !== null && !isLost(algorithmId) && same({ ...before, algorithmId }, attempt);
-      if (!before || relink) {
-        // The file was checked by itself, but may name an algorithm that only exists here.
-        if (!fitsAlgorithm(attempt, caseOfAlgorithm)) throw new Invalid(`Attempt ${attempt.id} has an algorithm for another case.`);
-        tx.objectStore("attempts").put(attempt);
-      }
-      if (relink) summary.attemptsRelinked++;
-      else summary[!before ? "added" : same(before, attempt) ? "unchanged" : "kept"].attempts++;
+  const attempts = new Map((await everything<Attempt>("attempts")).map((attempt) => [attempt.id, attempt]));
+  for (const given of training.attempts) {
+    const algorithmId = given.algorithmId && (idHere.get(given.algorithmId) ?? given.algorithmId);
+    const attempt: Attempt = { ...given, algorithmId };
+    const before = attempts.get(attempt.id);
+    const isLost = (id: string | null) => id !== null && !caseOfAlgorithm.has(id);
+    const relink =
+      before !== undefined && isLost(before.algorithmId) && algorithmId !== null && !isLost(algorithmId) && same({ ...before, algorithmId }, attempt);
+    if (!before || relink) {
+      // The file was checked by itself, but may name an algorithm that only exists here.
+      if (!fitsAlgorithm(attempt, caseOfAlgorithm)) throw new Invalid(`Attempt ${attempt.id} has an algorithm for another case.`);
+      tx.objectStore("attempts").put(attempt);
     }
-    return summary;
-  });
+    if (relink) summary.attemptsRelinked++;
+    else summary[!before ? "added" : same(before, attempt) ? "unchanged" : "kept"].attempts++;
+  }
+  return summary;
 }

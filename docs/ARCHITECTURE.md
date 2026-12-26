@@ -33,6 +33,7 @@ Read the comments in these files before building against them. Changing one affe
 | `src/device/types.ts` | Device events, `CubeDevice` and `SimulatedCubeDevice`, with the clock, ordering, connecting and privacy rules |
 | `src/capture/types.ts` | The capture file format, version 1, and `ReplayDevice` |
 | `src/app/types.ts` | `LabState`, `LabActions` and `LabController`: what the Lab screens render and call |
+| `src/app/libraryTypes.ts` | `LibraryState`, `LibraryActions` and `LibraryController`: the same for the algorithm screens |
 
 ## Data flow
 
@@ -100,9 +101,19 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 - A unique index allows one main algorithm per case, so a mistake or a second tab cannot save another.
 - To change the schema, add a step to `STEPS` in `database.ts`, and never edit a released one. If the records change, also raise the version in `transfer.ts`, which is separate, and keep reading older files. Both are still version 1, because nothing has been released.
 - Open the database once with `openDatabase({ onClosed })`. When another tab upgrades it, this one is closed and must ask for a reload.
-- To import a sheet: `checkSheet`, `previewSheet`, let the user look, then `saveSheet`. To import a file: `readTrainingFile`, then `importTraining`.
+- To import a sheet: `checkSheet`, `previewSheet`, let the user look, then `saveSheet`. To import a file: `readTrainingFile`, `previewImport` to say what will happen, then `importTraining`.
 - Both exports return `problems`: show them. A JSON file leaves out damaged records, and attempts whose session is damaged. The CSV still has those attempts, and its `damage` column says what is wrong.
 - Browser storage is not a backup. Call `askToKeepData`, and still remind the user to export.
+
+## Algorithm screens
+
+`LibraryPage` in `src/app/library/` takes an open database and `leave`, and needs no cube. `controller.ts` there does all reading, checking and saving. The screens in `src/ui/library/` only render its state, and use the Lab's styles and double-tap guard.
+
+- After every change, and whenever the page is looked at again, everything is read from the database again, so another tab's changes show up. A change is refused if what it is about is no longer as it was on the screen.
+- `LibraryPage` notices by itself when its database is closed, and then only offers a reload.
+- When the last backup was made is in `localStorage`, not in the database, because it is about this browser. A backup counts only once the user says that the file arrived.
+- Rows of the list that are off the screen are not drawn (`content-visibility`). Keep `PairRow` objects the same when nothing changed, or every row is rendered again.
+- `npm run build:library-preview` builds the page by itself, with made-up algorithms to fill it. They are made by a search in `preview/madeUp.ts`: never put real ones there.
 
 ## Adding an algorithm by doing it
 
