@@ -4,7 +4,7 @@
  *
  * `LabController` fits React's `useSyncExternalStore(lab.subscribe, lab.getState)`.
  */
-import type { CaptureCubeState, CaptureDetails } from "../capture/types";
+import type { CaptureCubeState, CaptureDetails, Playback, ReplaySpeed } from "../capture/types";
 import type { QuarterTurn } from "../cube/moves";
 import type {
   ConnectionStatus,
@@ -22,9 +22,13 @@ import type {
 export const EVENT_LOG_LIMIT = 500;
 export const GYRO_LOG_LIMIT = 100;
 
-export const REPLAY_SPEEDS = [0.5, 1, 2, 5, 10] as const;
-export type ReplaySpeed = (typeof REPLAY_SPEEDS)[number];
+/** How long a state request may wait before it counts as unanswered. */
+export const STATE_REQUEST_TIMEOUT_MS = 3000;
 
+/**
+ * During a replay, `status` and `info` are the recorded cube's: they start from the
+ * capture's `device` and follow its connection events.
+ */
 export interface LabConnection {
   /** Which kind of cube is in use, or null before one is chosen. */
   kind: DeviceKind | null;
@@ -39,20 +43,38 @@ export interface LabConnection {
 /** Set while a connection attempt is waiting for the user to enter a MAC address. */
 export interface LabMacPrompt {
   deviceName: string | null;
+  /** The address entered last time may have been wrong. */
   isRetry: boolean;
 }
 
+/**
+ * - "idle": nothing asked, or the answer arrived.
+ * - "waiting": asked, and no facelets have arrived since.
+ * - "unanswered": none arrived within `STATE_REQUEST_TIMEOUT_MS`. A late answer, a new
+ *   request or a disconnection clears it.
+ * "accumulated" facelets do not count as an answer: they come from software.
+ */
+export type LabStateRequest = "idle" | "waiting" | "unanswered";
+
+/** The controller runs device/tracker.ts and copies its results here. */
 export interface LabCube {
   /** Our tracked state, or null if unknown. Only trust it when `sync` is "synced". */
   current: CaptureCubeState | null;
   /** The last state reported to us, whatever its source. */
   lastReport: FaceletsEvent | null;
-  /** Whether `lastReport` matched the tracked state. Null if there was nothing to compare. */
+  /**
+   * The tracker's `snapshotMatched`. Null if there was nothing to compare, or
+   * `lastReport` did not come from the cube itself.
+   */
   lastReportMatched: boolean | null;
   sync: SyncStatus;
   syncReason: SyncReason | null;
+  /** See `Tracking` in device/tracker.ts for exactly what these two mean. */
+  missedMoves: number | null;
+  discontinuities: number;
+  request: LabStateRequest;
   lastMove: MoveEvent | null;
-  /** Quarter turns since connecting. */
+  /** Moves reported since connecting. */
   moveCount: number;
 }
 
@@ -63,28 +85,27 @@ export interface LabLog {
   gyro: readonly GyroEvent[];
 }
 
+/**
+ * Losing the connection, or disconnecting, does not stop a recording: the loss and
+ * any reconnection are part of it. For that, `connect()` must reuse the same device
+ * object, so that `seq` keeps rising. Changing to another kind of cube, or loading
+ * a replay, stops the recording and keeps it.
+ */
 export interface LabRecording extends CaptureDetails {
   /** "stopped" means a finished recording is waiting to be exported or discarded. */
   status: "none" | "recording" | "stopped";
   eventCount: number;
-  /** Time from start until now, or until it stopped. */
+  /** Time from start until now, or until it stopped. Never goes backwards. */
   durationMs: number;
   startState: CaptureCubeState | null;
   endState: CaptureCubeState | null;
-  /** True once the stopped recording has been exported. */
+  /** True once the stopped recording has been exported. Editing its details makes it false. */
   exported: boolean;
 }
 
-export interface LabReplay extends CaptureDetails {
-  status: "none" | "paused" | "playing" | "finished";
+export interface LabReplay extends CaptureDetails, Omit<Playback, "status"> {
+  status: "none" | Playback["status"];
   fileName: string | null;
-  speed: ReplaySpeed;
-  /** Events delivered so far. */
-  position: number;
-  eventCount: number;
-  /** In recorded time, so not affected by speed. */
-  positionMs: number;
-  durationMs: number;
 }
 
 export interface LabMessage {
@@ -108,36 +129,52 @@ export interface LabState {
 
 /**
  * Actions never throw. Results and failures appear in `LabState`, and an action
- * that makes no sense right now does nothing.
+ * that makes no sense right now does nothing. Cancelling is not a failure, so it
+ * shows no problem message.
  */
 export interface LabActions {
   /** Opens the browser's Bluetooth chooser, so call it directly in a click handler. */
   connect(): void;
   /** Also cancels a connection attempt, and leaves the simulated cube or a replay. */
   disconnect(): void;
-  /** Asks for facelets. Check `info.capabilities.commands.requestFacelets` first. */
+  /**
+   * Asks for facelets and sets `cube.request`. Does nothing while one is waiting. If
+   * the request cannot be sent, `cube.request` stays "idle" and a message says why.
+   * Not available in a replay, or without `info.capabilities.commands.requestFacelets`.
+   */
   requestState(): void;
   /** Answers `macPrompt`. A badly formed address keeps the prompt open with a message. */
   submitMac(mac: string): void;
+  /** Cancels the whole connection attempt. */
   cancelMac(): void;
 
   /** Replaces the current cube with a solved simulated one. */
   startSimulatedCube(): void;
   turnSimulatedCube(move: QuarterTurn): void;
 
+  /**
+   * Replaces a recording that was exported. If one is waiting unexported, does nothing
+   * and shows a message. The same goes if no cube is connected, or in a replay.
+   */
   startRecording(): void;
   stopRecording(): void;
   /** Works before, during and after recording, until discarded. */
   editRecording(details: Partial<CaptureDetails>): void;
   /** Saves the stopped recording as a JSON file and keeps it. */
   exportRecording(): void;
+  /** Throws away the recording, running or stopped. The screen asks first if it is unexported. */
   discardRecording(): void;
 
-  /** Disconnects any cube and loads a capture file, paused at the start. */
+  /**
+   * Loads a capture file, paused at the start. This first stops and keeps a running
+   * recording, then disconnects any cube. If the file cannot be read, nothing changes
+   * except that a message appears.
+   */
   loadReplay(file: File): void;
   /** Starts again from the beginning if finished. */
   playReplay(): void;
   pauseReplay(): void;
+  /** Goes back to the start, paused, with a new device object and tracking. */
   restartReplay(): void;
   setReplaySpeed(speed: ReplaySpeed): void;
 

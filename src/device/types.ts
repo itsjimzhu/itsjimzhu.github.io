@@ -9,12 +9,21 @@
  * A time nobody reported is `null`. Never fill it in with an estimate.
  *
  * Order. `seq` is the order in which this app received events. `deviceSerial` is
- * the cube's own counter, which wraps. Use `seq` to order events, and
- * `deviceSerial` only to match moves with facelets or to spot missing moves.
+ * the cube's own counter, which wraps. Use `seq` to order events. Only
+ * device/tracker.ts should interpret `deviceSerial`.
+ * - `hostReceivedMs` can go backwards. After recovering a missed move, the library
+ *   releases the newer moves it held back, with their older times: serials 11, 12
+ *   and 13 can have times 1000, 1200 and 1100. Keep the values as they are. For
+ *   pacing and durations use the running maximum: the highest value so far.
+ * - A snapshot can arrive before moves it includes, or after moves it does not.
+ *
+ * State. Devices report only what they observe. Whether our state can be trusted is
+ * worked out by device/tracker.ts, never by a device.
  *
  * Privacy. Captures are shared, so no event may hold the MAC address, or the
  * Bluetooth or hardware name: GAN cubes put the end of the MAC address in both.
- * Error messages must not contain them either.
+ * Error messages must not contain them either. Build each event from named fields:
+ * spreading a library event would copy the hardware name, and types do not catch it.
  */
 import type { QuarterTurn } from "../cube/moves";
 
@@ -42,14 +51,23 @@ export interface DeviceInfo {
 }
 
 interface EventBase {
-  /** Starts at 0 for each device object, then rises by 1 per event, including across reconnections. */
+  /**
+   * Starts at 0 for each device object, then rises by 1 per event, including across
+   * reconnections. A replay keeps the recorded values, which start anywhere and may
+   * have gaps, but still rise.
+   */
   seq: number;
-  /** When the app received the data. For a recovered move this is the recovery, not the turn. */
+  /**
+   * When the app received the data. For a recovered move this is the recovery, not
+   * the turn. It can be lower than in the event before: see Order at the top.
+   */
   hostReceivedMs: number;
   /**
    * The cube's clock. Currently only moves can have one.
    * On "gan-gen2" the library adds up intervals between moves, and uses host time
    * for an interval the cube reports as 0. It does not say when it did so.
+   * The clock can restart whenever the cube connects, and does on "gan-gen2", so
+   * never compare values from before and after a "connected" event.
    */
   deviceMs: number | null;
 }
@@ -59,8 +77,14 @@ export interface ConnectionEvent extends EventBase {
   status: ConnectionStatus;
   /** Set when `status` is "connected", otherwise null. */
   info: DeviceInfo | null;
-  /** Set when `status` is "disconnected", otherwise null. "lost" means nobody asked for it. */
-  reason: "requested" | "lost" | "failed" | null;
+  /**
+   * Set when `status` is "disconnected", otherwise null.
+   * - "requested": `disconnect()` was called while connected.
+   * - "lost": the connection ended and nobody asked for it.
+   * - "cancelled": the user gave up while connecting.
+   * - "failed": connecting did not work.
+   */
+  reason: "requested" | "lost" | "cancelled" | "failed" | null;
 }
 
 /** Newer device details, for example once the cube says whether it has a gyro. */
@@ -76,8 +100,8 @@ export interface MoveEvent extends EventBase {
   /** When the turn was reported live. Null if it was missed and recovered later. */
   hostMoveMs: number | null;
   /**
-   * Counts state changes. GAN counters must be compared modulo 256: live values
-   * can be wider than recovered ones.
+   * Counts state changes, one per move. Compare it modulo 256: on GAN cubes, live
+   * values can have 16 bits and recovered ones 8. Pass on what the library gives.
    */
   deviceSerial: number | null;
 }
@@ -95,8 +119,8 @@ export interface FaceletsEvent extends EventBase {
    */
   source: "device" | "accumulated" | "unknown";
   /**
-   * The state includes every move up to this serial. It can arrive before a missed
-   * move is recovered, so compare serials before applying later-arriving moves.
+   * The state includes every move up to this serial. The snapshot can arrive before
+   * some of those moves, or late, after moves with a higher serial.
    */
   deviceSerial: number | null;
 }
@@ -115,28 +139,27 @@ export interface BatteryEvent extends EventBase {
   percent: number;
 }
 
-/** "unknown" until a device snapshot arrives. After "lost", only a new snapshot restores "synced". */
+/**
+ * The tracker's verdict on our state: see device/tracker.ts. "unknown" until a device
+ * snapshot arrives. After "lost", only a new device snapshot restores "synced".
+ *
+ * "synced" does not prove that the cube is still reporting. While the Gen3 and Gen4
+ * drivers try to recover a move they hold back all later ones, say nothing, and
+ * disconnect if it takes too long. Snapshots still arrive, so requesting one shows it.
+ */
 export type SyncStatus = "unknown" | "synced" | "lost";
 
 export type SyncReason =
+  /** Connected, and waiting for the first snapshot. */
   | "connected"
+  /** A snapshot agreed with our state, or there was nothing to compare it with. */
   | "snapshot"
+  /** A snapshot disagreed. "synced" if we adopted it, "lost" if later moves contradict it. */
   | "snapshot-mismatch"
+  /** A device snapshot was not a possible cube. */
   | "invalid-facelets"
   | "missing-moves"
   | "disconnected";
-
-/**
- * Whether tracked state can be trusted. The library reports no such thing: the
- * device implementation works it out from serials and snapshots.
- */
-export interface SyncEvent extends EventBase {
-  type: "sync";
-  status: SyncStatus;
-  reason: SyncReason;
-  /** For "missing-moves", if serials show how many. The count is modulo the serial's range. */
-  missedMoves: number | null;
-}
 
 export interface ErrorEvent extends EventBase {
   type: "error";
@@ -152,7 +175,6 @@ export type DeviceEvent =
   | FaceletsEvent
   | GyroEvent
   | BatteryEvent
-  | SyncEvent
   | ErrorEvent;
 
 export type CommandResult =
@@ -165,15 +187,22 @@ export type CommandResult =
 export interface MacRequest {
   /** For showing to the user. Do not log or record it. */
   deviceName: string | null;
-  /** True when an earlier request in this attempt went unanswered. */
+  /**
+   * True if this device object's last attempt used an address the user entered and
+   * then failed, so the address may be wrong. Each attempt asks at most once.
+   */
   isRetry: boolean;
 }
 
 export interface ConnectOptions {
-  /** Called if the cube's MAC address cannot be found. Resolve null to give up. */
+  /**
+   * Called at most once per attempt, if the cube's MAC address cannot be found.
+   * Resolving null cancels the attempt, exactly as aborting `signal` does.
+   */
   requestMac?: (request: MacRequest) => Promise<string | null>;
   /** Short progress text for the user. */
   onProgress?: (message: string) => void;
+  /** Aborting cancels the attempt. It has no effect once connected. */
   signal?: AbortSignal;
 }
 
@@ -188,9 +217,35 @@ export interface CubeDevice {
   /**
    * Resolves once connected and rejects on failure or cancellation. Bluetooth needs
    * a user gesture, so call this directly in a click handler, before any `await`.
+   * Then send "requestFacelets", because nothing else promises a first snapshot.
+   *
+   * These events follow, in this order, and before the promise settles. A replay is
+   * the exception: it never adds events of its own.
+   *
+   * | What happens | Events | Promise |
+   * |---|---|---|
+   * | Connects | "connecting", "connected" | resolves |
+   * | Cancelled | "connecting", "disconnected" with "cancelled" | rejects with an `AbortError` |
+   * | Fails | "connecting", error "connection-failed", "disconnected" with "failed" | rejects with an `Error` |
+   * | `signal` already aborted | none | rejects with an `AbortError` |
+   * | Not disconnected when called | none | rejects with an `Error` |
+   * | Connection lost later | "disconnected" with "lost" | already resolved |
+   *
+   * Cancelled means that `signal` was aborted, `requestMac` gave null, the user closed
+   * the browser's chooser, or `disconnect()` was called while connecting. It takes
+   * effect at once, without waiting for the library, which can carry on for many
+   * seconds. After it, `requestMac` and `onProgress` are not called. If the library
+   * connects anyway, disconnect it and emit nothing, and do not let that clean-up
+   * break a newer attempt.
+   *
+   * After "disconnected" there are no events until the next "connecting". Drop any
+   * that an old connection still delivers.
    */
   connect(options?: ConnectOptions): Promise<void>;
-  /** Safe to call when already disconnected. */
+  /**
+   * Emits "disconnected" with "requested", or cancels an attempt as described above.
+   * Does nothing if already disconnected. Never rejects.
+   */
   disconnect(): Promise<void>;
   /** Never rejects. An unsupported command does nothing and says so. */
   send(command: CubeCommand): Promise<CommandResult>;
@@ -202,4 +257,22 @@ export interface CubeDevice {
    * times. Consumers must therefore read times from events, not from the clock.
    */
   subscribe(listener: (event: DeviceEvent) => void): () => void;
+}
+
+/**
+ * A made-up cube for tests and for using the app without a real one. It behaves like
+ * a cube with serials: they rise by 1 per turn and wrap from 255 to 0. It sends a
+ * snapshot, with `source` "device", only when asked.
+ */
+export interface SimulatedCubeDevice extends CubeDevice {
+  readonly kind: "simulated";
+  /**
+   * Turns the cube and reports the move. While disconnected the cube still turns and
+   * counts, but nothing is reported, as with a real one.
+   */
+  turn(move: QuarterTurn): void;
+  /** The next `count` turns happen and are counted, but are never reported. */
+  loseNextMoves(count: number): void;
+  /** Ends the connection with reason "lost". Does nothing if not connected. */
+  loseConnection(): void;
 }

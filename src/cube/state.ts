@@ -15,6 +15,7 @@ import { readPieces, writePieces, type FaceletProblem } from "./facelets";
 import { isOuterMove, type OuterMove } from "./moves";
 
 export type CubeState = KPattern;
+export type { KPuzzle };
 
 export type ParseResult = { ok: true; state: CubeState } | { ok: false; problem: FaceletProblem };
 
