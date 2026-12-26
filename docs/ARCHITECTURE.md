@@ -10,6 +10,7 @@ A static web app: everything runs in the browser. Requirements are in [SPEC.md](
 | `src/algs/` | What algorithms do, 3-style pairs, lettering and sheet checking | `cubing`, `cube` |
 | `src/device/` | The Bluetooth and simulated cubes, and the state tracker | `cube` |
 | `src/capture/` | Recording, reading and writing capture files, and replaying them | `cube`, `device` |
+| `src/storage/` | Saved settings, algorithms, sessions and attempts, sheet import, and export files | `algs`, `cube` |
 | `src/ui/` | React screens, one folder per area, with their own styles | `react`, `react-dom`, `cubing`, `cube`, `src/checks.ts`, and the three contracts below |
 | `src/app/` | The controller and `App.tsx`, which join the others together | everything above |
 
@@ -53,6 +54,19 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 ## Algorithms and pairs
 
 `src/algs/` is pure functions: no screens, storage or timing. `parseAlg` reads notation and enforces the limits before expanding anything, so never pass a user's text to `cubing` directly. Effects come in two types, and TypeScript keeps them apart: `HeldEffect` is by position, as the person sees it, and `CubeEffect` is by colour, as the cube reports it. Converting between them needs the hold, and there is no default hold in this folder: pass the user's setting. Use `pairTarget` for the change to wait for and `pairBetween` to name what was done. Both use sticker names; letters are only for display and input, through `lettering.ts`. `checkSheet` reports on a CSV sheet and never changes it.
+
+## Saved data
+
+`src/storage/` keeps everything in one IndexedDB database. `types.ts` describes the records.
+
+- Every record goes through `check.ts` before it is saved, exported or imported. It refuses unknown fields, and no field takes free text, so a MAC address or device name has nowhere to go. Keep it that way: the MAC address must be stored somewhere else.
+- Input the user can correct gives `{ ok: false, message }`. Storage that does not work throws a `StorageError`, whose message can be shown.
+- Turns are saved by colour, as the cube reports them. Algorithms from the cube carry their hold, and attempts use the hold in their session's settings.
+- A unique index allows one main algorithm per case, so a mistake or a second tab cannot save another.
+- To change the schema, add a step to `STEPS` in `database.ts`, and never edit a released one. If the records change, also raise the version in `transfer.ts`, which is separate, and keep reading older files.
+- Open the database once with `openDatabase({ onClosed })`. When another tab upgrades it, this one is closed and must ask for a reload.
+- To import a sheet: `checkSheet`, `previewSheet`, let the user look, then `saveSheet`. To import a file: `readTrainingFile`, then `importTraining`.
+- Browser storage is not a backup. Call `askToKeepData`, and still remind the user to export.
 
 ## Dependencies
 
