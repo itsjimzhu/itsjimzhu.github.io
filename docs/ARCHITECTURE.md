@@ -82,16 +82,20 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 `src/learn/` decides, and has no screens, storage, timers or Bluetooth.
 
 1. `taking.ts` takes down the turns. It is a state machine: give it every device event with its tracking, the user's actions, and a tick when `nextCallAt` says so. The rules that keep out a missing or extra turn are at the top of that file.
-   - Create it when the cube connects, or say how many requests are open, and keep it.
-   - Send "requestFacelets" when it asks. While it is not "off", nothing else should ask. If something does, tell it with "other-request".
-   - Tell the user to go only in the phase "doing".
+   - Create it once per device, and keep it across attempts and reconnections.
+   - It counts requests for the cube's state, to know which answer is new enough. When it asks, pass that on. Report "request-sent" when any request is really sent, its own too, because the sender may hold one back or make one of several.
+   - Between attempts requests need not be reported. Then give "start" and "again" the number that may still be answered, as `openRequests`.
+   - Keep the result of `step` before acting on its outputs: "request-sent" can come before the call that asks returns.
+   - After `afterPause`, tell it "slept". The attempt then ends at once.
+   - Tell the user to go only in the phase "doing". If he presses done before any turn, it stays there, with `tooSoon`.
+   - A take is thrown away only by "cancel", or with `discard`, so ask first.
 2. `reviewTake` in `review.ts` says what was done. Only a pair has an `offer`, and only an offer can be saved.
 3. `suggestNotation` in `suggest.ts` looks for notation. It pauses for the page, and `signal` stops it.
 4. `checkNotation` checks what the user types instead, and `toSave` gives what `addAlgorithm` in `src/storage/` takes.
 
 - The turns are saved as the cube reported them, even if some cancel out. `cancelling` counts those.
 - "The same turns" ignores the order of a slice's two halves, the direction of a half turn, and turns that cancel out.
-- The hold is the one from the settings when the user pressed start. Neither the cube nor this code can tell if that is wrong.
+- The hold is given with "start" or "again", and the take keeps it. Neither the cube nor this code can tell if that is wrong.
 
 ## Dependencies
 

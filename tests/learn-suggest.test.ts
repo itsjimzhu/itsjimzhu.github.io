@@ -12,7 +12,7 @@ const cube = await loadCube();
 const quick: SearchOptions = { pause: async () => {}, limitMs: 60_000 };
 
 function offerOf(turns: readonly QuarterTurn[], saved: SavedAlgorithm[] = [], hold = WHITE_GREEN) {
-  return reviewTake(cube, takeOf(cube, turns), { ...BUFFERS, hold }, saved).offer!;
+  return reviewTake(cube, takeOf(cube, turns, undefined, hold), BUFFERS, saved).offer!;
 }
 const texts = async (alg: string) => (await suggestNotation(cube, offerOf(turnsOf(alg)), quick))!.list.map(({ text }) => text);
 
@@ -105,6 +105,12 @@ describe("a saved algorithm with the same turns", () => {
   test("gives its own text, the main one first", async () => {
     const list = await suggest([saved("(R U R') D (R U' R') D'"), saved("[R U R', D]", { isMain: true })]);
     expect(list.map(({ text, source }) => [text, source])).toEqual([["[R U R', D]", "saved"], ["(R U R') D (R U' R') D'", "saved"]]);
+  });
+
+  test("up to three of them, and one with wide moves is marked", async () => {
+    const texts = ["[r M U R', D]", "[R U R', D]", "(R U R') D (R U' R') D'", "R U R' D R U' R' D'"];
+    const list = await suggest(texts.map((text) => saved(text)));
+    expect(list.map(({ text, wide }) => [text, wide])).toEqual([[texts[0], true], [texts[1], false], [texts[2], false]]);
   });
 
   test("warns if it leaves the cube turned", async () => {

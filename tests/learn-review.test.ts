@@ -11,9 +11,8 @@ import { BUFFERS, Rig, WHITE_GREEN, caseName, madeUpAlgs, moveEvents, takeOf, tu
 import { Aa, freshBrowser, open } from "./storage-helpers";
 
 const cube = await loadCube();
-const IN_HAND = { hold: WHITE_GREEN, ...BUFFERS };
 const review = (turns: readonly QuarterTurn[], saved: SavedAlgorithm[] = [], hold = WHITE_GREEN) =>
-  reviewTake(cube, takeOf(cube, turns), { ...BUFFERS, hold }, saved);
+  reviewTake(cube, takeOf(cube, turns, undefined, hold), BUFFERS, saved);
 const offerFor = (alg: string, saved: SavedAlgorithm[] = [], hold = WHITE_GREEN) => review(turnsOf(alg, hold), saved, hold).offer!;
 
 const COMM = "[R U R', D]";
@@ -30,11 +29,11 @@ describe("naming the pair", () => {
     for (const hold of holds) {
       const start = scramble(cube, next);
       for (const { pair, alg } of algs) {
-        const take = takeOf(cube, turnsOf(alg, hold), start);
+        const take = takeOf(cube, turnsOf(alg, hold), start, hold);
         // The state it should lead to, worked out by moving colours.
         const stickers = [pair.buffer, pair.first, pair.second].map((name) => colourName(name, hold.top, hold.front));
         expect(toFacelets(take.end)).toBe(toFacelets(cycled(cube, start, stickers)));
-        const { does, offer } = reviewTake(cube, take, { ...BUFFERS, hold }, []);
+        const { does, offer } = reviewTake(cube, take, BUFFERS, []);
         expect(does).toEqual({ kind: "pair", pair });
         expect(offer).toMatchObject({ case: caseName(pair), hold });
       }
@@ -43,7 +42,7 @@ describe("naming the pair", () => {
 
   test("other buffers are used if they are set", () => {
     const take = takeOf(cube, turnsOf("M2 U M U2 M' U M2"));
-    expect(reviewTake(cube, take, { hold: WHITE_GREEN, edgeBuffer: "UR", cornerBuffer: "UFR" }, []).offer?.case).toBe("UR>UL>UF");
+    expect(reviewTake(cube, take, { edgeBuffer: "UR", cornerBuffer: "UFR" }, []).offer?.case).toBe("UR>UL>UF");
   });
 });
 
@@ -85,11 +84,13 @@ describe("what is saved", () => {
   test("unknown times stay unknown", () => {
     const turns = turnsOf(COMM);
     const moves = moveEvents(turns).map((move, i) => ({ ...move, deviceMs: i === 2 ? null : move.deviceMs, hostMoveMs: i === 2 ? null : move.hostMoveMs }));
-    const { offer } = reviewTake(cube, { ...takeOf(cube, turns), moves }, IN_HAND, []);
+    const { offer } = reviewTake(cube, { ...takeOf(cube, turns), moves }, BUFFERS, []);
     expect(offer).toMatchObject({ turnTiming: "uncertain" });
     expect(offer!.turnMs[2]).toBeNull();
+    const drifting = moveEvents(turns).map((move, i) => ({ ...move, deviceMs: move.deviceMs! + i * 60 }));
+    expect(reviewTake(cube, { ...takeOf(cube, turns), moves: drifting }, BUFFERS, []).offer).toMatchObject({ turnTiming: "uncertain" });
     const none = moves.map((move) => ({ ...move, deviceMs: null, hostMoveMs: null }));
-    expect(reviewTake(cube, { ...takeOf(cube, turns), moves: none }, IN_HAND, []).offer).toMatchObject({ turnTiming: null });
+    expect(reviewTake(cube, { ...takeOf(cube, turns), moves: none }, BUFFERS, []).offer).toMatchObject({ turnTiming: null });
   });
 
   test("turns that cancel out are kept, and counted", () => {
@@ -109,10 +110,10 @@ describe("what is saved", () => {
     for (const text of [null, COMM]) {
       const rig = new Rig(cube);
       rig.turnAll(["F", "L"]);
-      rig.start();
+      rig.start(hold);
       rig.turnAll(turnsOf(COMM, hold));
       rig.done();
-      const { offer } = reviewTake(cube, rig.view.take!, { ...BUFFERS, hold }, await listAlgorithms(db));
+      const { offer } = reviewTake(cube, rig.view.take!, BUFFERS, await listAlgorithms(db));
       expect(offer!.saved).toHaveLength(text ? 1 : 0);
       expect(offer!.sameTurns).toHaveLength(text ? 1 : 0);
       const save = toSave(cube, offer!, text);

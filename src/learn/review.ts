@@ -1,7 +1,7 @@
 /**
  * From the turns taken down to what is saved.
  *
- *     const review = reviewTake(cube, take, { hold, edgeBuffer, cornerBuffer }, saved);
+ *     const review = reviewTake(cube, take, { edgeBuffer, cornerBuffer }, saved);
  *     if (review.offer) await addAlgorithm(db, cube, toSave(cube, review.offer, text));
  *
  * Only a pair has an offer, so nothing else can be saved. The turns are saved exactly as
@@ -22,11 +22,6 @@ import { heldTurns, quarterTurns, sameWord, wordOf, type Word } from "./words";
 
 /** A guess: the clocks may differ by this much before the times count as uncertain. */
 export const CLOCK_TOLERANCE_MS = 250;
-
-/** The user's settings. The hold is the one he had when he started. */
-export interface TakeSettings extends Buffers {
-  hold: Hold;
-}
 
 /** What this needs of a saved algorithm. An `Algorithm` from src/storage/ fits. */
 export interface SavedAlgorithm {
@@ -90,10 +85,10 @@ export interface AlgorithmToSave {
 const caseName = ({ buffer, first, second }: Pair) => `${buffer}>${first}>${second}`;
 
 /** Throws if the hold is not possible or a buffer is not a sticker. */
-export function reviewTake(cube: KPuzzle, take: Take, settings: TakeSettings, saved: readonly SavedAlgorithm[]): Review {
-  const hold = { ...settings.hold };
+export function reviewTake(cube: KPuzzle, take: Take, buffers: Buffers, saved: readonly SavedAlgorithm[]): Review {
+  const hold = { ...take.hold };
   const effect = asHeld(cube, effectBetween(cube, take.start, take.end), hold);
-  const does = whatItDoes(cube, effect, settings);
+  const does = whatItDoes(cube, effect, buffers);
   if (does.kind !== "pair") return { does, offer: null };
 
   const faceTurns = take.moves.map(({ move }) => move);

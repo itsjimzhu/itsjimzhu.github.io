@@ -11,8 +11,8 @@ import { startTracking, track, type Tracking } from "../src/device/tracker";
 import type { DeviceEvent, FaceletsEvent, MoveEvent } from "../src/device/types";
 import type { Take } from "../src/learn/taking";
 import {
-  createTaking, nextCallAt, step, viewOf,
-  type Taking, type TakingAction, type TakingInput, type TakingSettings,
+  DEFAULT_TAKING, createTaking, nextCallAt, step, viewOf,
+  type Taking, type TakingInput, type TakingSettings,
 } from "../src/learn/taking";
 import { random, read } from "./algs-helpers";
 
@@ -92,8 +92,8 @@ export const moveEvents = (turns: readonly QuarterTurn[], gap = 90): MoveEvent[]
   }));
 
 /** What `step` would give for these turns, without going through it. */
-export function takeOf(cube: KPuzzle, turns: readonly QuarterTurn[], start = solvedState(cube)): Take {
-  return { moves: moveEvents(turns), start, end: applyMoves(start, turns) };
+export function takeOf(cube: KPuzzle, turns: readonly QuarterTurn[], start = solvedState(cube), hold = WHITE_GREEN): Take {
+  return { moves: moveEvents(turns), start, end: applyMoves(start, turns), hold };
 }
 
 // ---- A person, a cube with a connection, the real tracker, and the code under test
@@ -122,12 +122,16 @@ export class Rig {
   answers = true;
   faults: Faults = NO_FAULTS;
   numbered = true;
+  oneAtATime = false;
+  private onItsWay: object | null = null;
+  private wanted = false;
   readonly next: () => number;
   private due: { at: number; run: () => void }[] = [];
 
-  constructor(cube: KPuzzle, options: { seed?: number; settings?: Partial<TakingSettings>; numbered?: boolean } = {}) {
+  constructor(cube: KPuzzle, options: { seed?: number; settings?: Partial<TakingSettings>; numbered?: boolean; oneAtATime?: boolean } = {}) {
     this.next = random(options.seed ?? 1);
     this.numbered = options.numbered ?? true;
+    this.oneAtATime = options.oneAtATime ?? false;
     this.firstSerial = Math.floor(this.next() * 256);
     this.tracking = startTracking(cube);
     this.taking = createTaking({ tracking: null, settings: options.settings });
@@ -153,16 +157,39 @@ export class Rig {
     this.taking = taking;
     for (const _ of outputs) {
       this.asked += 1;
-      this.request();
+      this.ask();
     }
   }
-  act(type: TakingAction) {
-    this.input({ type, nowMs: this.time });
+  act(type: "start" | "again" | "done" | "cancel", hold = WHITE_GREEN) {
+    const { time: nowMs } = this;
+    this.input(type === "start" || type === "again" ? { type, nowMs, hold, discard: true, openRequests: null } : { type, nowMs });
+  }
+  /** Someone asks the cube, and says so. */
+  sendRequest() {
+    this.input({ type: "request-sent", nowMs: this.time });
+    this.request();
+  }
+  /**
+   * With `oneAtATime`, as the Lab's controller does: while a request is on its way, others
+   * wait and become one. It follows the answer, or 3 seconds without one.
+   */
+  ask() {
+    if (!this.oneAtATime) return this.sendRequest();
+    if (this.onItsWay) return void (this.wanted = true);
+    const mine = (this.onItsWay = {});
+    this.wanted = false;
+    this.later(3000, () => this.onItsWay === mine && this.isFree());
+    this.sendRequest();
+  }
+  private isFree() {
+    this.onItsWay = null;
+    if (this.wanted) this.ask();
   }
   /** The page receives an event. */
   report(event: DeviceEvent) {
     const received = { ...event, seq: this.seq++, hostReceivedMs: this.time } as DeviceEvent;
     this.tracking = track(this.tracking, received);
+    if (received.type === "facelets" && received.source === "device" && this.onItsWay) this.isFree();
     this.input({ type: "cube", nowMs: this.time, event: received, tracking: this.tracking });
   }
   connection(status: "connected" | "connecting" | "disconnected") {
@@ -233,8 +260,8 @@ export class Rig {
     }
   }
   /** Presses start, and waits for the word to go. */
-  start() {
-    this.act("start");
+  start(hold = WHITE_GREEN) {
+    this.act("start", hold);
     this.wait(200);
   }
   /** Presses done, and waits for the answer. */
@@ -247,7 +274,8 @@ export class Rig {
 // ---- One random attempt
 
 export interface Attempt {
-  phase: "taken" | "failed" | "stuck";
+  /** "going on" if done was pressed before any turn arrived. */
+  phase: "taken" | "failed" | "going on" | "stuck";
   failure: string | null;
   /** He did exactly the algorithm, waited to be told, and pressed done after it. */
   clean: boolean;
@@ -258,12 +286,12 @@ export interface Attempt {
   truth: QuarterTurn[];
 }
 
-/** Longer than any wait can be with the default settings. */
-const PATIENCE_MS = 120_000;
+/** Just over the longest that any wait may take. */
+const PATIENCE_MS = DEFAULT_TAKING.waitMs + 1;
 
 /** Several attempts in a row on one cube, so that the end of one can disturb the next. */
-export function* attempts(cube: KPuzzle, algs: readonly (readonly QuarterTurn[])[], seed: number, faults: Faults, careless: number): Generator<Attempt> {
-  const rig = new Rig(cube, { seed });
+export function* attempts(cube: KPuzzle, algs: readonly (readonly QuarterTurn[])[], seed: number, faults: Faults, careless: number, oneAtATime = false): Generator<Attempt> {
+  const rig = new Rig(cube, { seed, oneAtATime });
   rig.faults = faults;
   const any = <T>(list: readonly T[]): T => list[Math.floor(rig.next() * list.length)];
   const settled = () => rig.phase === "taken" || rig.phase === "failed";
@@ -278,18 +306,16 @@ export function* attempts(cube: KPuzzle, algs: readonly (readonly QuarterTurn[])
     for (let i = Math.floor(rig.between(0, 4)); i > 0; i--) rig.turnAll([any(TURNS)], rig.between(20, 150));
     if (!slip()) rig.wait(rig.between(150, 1500));
     if (rig.chance(0.2)) {
-      rig.input({ type: "other-request", nowMs: rig.time });
-      rig.request();
+      rig.ask();
     }
     // The page asks for as long as the state is not known, but he need not wait for that.
     for (let i = 0; i < 10 && rig.tracking.status !== "synced" && !rig.chance(careless); i++) {
-      rig.input({ type: "other-request", nowMs: rig.time });
-      rig.request();
+      rig.ask();
       rig.wait(500);
     }
 
     const from = rig.made.length;
-    rig.act(round === 0 ? "start" : "again");
+    rig.act(rig.phase === "off" ? "start" : "again");
     if (slip()) rig.turnAll([any(TURNS)], rig.between(0, 60));
     rig.wait(PATIENCE_MS, () => rig.phase !== "starting");
     if (rig.phase === "doing") {
@@ -305,8 +331,7 @@ export function* attempts(cube: KPuzzle, algs: readonly (readonly QuarterTurn[])
       }
       for (const move of moves) rig.turnAll([move], rig.between(5, 180));
       if (rig.chance(0.1)) {
-        rig.input({ type: "other-request", nowMs: rig.time });
-        rig.request();
+        rig.ask();
       }
       rig.wait(rig.between(0, 400));
     }
@@ -314,10 +339,10 @@ export function* attempts(cube: KPuzzle, algs: readonly (readonly QuarterTurn[])
     if (rig.phase === "doing") {
       rig.act("done");
       while (slip()) rig.turnAll([any(TURNS)], rig.between(0, 200));
-      rig.wait(PATIENCE_MS, settled);
+      rig.wait(PATIENCE_MS, () => rig.phase !== "finishing");
     }
     const take = rig.view.take;
-    const phase = settled() ? (rig.phase as "taken" | "failed") : "stuck";
+    const phase = settled() ? (rig.phase as "taken" | "failed") : rig.phase === "doing" ? "going on" : "stuck";
     let wrong: string | null = null;
     if (take) {
       const turns = take.moves.map(({ move }) => move);
@@ -325,6 +350,7 @@ export function* attempts(cube: KPuzzle, algs: readonly (readonly QuarterTurn[])
       if (turns.join() !== really.join()) wrong = `took ${turns.join(" ")} but it was ${really.join(" ")}`;
       else if (turns.length < until - from) wrong = `left out the last ${until - from - turns.length} turns`;
     }
+    if (phase === "going on") rig.act("cancel");
     yield { phase, failure: rig.taking.failure, clean, wrong, take, truth: rig.made.slice(from, until) };
   }
 }
