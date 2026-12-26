@@ -2,7 +2,7 @@
 import { describe, expect, test } from "vitest";
 import { OUTER_MOVES, isQuarterTurn, type QuarterTurn } from "../src/cube/moves";
 import { applyMove, applyMoves, loadCube, solvedState, toFacelets, type CubeState } from "../src/cube/state";
-import { movesBetween, startTracking, track, type MovesBetween, type Tracking } from "../src/device/tracker";
+import { afterPause, movesBetween, startTracking, track, type MovesBetween, type Tracking } from "../src/device/tracker";
 import type { ConnectionEvent, DeviceEvent, FaceletsEvent, MoveEvent } from "../src/device/types";
 
 const cube = await loadCube();
@@ -125,9 +125,6 @@ describe("moves", () => {
       expect(far).toMatchObject({ status: "lost", reason: "missing-moves", missedMoves: null, serial: 10 });
       check(track(far, snapshot(serial, after("U"))), after("U"), { status: "synced", serial: serial & 255, discontinuities: 1 });
       check(track(far, snapshot(serial - 1, after("U"))), after("U", "R"), { status: "synced", discontinuities: 1 });
-      // One from before the jump cannot be told apart from one after it, so it takes two.
-      const old = track(far, snapshot(10, solved));
-      expect(old.status).toBe("lost");
     }
   });
 
@@ -192,20 +189,36 @@ describe("snapshots", () => {
     check(track(end, snapshot(11, after("R"))), after("R"), { status: "synced", serial: 11 });
   });
 
-  test("a stale one never rewinds, and one that agrees with our moves changes nothing", () => {
+  test("a stale one never rewinds, and one that agrees with our moves leaves us in sync", () => {
     const now = run(solvedAt(10), move(11, "R"), move(12, "U"));
-    expect(track(now, snapshot(11, after("R")))).toBe(now);
-    expect(track(now, snapshot(10, solved))).toBe(now);
-    expect(track(now, snapshot(11, "nonsense"))).toBe(now);
+    for (const stale of [snapshot(11, after("R")), snapshot(10, solved), snapshot(11, "nonsense")]) {
+      check(track(now, stale), after("R", "U"), { status: "synced", serial: 12, discontinuities: 0 });
+    }
   });
 
-  test("a stale one that contradicts our moves gives lost, and a second is adopted", () => {
+  test("a stale one that contradicts our moves gives lost", () => {
     const once = run(solvedAt(10), move(11, "R"), move(12, "U"), snapshot(11, after("B")));
     check(once, after("R", "U"), { status: "lost", reason: "snapshot-mismatch", serial: 12, snapshotMatched: false });
     check(track(once, snapshot(12, after("R", "U"))), after("R", "U"), { status: "synced", serial: 12, discontinuities: 0 });
-    check(track(once, snapshot(11, after("B"))), after("B"), { status: "synced", serial: 11, discontinuities: 1 });
-    // Unless a later move turned up meanwhile.
-    expect(run(once, move(13, "F"), snapshot(11, after("B")))).toMatchObject({ status: "lost", serial: 13 });
+  });
+
+  test("a stale one that we kept no moves to compare with gives lost", () => {
+    const now = run(solvedAt(10), move(13, "F"), snapshot(13, after("R", "U", "F")));
+    const end = track(now, snapshot(12, after("R", "U")));
+    check(end, after("R", "U", "F"), { status: "lost", reason: "missing-moves", serial: 13, snapshotMatched: null });
+  });
+
+  test("a stale one is adopted the fourth time in a row, whether or not it agrees", () => {
+    const now = run(solvedAt(10), move(11, "R"), move(12, "U"));
+    for (const state of [after("R"), after("B")]) {
+      const old = snapshot(11, state);
+      const thrice = run(now, old, old, old);
+      check(thrice, after("R", "U"), { serial: 12, discontinuities: 0 });
+      check(track(thrice, old), state, { status: "synced", serial: 11, discontinuities: 1 });
+      // A newer event or another serial starts the count again.
+      expect(run(thrice, move(13, "F"), old).serial).toBe(13);
+      expect(run(thrice, snapshot(10, solved), old).serial).toBe(12);
+    }
   });
 
   test("snapshotMatched never describes an earlier snapshot than the last", () => {
@@ -219,33 +232,25 @@ describe("snapshots", () => {
     check(overtaken, after("R", "U"), { status: "synced", missedMoves: 0, snapshotMatched: null });
   });
 
-  test("two from before a jump in serials are not adopted", () => {
-    const far = run(solvedAt(10), move(110, "R"));
-    const stale = run(far, snapshot(10, solved), snapshot(10, solved));
-    check(stale, solved, { status: "lost", snapshotMatched: null });
-    check(run(far, snapshot(50, after("L")), snapshot(50, after("L"))), solved, { status: "lost" });
-    check(run(far, snapshot(5, after("L")), snapshot(5, after("L"))), solved, { status: "lost" });
-    check(track(stale, snapshot(110, after("U"))), after("U"), { status: "synced", serial: 110, discontinuities: 1 });
-    check(track(stale, snapshot(230, after("U"))), after("U"), { status: "synced", serial: 230, discontinuities: 1 });
-    // The same once a snapshot from after the jump was adopted.
-    const back = run(solvedAt(10), snapshot(110, after("L")), snapshot(20, after("B")), snapshot(20, after("B")));
-    check(back, after("L"), { status: "lost", serial: 110 });
-    // The one at 20 could be the newer of the two, so agreeing with 110 is not enough.
-    check(track(back, snapshot(110, after("L"))), after("L"), { status: "lost", serial: 110 });
-    check(run(back, move(111, "R"), snapshot(111, after("L", "R"))), after("L", "R"), { status: "synced", serial: 111 });
-    // Even where the nearer way round would read as newer.
-    const further = run(solvedAt(10), snapshot(190, after("L")), snapshot(20, after("B")), snapshot(20, after("B")));
-    check(further, after("L"), { status: "lost", serial: 190 });
-    // Nor if a late move was seen as well.
-    const alsoLate = run(solvedAt(10), snapshot(110, after("L")), move(109, "U"), move(111, "R"), move(108, "U"));
-    const doubted = run(alsoLate, snapshot(40, after("B")), snapshot(111, after("L", "R")));
-    check(doubted, after("L", "R"), { status: "lost", serial: 111 });
-    // Even where it would read as only a little newer.
-    const longest = run(solvedAt(17), snapshot(204, after("L")), snapshot(12, after("B")), snapshot(12, after("B")));
-    check(longest, after("L"), { status: "lost", serial: 204 });
-    check(run(longest, move(205, "R"), snapshot(205, after("L", "R"))), after("L", "R"), { status: "synced", serial: 205 });
-    // But the serials could have gone all the way round, so it does not refuse for ever.
-    check(track(back, snapshot(20, after("B"))), after("B"), { status: "synced", serial: 20 });
+  test("one far away is adopted at once, even if the cube was in that state before", () => {
+    // The review's case: an algorithm and its inverse for 192 turns, then the algorithm.
+    const algorithm: QuarterTurn[] = ["R", "U", "R'", "D", "R", "U'", "R'", "D'"];
+    const inverse: QuarterTurn[] = ["D", "R", "U", "R'", "D'", "R", "U'", "R'"];
+    const turns = Array.from({ length: 12 }, () => [...algorithm, ...inverse]).flat();
+    const first = run(solvedAt(0), ...turns.map((turn, i) => move(i + 1, turn)), snapshot(192, solved));
+    const done = run(first, ...algorithm.map((turn, i) => move(193 + i, turn)), snapshot(200, after(...algorithm)));
+    expect(movesBetween(first, done)).toMatchObject({ status: "complete", moves: algorithm.map((move) => ({ move })) });
+    for (let lost = 65; lost <= 223; lost++) {
+      const end = track(done, snapshot(200 + lost, solved));
+      check(end, solved, { status: "synced", serial: (200 + lost) & 255, discontinuities: 1 });
+      expect(movesBetween(first, end)).toEqual({ status: "incomplete", reason: "interrupted" });
+    }
+    // Further on it reads as an old one, but the list is not called complete.
+    for (let lost = 224; lost <= 255; lost++) {
+      const current = snapshot(200 + lost, solved);
+      expect(movesBetween(first, track(done, current)).status, `${lost} lost`).not.toBe("complete");
+      check(run(done, current, current, current, current), solved, { status: "synced", serial: (200 + lost) & 255 });
+    }
   });
 
   test("a stale one does not end a loss", () => {
@@ -383,11 +388,32 @@ describe("the moves between two points", () => {
     expect(list(first, run(second, snapshot(13, after("R", "U", "F")), move(13, "F")))).toBe("complete R U F");
     expect(list(second, second)).toBe("unconfirmed");
     expect(list(first, first)).toBe("complete");
-    // A snapshot we could not place puts the end in doubt.
-    const later = run(solvedAt(10), move(13, "F"), snapshot(13, after("R", "U", "F")));
-    expect(list(later, later)).toBe("complete");
-    const doubted = track(later, snapshot(12, after("R", "U")));
-    expect(list(doubted, doubted)).toBe("unconfirmed");
+  });
+
+  test("are unconfirmed if anything puts the end in doubt, until the next snapshot", () => {
+    const first = solvedAt(10);
+    const second = run(first, move(11, "R"), move(12, "U"), snapshot(12, after("R", "U")));
+    expect(list(first, second)).toBe("complete R U");
+    for (const old of [snapshot(11, after("R")), snapshot(11, "nonsense"), move(11, "R"), move(9, "L")]) {
+      const doubted = track(second, old);
+      expect(doubted.status).toBe("synced");
+      expect(list(first, doubted)).toBe("unconfirmed R U");
+      expect(list(first, track(doubted, snapshot(12, after("R", "U"))))).toBe("complete R U");
+    }
+  });
+
+  test("are unconfirmed if the first point is not confirmed", () => {
+    const first = run(solvedAt(10), move(11, "R"));
+    const end = [move(12, "U"), snapshot(12, after("R", "U"))];
+    expect(list(first, run(first, ...end))).toBe("unconfirmed U");
+    const confirmed = track(first, snapshot(11, after("R")));
+    expect(list(confirmed, run(confirmed, ...end))).toBe("complete U");
+    const doubted = track(confirmed, move(11, "R"));
+    expect(list(doubted, run(doubted, ...end))).toBe("unconfirmed U");
+    // A recording does not say whether its start was in doubt.
+    const startState = { facelets: toFacelets(after("R")), source: "device", deviceSerial: 11 } as const;
+    const replayed = startTracking(cube, { startState, device: null });
+    expect(list(replayed, run(replayed, ...end))).toBe("unconfirmed U");
   });
 
   test("leave out a move that the first point already includes", () => {
@@ -462,6 +488,55 @@ describe("the moves between two points", () => {
     const wanted = Array.from({ length: 1000 }, (_, i) => TURNS[((5001 + i) * 7) % TURNS.length]);
     expect(list(near, tracking)).toBe(["unconfirmed", ...wanted].join(" "));
   });
+
+  test("can be more than one half of the log holds", () => {
+    const first = solvedAt(0);
+    const turns = Array.from({ length: 1500 }, (_, i) => TURNS[(i * 7) % TURNS.length]);
+    const last = run(first, ...turns.map((turn, i) => move(i + 1, turn)));
+    expect(last.memory.log).toMatchObject({ older: { count: 1000 }, recent: { count: 500 } });
+    expect(list(first, track(last, snapshot(1500, after(...turns))))).toBe(["complete", ...turns].join(" "));
+  });
+});
+
+describe("a known pause", () => {
+  test("is not in sync until a new snapshot, and no list spans it", () => {
+    const first = solvedAt(10);
+    const before = run(first, move(11, "R"), snapshot(11, after("R")));
+    const paused = afterPause(before);
+    check(paused, after("R"), { status: "lost", reason: "missing-moves", serial: 11, missedMoves: null });
+    // The very same state and serial, as after exactly 256 moves.
+    const back = track(paused, snapshot(11, after("R")));
+    check(back, after("R"), { status: "synced", reason: "snapshot", snapshotMatched: null, discontinuities: 1 });
+    expect(movesBetween(first, before).status).toBe("complete");
+    for (const point of [first, before]) {
+      expect(movesBetween(point, back)).toEqual({ status: "incomplete", reason: "interrupted" });
+    }
+    const end = run(back, move(12, "U"), snapshot(12, after("R", "U")));
+    expect(movesBetween(back, end)).toMatchObject({ status: "complete", moves: [{ move: "U" }] });
+  });
+
+  test("forgets held and awaited moves, and never applies later ones to the old state", () => {
+    const snapshotAfter = snapshot(11, after("L"));
+    check(run(afterPause(run(solvedAt(10), move(12, "U"))), snapshotAfter), after("L"), { status: "synced", serial: 11 });
+    check(run(afterPause(run(solvedAt(10), snapshot(12, after("U")))), snapshotAfter), after("L"), { missedMoves: 0 });
+    const moved = track(afterPause(solvedAt(10)), move(11, "R"));
+    check(moved, solved, { status: "lost" });
+    check(track(moved, snapshot(10, after("U"))), after("U", "R"), { status: "synced", serial: 11 });
+  });
+
+  test("keeps the reason if we were not in sync already", () => {
+    expect(afterPause(startTracking(cube))).toMatchObject({ status: "unknown", reason: null });
+    const connected = track(startTracking(cube), connection("connected"));
+    expect(afterPause(connected)).toMatchObject({ status: "unknown", reason: "connected" });
+    const gone = track(solvedAt(10), connection("disconnected", "lost"));
+    expect(afterPause(gone)).toMatchObject({ status: "lost", reason: "disconnected" });
+  });
+
+  test("works without serials", () => {
+    const paused = afterPause(solvedAt(null));
+    expect(paused).toMatchObject({ status: "lost", reason: "missing-moves" });
+    check(track(paused, snapshot(null, after("L"))), after("L"), { status: "synced", discontinuities: 1 });
+  });
 });
 
 describe("many moves lost in a row with no event", () => {
@@ -502,16 +577,50 @@ describe("many moves lost in a row with no event", () => {
     return results;
   };
 
-  test("one snapshot repairs the state after up to 222, and soon after any number", () => {
+  test("one snapshot repairs the state after up to 222, and at most 4 after any number", () => {
     for (const history of [0, 100]) {
       for (const nextMove of [false, true]) {
         const results = recover(history, nextMove);
         for (const { lost, wrong, snapshots } of results) {
           if (nextMove && lost < 223) expect(wrong, `${lost} lost`).toBe(false);
           if (lost < 223) expect(snapshots, `${lost} lost`).toBe(1);
-          expect(snapshots, `${lost} lost`).toBeLessThanOrEqual(history ? 2 : 6);
+          expect(snapshots, `${lost} lost`).toBeLessThanOrEqual(4);
         }
       }
+    }
+  });
+
+  test("a still cube is in sync again after 4 snapshots, even if moves were held before", () => {
+    const { state, tracking } = start(20);
+    // Move 21 is missed and 22 to 41 are held, then many are lost.
+    const held = Array.from({ length: 20 }, (_, i) => TURNS[(i * 5) % TURNS.length]);
+    const gap = run(tracking, ...held.map((turn, i) => move(22 + i, turn)));
+    expect(gap).toMatchObject({ status: "lost", missedMoves: 1 });
+    let truth = applyMoves(state, ["B", ...held]);
+    for (let lost = 1; lost <= 330; lost++) {
+      truth = applyMove(truth, TURNS[(lost * 7) % TURNS.length]);
+      const current = snapshot(41 + lost, truth);
+      check(run(gap, current, current, current, current), truth, { status: "synced", serial: (41 + lost) & 255 });
+    }
+  });
+
+  test("moves awaited for more than 64 are given up", () => {
+    const { tracking } = start(0);
+    const near = run(tracking, snapshot(60, after("R")), snapshot(64, after("L")));
+    expect(near).toMatchObject({ status: "synced", missedMoves: 64, discontinuities: 0 });
+    const far = track(near, snapshot(65, after("U")));
+    expect(far).toMatchObject({ status: "synced", missedMoves: 0, discontinuities: 1 });
+    expect(movesBetween(tracking, far)).toEqual({ status: "incomplete", reason: "interrupted" });
+  });
+
+  test("while no snapshot comes, only the moves that could still be used are held", () => {
+    for (const tracking of [solvedAt(10), startTracking(cube)]) {
+      let gap = tracking;
+      for (let i = 12; i <= 1000; i++) gap = track(gap, move(i, TURNS[(i * 5) % TURNS.length]));
+      expect(gap.memory.held.size).toBe(33);
+      if (tracking.state) expect(gap).toMatchObject({ status: "lost", missedMoves: 1 });
+      const last = Array.from({ length: 32 }, (_, i) => TURNS[((969 + i) * 5) % TURNS.length]);
+      check(track(gap, snapshot(968, after("L"))), after("L", ...last), { status: "synced", serial: 1000 & 255 });
     }
   });
 
@@ -541,10 +650,10 @@ function random(seed: number) {
   };
 }
 
-test("random moves, losses, recoveries, snapshots and reconnections never give a wrong synced state", () => {
+test("random moves, losses, recoveries, snapshots, pauses and reconnections never give a wrong synced state", () => {
   const lists: Record<MovesBetween["status"], number> = { complete: 0, unconfirmed: 0, incomplete: 0 };
   const reasons = new Set<string>();
-  const totals = { events: 0, synced: 0, lost: 0, wrong: 0, broken: 0, unbroken: 0, overtaken: 0, stale: 0, reconnected: 0, replayed: 0 };
+  const totals = { events: 0, synced: 0, lost: 0, wrong: 0, broken: 0, unbroken: 0, overtaken: 0, stale: 0, reconnected: 0, paused: 0, replayed: 0 };
 
   for (let seed = 1; seed <= 400; seed++) {
     const next = random(seed);
@@ -594,7 +703,8 @@ test("random moves, losses, recoveries, snapshots and reconnections never give a
         if (list.status === "incomplete") reasons.add(list.reason);
         else if (list.moves.map(({ move }) => move).join() !== turns.slice(at - first, newest - first).join()) totals.wrong++;
       }
-      if (chance(0.1)) points = [...points.slice(-3), { tracking, at: newest }];
+      // Mostly points that can lead to a "complete" list.
+      if (chance(tracking.source === "device" ? 0.5 : 0.05)) points = [...points.slice(-3), { tracking, at: newest }];
       if (tracking.missedMoves !== 0) return;
       if (mark && mark.discontinuities === tracking.discontinuities) {
         totals.unbroken++;
@@ -637,6 +747,13 @@ test("random moves, losses, recoveries, snapshots and reconnections never give a
         // A long silent loss, kept under the 223 moves that the tracker cannot notice,
         // and with nothing older still on its way.
         if (pending.length === 0 && newest >= 0) while (now() - newest < 215 && chance(0.99)) turn();
+      } else if (roll < 0.982) {
+        // One of any length is safe if the tracker is told. A replay is not told.
+        if (pending.length > 0 || newest < 0) continue;
+        for (let i = below(600); i > 0; i--) turn();
+        tracking = afterPause(tracking);
+        totals.paused++;
+        recording = null;
       } else {
         totals.reconnected++;
         deliver(connection("disconnected", "lost"));
@@ -671,7 +788,7 @@ test("random moves, losses, recoveries, snapshots and reconnections never give a
   expect(totals.wrong).toBe(0);
   // Make sure the run visited what it claims to test.
   for (const [name, count] of Object.entries(totals)) {
-    if (name !== "wrong") expect(count, name).toBeGreaterThan(300);
+    if (name !== "wrong") expect(count, name).toBeGreaterThan(name === "paused" ? 30 : 300);
   }
   expect(totals.synced / totals.events).toBeGreaterThan(0.3);
   const asked = lists.complete + lists.unconfirmed + lists.incomplete;
