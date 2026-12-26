@@ -82,7 +82,7 @@ function LastMove({ lab }: { lab: LabController }) {
 function reportText({ lastReport, lastReportMatched, sync }: LabState["cube"]): string {
   if (!lastReport) return "None yet";
   if (lastReport.source !== "device") return "From software, so it proves nothing";
-  if (lastReportMatched === null) return "Received, nothing to compare";
+  if (lastReportMatched === null) return "Received. Not compared with our moves";
   if (lastReportMatched && sync !== "synced") return "Matched, but that was before sync was lost";
   return lastReportMatched ? "✓ Matched our moves" : "! Did not match our moves";
 }

@@ -178,6 +178,18 @@ describe("honest status", () => {
     withCube(lab, { sync: "lost", syncReason });
     withCube(lab, { sync: "synced", syncReason: "snapshot", lastReportMatched: null, discontinuities: 1 });
     expect(notice()).toContain(text);
+    expect(notice()).not.toContain("disagreed");
+    // Neither a tick nor a mismatch: the tracker had nothing to compare it with.
+    expect(fact("Last report from cube")).toEqual(["Received. Not compared with our moves"]);
+  });
+
+  test("an old report that contradicts known moves is a disagreement, though nothing was adopted", () => {
+    const lab = show("recording");
+    withCube(lab, { sync: "lost", syncReason: "snapshot-mismatch", lastReportMatched: false });
+    expect(status()).toContain("Out of sync: the cube disagrees");
+    expect(notice()).toContain("The cube disagreed with the app during this recording");
+    expect(fact("Last report from cube")).toEqual(["! Did not match our moves"]);
+    expect(recordPanel().textContent).toContain("The cube disagreed with the app during this recording");
   });
 
   test("another cube starts without the old notice", () => {
