@@ -406,7 +406,7 @@ describe("history", () => {
       ["half turn", { moves: ["R2", "U", "U", "U"] as never }],
       ["correct but not done", { done: BA }],
       ["incorrect but done", { outcome: "incorrect" }],
-      ["recovered but skipped", { outcome: "skipped", recovered: true }],
+      ["recovered but skipped", { outcome: "skipped", recovered: true, recoveredFrom: 2 }],
       ["timing without times", { moveMs: [null, null, null, null], executionMs: null }],
       ["recovered without a start", { recovered: true }],
       ["a start without being recovered", { recoveredFrom: 2 }],

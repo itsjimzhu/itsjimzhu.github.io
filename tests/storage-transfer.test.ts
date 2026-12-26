@@ -273,6 +273,16 @@ describe("merge reports what it did", () => {
     expect(await listSessions(db)).toEqual([session]);
   });
 
+  test("to an attempt that differs, which is left as it is here", async () => {
+    await fill(db);
+    const before = await json(db);
+    const file = JSON.parse(before) as TrainingFile;
+    Object.assign(file.attempts[0], { recallMs: 1 });
+    const summary = await importTraining(db, read(JSON.stringify(file)), "merge");
+    expect(summary).toMatchObject({ added: { attempts: 0 }, unchanged: { attempts: 2 }, kept: { attempts: 1 } });
+    expect(await json(db)).toBe(before);
+  });
+
   test("when the file's main algorithm is here but is not the main one", async () => {
     // Here the main one was deleted, so the case has none.
     const gone = await add(db, typed(AB, AA_BRACKET));
