@@ -33,7 +33,8 @@
  * - An older snapshot that agrees with the moves we kept is ignored. One that differs
  *   gives "lost", and a second in a row is adopted. If we kept no moves to compare it
  *   with, the second in a row gives "lost", and it takes 6 to adopt one, or 3 if it is
- *   more than 32 back. An older move that differs gives "lost" too.
+ *   more than 32 back. After one of those, only something newer than our state restores
+ *   "synced". An older move that differs gives "lost" too.
  *
  * What can still go unnoticed: 223 or more moves lost in a row, with no event and no
  * disconnection. The next move can then pass for an old one, or after about 256 for a
@@ -121,6 +122,8 @@ interface Memory {
   readonly doubts: number;
   /** The newest serial of the events that `doubts` is about, and of moves like them. From 0 to 255. */
   readonly doubted: number | null;
+  /** Whether one of them was too far from `newest` to join it. */
+  readonly doubtedFar: boolean;
   /** Whether the last device snapshot is the one we adopted. */
   readonly lastAdopted: boolean;
 }
@@ -150,6 +153,7 @@ interface Link {
 }
 
 const NOTHING_HELD: Held = new Map();
+const NO_DOUBTS = { doubts: 0, doubted: null, doubtedFar: false };
 const TRUSTED_AHEAD = 64;
 const TRUSTED_BACK = 32;
 /** At least this many moves are kept, and at most twice as many. */
@@ -175,8 +179,7 @@ export function startTracking(cube: KPuzzle, start?: TrackingStart): Tracking {
       behind: null,
       log: null,
       before: null,
-      doubts: 0,
-      doubted: null,
+      ...NO_DOUBTS,
       lastAdopted: false,
     },
   };
@@ -296,7 +299,7 @@ function onMove(t: Tracking, event: MoveEvent): Tracking {
       // The awaited moves were overtaken, so they are not coming.
       discontinuities: t.discontinuities + (behind ? 1 : 0),
     },
-    { at: run.at, held: run.held, log: run.log, newest: nowNewest, behind: null, doubts: 0, doubted: null },
+    { at: run.at, held: run.held, log: run.log, newest: nowNewest, behind: null, ...NO_DOUBTS },
   );
 }
 
@@ -369,6 +372,8 @@ function onSnapshot(t: Tracking, { facelets, deviceSerial }: FaceletsEvent): Tra
   }
   if (serial === at) {
     const matched = statesEqual(t.state!, state);
+    // This may be from before the far one we doubted, so only something newer settles it.
+    if (matched && t.memory.doubtedFar) return ignoreSnapshot(t);
     const kept = matched ? { behind, log } : { behind: null, log: restart(log!, at) };
     return adopt(t, state, at, { held, ...kept, before: t.memory.before, broke: !matched, matched });
   }
@@ -395,7 +400,8 @@ function doubt(t: Tracking, deviceSerial: number, snapshots: 0 | 1): Tracking {
   const { doubts, doubted } = t.memory;
   const serial = deviceSerial & 255;
   const newer = doubted === null || ((serial - doubted) & 255) < 128;
-  return update(t, {}, { doubts: doubts + snapshots, doubted: newer ? serial : doubted });
+  const doubtedFar = t.memory.doubtedFar || unwrap(serial, t.memory) === null;
+  return update(t, {}, { doubts: doubts + snapshots, doubted: newer ? serial : doubted, doubtedFar });
 }
 
 function adopt(
@@ -432,8 +438,7 @@ function adopt(
       behind: how.behind ?? null,
       log: run.log,
       before: how.before ?? null,
-      doubts: 0,
-      doubted: null,
+      ...NO_DOUBTS,
       lastAdopted: true,
     },
   );
@@ -444,7 +449,7 @@ function cutOff(t: Tracking, reason: SyncReason | null): Tracking {
   return update(
     t,
     { status: t.state ? "lost" : "unknown", reason },
-    { live: false, at: null, newest: null, held: NOTHING_HELD, behind: null, log: null, before: null, doubts: 0, doubted: null },
+    { live: false, at: null, newest: null, held: NOTHING_HELD, behind: null, log: null, before: null, ...NO_DOUBTS },
   );
 }
 
@@ -464,19 +469,27 @@ function jump(t: Tracking, event: MoveEvent, deviceSerial: number): Tracking {
  * is one from inside the jump, or a little before it. Otherwise it is the nearer way
  * round, but nothing that far back can be older than the first state since connecting.
  */
-function isFarBack({ live, newest, before, log }: Memory, deviceSerial: number): boolean {
-  if (live && log!.whole) return false;
-  const back = (newest! - deviceSerial) & 255;
-  // Once this many moves have followed a jump, nothing from before it is still on its way.
-  const settled = live && newest! - log!.numbering.from > TRUSTED_BACK;
-  return back <= (before === null || settled ? 127 : ((newest! - before) & 255) + TRUSTED_BACK);
+function isFarBack(memory: Memory, deviceSerial: number): boolean {
+  if (memory.live && memory.log!.whole) return false;
+  return ((memory.newest! - deviceSerial) & 255) <= (reachOfJump(memory) ?? 127);
+}
+
+/** How far back from `newest` a serial could be from before the last jump. Null if there was none lately. */
+function reachOfJump({ live, newest, before, log }: Memory): number | null {
+  if (before === null) return null;
+  // Once this many moves have followed it, nothing from before it is still on its way.
+  if (live && newest! - log!.numbering.from > TRUSTED_BACK) return null;
+  // The next few serials are always newer.
+  return Math.min(((newest! - before) & 255) + TRUSTED_BACK, 255 - TRUSTED_BACK);
 }
 
 /** The unwrapped serial, or null if it is too far from `newest` to be sure. */
-function unwrap(serial: number, { newest, behind }: Memory): number | null {
+function unwrap(serial: number, memory: Memory): number | null {
+  const { newest, behind } = memory;
   if (newest === null) return serial & 255;
   const ahead = (serial - newest) & 255;
-  if (ahead <= TRUSTED_AHEAD) return newest + ahead;
+  // After a long jump, one from before it can look a little newer.
+  if (ahead <= TRUSTED_AHEAD) return 256 - ahead <= (reachOfJump(memory) ?? 0) ? null : newest + ahead;
   const awaited = behind ? newest - behind.at - 1 : 0;
   return 256 - ahead <= Math.max(TRUSTED_BACK, awaited) ? newest + ahead - 256 : null;
 }

@@ -230,10 +230,20 @@ describe("snapshots", () => {
     // The same once a snapshot from after the jump was adopted.
     const back = run(solvedAt(10), snapshot(110, after("L")), snapshot(20, after("B")), snapshot(20, after("B")));
     check(back, after("L"), { status: "lost", serial: 110 });
-    check(track(back, snapshot(110, after("L"))), after("L"), { status: "synced", serial: 110 });
+    // The one at 20 could be the newer of the two, so agreeing with 110 is not enough.
+    check(track(back, snapshot(110, after("L"))), after("L"), { status: "lost", serial: 110 });
+    check(run(back, move(111, "R"), snapshot(111, after("L", "R"))), after("L", "R"), { status: "synced", serial: 111 });
     // Even where the nearer way round would read as newer.
     const further = run(solvedAt(10), snapshot(190, after("L")), snapshot(20, after("B")), snapshot(20, after("B")));
     check(further, after("L"), { status: "lost", serial: 190 });
+    // Nor if a late move was seen as well.
+    const alsoLate = run(solvedAt(10), snapshot(110, after("L")), move(109, "U"), move(111, "R"), move(108, "U"));
+    const doubted = run(alsoLate, snapshot(40, after("B")), snapshot(111, after("L", "R")));
+    check(doubted, after("L", "R"), { status: "lost", serial: 111 });
+    // Even where it would read as only a little newer.
+    const longest = run(solvedAt(17), snapshot(204, after("L")), snapshot(12, after("B")), snapshot(12, after("B")));
+    check(longest, after("L"), { status: "lost", serial: 204 });
+    check(run(longest, move(205, "R"), snapshot(205, after("L", "R"))), after("L", "R"), { status: "synced", serial: 205 });
     // But the serials could have gone all the way round, so it does not refuse for ever.
     check(track(back, snapshot(20, after("B"))), after("B"), { status: "synced", serial: 20 });
   });
