@@ -380,6 +380,23 @@ describe("confirmNow", () => {
     expect(closed.answer).not.toBeUndefined();
   });
 
+  test("a snapshot from before a sleep does not answer what was asked after it", async () => {
+    const { lab, clock, device, state } = start();
+    clock.stall(PAUSE_MS + 1);
+    // The first thing to arrive. It makes the app notice the sleep and ask.
+    const before = device.asks;
+    device.report();
+    expect(device.asks).toBe(before + 1);
+    expect(state().cube.request).toBe("waiting");
+    const result = ask(lab);
+    clock.advance(ANSWER_MS);
+    await settle();
+    expect([result.answer, device.asks]).toEqual([undefined, before + 2]);
+    clock.advance(ANSWER_MS);
+    await settle();
+    expect(result.answer).toMatchObject({ confirmed: true });
+  });
+
   test("a state that is not a cube does not confirm anything", async () => {
     const { lab, clock, device } = start();
     device.answers = false;

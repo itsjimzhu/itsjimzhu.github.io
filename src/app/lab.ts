@@ -449,6 +449,8 @@ export class SmartCubeLab implements LabController {
   }
 
   #receive(session: Session, event: DeviceEvent): void {
+    // Before looking for a pause, which asks anew: this cannot be the answer to that.
+    const asked = this.#request;
     this.#noticePause();
     const old = this.#state;
     const live = session.kind !== "replay";
@@ -483,7 +485,7 @@ export class SmartCubeLab implements LabController {
         break;
       case "facelets":
         cube.lastReport = event;
-        if (event.source === "device") cube.request = "idle";
+        if (event.source === "device" && asked === this.#request) cube.request = "idle";
         break;
       case "battery":
         changes.batteryPercent = event.percent;
@@ -504,11 +506,11 @@ export class SmartCubeLab implements LabController {
       changes.recording = { ...old.recording, ...this.#recorded() };
     }
     this.#set(changes, event.type === "gyro");
-    if (live) this.#follow(session, event, tracking);
+    if (live) this.#follow(session, event, tracking, asked);
   }
 
   /** What a live cube's event leads to, once the state shows it. */
-  #follow(session: Session, event: DeviceEvent, tracking: Tracking): void {
+  #follow(session: Session, event: DeviceEvent, tracking: Tracking, asked: Request | null): void {
     // A listener may have changed the cube just now.
     if (session !== this.#session) return;
     const now = this.#options.clock.now();
@@ -538,12 +540,11 @@ export class SmartCubeLab implements LabController {
       // An earlier one can miss a turn that follows it, and the driver does not act on it.
       if (session.movedAt !== null && now - session.movedAt >= CHECK_AFTER_TURN_MS) session.movedAt = null;
       this.#clearMessage("request");
-      const request = this.#request;
-      if (request) {
+      if (asked && asked === this.#request) {
         this.#request = null;
         this.#answerTimer.stop();
         const confirmed = tracking.status === "synced" && toFacelets(tracking.state!) === event.facelets;
-        this.#settle(request.id, { tracking, confirmed });
+        this.#settle(asked.id, { tracking, confirmed });
       }
     } else if (event.type === "move") {
       session.movedAt = now;
