@@ -136,7 +136,7 @@ export const INVALID_REASONS = [
   /** The cube never confirmed the state that this was judged from. */
   "unconfirmed",
   "too-many-turns",
-  /** The user paused or stopped part-way. */
+  /** The user paused or stopped part-way, or before the first of `moves` if `leadIn` has turns. */
   "paused",
   "stopped",
 ] as const;

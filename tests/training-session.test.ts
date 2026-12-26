@@ -642,13 +642,28 @@ describe("turns that are in no attempt", () => {
     rig.act("retry");
     expect(rig.view.undone).toBeNull();
     rig.act("retry-last");
+    rig.turn(turns(rig.view.prompt!.name));
+    expect(rig.ended[1].record).toMatchObject({ number: 4, outcome: "correct", leadIn: undo(wrong) });
     rig.act("pause");
     rig.turn(["R", "U"]);
     rig.act("resume");
     rig.turn(turns(rig.view.prompt!.name));
-    expect(rig.ended[1].record).toMatchObject({ number: 5, outcome: "correct", leadIn: [...undo(wrong), "R", "U"] });
+    expect(rig.ended[2].record).toMatchObject({ number: 6, outcome: "correct", leadIn: ["R", "U"] });
     rig.turn(turns(rig.view.prompt!.name));
-    expect(rig.ended[2].record).toMatchObject({ number: 6, leadIn: [] });
+    expect(rig.ended[3].record).toMatchObject({ number: 7, leadIn: [] });
+  });
+
+  test("are saved if practice pauses or stops just after them", () => {
+    for (const [action, invalidReason] of [["pause", "paused"], ["stop", "stopped"]] as const) {
+      const rig = Rig.started(cube, { cases: names, seed: 5 });
+      const wrong = mistake(rig);
+      rig.turn(undo(wrong));
+      rig.act("retry");
+      rig.act(action);
+      rig.wait(100);
+      expect(rig.settled[1].record).toMatchObject({ number: 3, outcome: "invalid", invalidReason, leadIn: undo(wrong), moves: [], recallMs: null });
+      expect(rig.view.phase).toBe(invalidReason);
+    }
   });
 
   test("are not joined across a break, and only the last of very many are kept", () => {

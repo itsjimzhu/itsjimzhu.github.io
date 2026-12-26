@@ -726,7 +726,7 @@ function nextCase(d: Draft): Asked {
   return { name, hinted: false };
 }
 
-/** Closes the open attempt without a record, because nothing was turned. */
+/** Closes the open attempt without a record, because nothing was turned. The next one gets its `leadIn`. */
 function drop(d: Draft) {
   d.loose = d.attempt!.leadIn;
   d.attempt = null;
@@ -898,7 +898,8 @@ function retryLast(d: Draft) {
 function halt(d: Draft, action: "pause" | "stop") {
   const { phase, attempt, clockMs } = d;
   if (phase === "stopped" || (action === "pause" ? phase !== "running" && phase !== "waiting" : phase === "idle")) return;
-  if (attempt && attempt.turns.length > 0) end(d, "invalid", clockMs, { reason: action === "pause" ? "paused" : "stopped" });
+  // Turns that were left out must be saved with something, and there may be no next attempt.
+  if (attempt && (attempt.turns.length > 0 || attempt.leadIn.length > 0)) end(d, "invalid", clockMs, { reason: action === "pause" ? "paused" : "stopped" });
   else if (attempt) drop(d);
   d.phase = action === "pause" ? "paused" : "stopped";
   d.closeAt = clockMs + d.settings.confirmMs;
