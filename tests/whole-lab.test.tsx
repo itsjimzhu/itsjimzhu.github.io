@@ -105,7 +105,8 @@ async function replayAndCompare(text: string, capture: CaptureFile) {
 
 test("simulated cube: connect, turn, record, save, load and replay to the same end", async () => {
   show();
-  expect(status()).toContain("No cube connected");
+  // jsdom has no Web Bluetooth.
+  expect(status()).toContain("This browser cannot connect to a cube");
   await tap("Use simulated cube");
   await pass(200);
   expect(status()).toContain("Connected and in sync");
@@ -132,7 +133,8 @@ test("simulated cube: connect, turn, record, save, load and replay to the same e
   await replayAndCompare(text, capture);
   expect(fact("Moves")).toBe("3");
   await tap("Leave");
-  expect(status()).toContain("No cube connected");
+  expect(status()).toContain("This browser cannot connect to a cube");
+  expect(picture()).toBe("");
   expect(printed).toEqual([]);
 });
 
@@ -173,10 +175,19 @@ describe("made-up GAN cube on the real library", () => {
     for (let i = 0; i < 12; i++) await turn(i % 2 ? "F" : "L'", { lose: true });
     await turn("D");
     await pass(5000);
-    expect(status()).toContain("In sync");
-    expect(notice()).toMatch(/may be missing|disagreed/);
+    if (generation === 2) {
+      // The app sees the gap and asks for the state by itself.
+      expect(status()).toContain("In sync again");
+      expect(notice()).toContain("may be missing");
+      expect(state().recording.discontinuities).toBe(1);
+    } else {
+      // This driver keeps quiet about the gap and holds back every later turn. Only asking shows it.
+      expect(picture()).not.toBe(cube.facelets);
+      await tap("Check cube");
+      await pass(1000);
+      expect(status()).toContain("moves still arriving");
+    }
     expect(picture()).toBe(cube.facelets);
-    expect(state().recording.discontinuities).toBeGreaterThan(0);
 
     act(() => cube.gatt.disconnect());
     await pass(100);
@@ -186,8 +197,10 @@ describe("made-up GAN cube on the real library", () => {
     await tap("Connect cube");
     await pass(1500);
     expect(screen.queryByRole("dialog")).toBeNull(); // It remembers the address.
-    expect(status()).toContain("In sync");
+    expect(status()).toContain("In sync again");
+    expect(notice()).toContain("may be missing");
     expect(picture()).toBe(cube.facelets);
+    expect(state().recording.discontinuities).toBe(generation === 2 ? 2 : 1);
     await turn("U'");
     const end = cube.facelets;
     await tap("Stop recording");
