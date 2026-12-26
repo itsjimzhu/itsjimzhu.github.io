@@ -1,0 +1,190 @@
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { LibraryController, LibraryState, PairRow, PieceKind } from "../../app/libraryTypes";
+import { PairScreen } from "./PairScreen";
+import { Choices, KIND_TEXT, Screen, many, useLibrary } from "./parts";
+import { findPairs } from "./search";
+import { holdText } from "./colours";
+import type { Tab } from "./LibraryScreens";
+
+interface BrowseProps {
+  library: LibraryController;
+  hidden: boolean;
+  kind: PieceKind;
+  onKind: (kind: PieceKind) => void;
+  onGo: (tab: Tab) => void;
+  bar: ReactNode;
+  tabs: ReactNode;
+}
+
+/** The list of pairs, and one pair when it is open. The list stays in the page, so it keeps its place. */
+export function Browse({ library, hidden, kind, onKind, onGo, bar, tabs }: BrowseProps) {
+  const state = useLibrary(library);
+  const [typed, setTyped] = useState("");
+  const [onlyWithout, setOnlyWithout] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  const list = state.pairs[kind];
+  const { lettering } = state.settings.values;
+  // The box keeps up with the typing, even if the list needs a moment.
+  const wanted = useDeferredValue(typed);
+  const { rows, why } = useMemo(
+    () => findPairs(list, kind, lettering, wanted, onlyWithout),
+    [list, kind, lettering, wanted, onlyWithout],
+  );
+  const panel = useRef<HTMLElement>(null);
+  const row = open === null ? undefined : list.rows.find((each) => each.case === open);
+
+  /** From the top for a new search. Not when coming back from a pair. */
+  const top = () => panel.current?.scrollTo?.(0, 0);
+  const lastOpen = useRef<string | null>(null);
+  useEffect(() => {
+    if (open === null && lastOpen.current) {
+      panel.current?.querySelector<HTMLElement>(`[data-case="${lastOpen.current}"]`)?.focus({ preventScroll: true });
+    }
+    lastOpen.current = open;
+  }, [open]);
+
+  return (
+    <>
+      <Screen
+        hidden={hidden || row !== undefined}
+        panel={
+          <section className="lab-panel" ref={panel} aria-label={`${KIND_TEXT[kind]}, pairs`}>
+            <Notice library={library} state={state} onGo={onGo} />
+            {why && <p role="status">{why}</p>}
+            <Rows rows={rows} onOpen={setOpen} />
+            {list.elsewhere > 0 && (
+              <p className="lab-small">
+                {many(list.elsewhere, "saved algorithm")} for another {kind} buffer than {list.buffer}. To see them, change the
+                buffer under Settings.
+              </p>
+            )}
+          </section>
+        }
+        dock={
+          <>
+            {!hidden && !row && bar}
+            <Choices
+              label="Which pairs"
+              options={{ all: "All pairs", none: `Without one: ${list.without}` }}
+              value={onlyWithout ? "none" : "all"}
+              onChoose={(value) => {
+                setOnlyWithout(value === "none");
+                top();
+              }}
+            />
+            <div className="library-find">
+              <label className="lab-field">
+                <span className="lab-hidden">Find a pair by its letters</span>
+                <input
+                  type="search"
+                  value={typed}
+                  placeholder="Find AB"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="search"
+                  onChange={({ target }) => {
+                    setTyped(target.value);
+                    top();
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && rows.length === 1) setOpen(rows[0].case);
+                  }}
+                />
+              </label>
+              <Choices label="Corners or edges" options={KIND_TEXT} value={kind} onChoose={(value) => {
+                onKind(value);
+                top();
+              }} />
+            </div>
+            {tabs}
+          </>
+        }
+      />
+      {!hidden && row && <PairScreen key={row.case} library={library} row={row} buffer={list.buffer} bar={bar} onBack={() => {
+        library.actions.dismissMessage();
+        setOpen(null);
+      }} />}
+    </>
+  );
+}
+
+const Rows = memo(function Rows({ rows, onOpen }: { rows: readonly PairRow[]; onOpen: (name: string) => void }) {
+  return (
+    <ul className="library-rows">
+      {rows.map((row) => (
+        <Row key={row.case} row={row} onOpen={onOpen} />
+      ))}
+    </ul>
+  );
+});
+
+const Row = memo(function Row({ row, onOpen }: { row: PairRow; onOpen: (name: string) => void }) {
+  const { letters, algorithms, main } = row;
+  let text = main ? (main.text ?? "Turns from the cube") : "! No main one chosen";
+  if (!algorithms.length) text = "None yet";
+  return (
+    <li>
+      <button type="button" data-case={row.case} data-empty={!algorithms.length} onClick={() => onOpen(row.case)}>
+        <strong>{letters}</strong>
+        <span>
+          {text}
+          {algorithms.length > 1 && <small>{algorithms.length} algorithms</small>}
+        </span>
+      </button>
+    </li>
+  );
+});
+
+/** One at a time, the most important first. */
+function Notice({ library, state, onGo }: { library: LibraryController; state: LibraryState; onGo: (tab: Tab) => void }) {
+  const { settings, backup } = state;
+  const { hold } = settings.values;
+  const go = (tab: Tab, text: string) => (
+    <button key="go" type="button" onClick={() => onGo(tab)}>
+      {text}
+    </button>
+  );
+  if (settings.damaged.length) {
+    return (
+      <div className="lab-warn library-notice">
+        <p>! A saved setting is damaged, so the usual one is used instead. Choose it again under Settings.</p>
+        <div className="lab-actions">{go("settings", "Open Settings")}</div>
+      </div>
+    );
+  }
+  if (!backup.counts.algorithms) {
+    return (
+      <div className="library-notice">
+        <p>You have no algorithms yet. Import your sheets, or tap a pair to type one. If you have a backup, load it.</p>
+        <div className="lab-actions">
+          {go("sheet", "Import a sheet")}
+          <button type="button" onClick={() => onGo("backup")}>Load a backup</button>
+        </div>
+      </div>
+    );
+  }
+  if (!settings.chosen.includes("hold")) {
+    return (
+      <div className="library-notice">
+        <p>
+          The app assumes that you hold the cube with {holdText(hold)}. If that is wrong, every pair will be judged wrong.
+        </p>
+        <div className="lab-actions">{go("settings", "Check it under Settings")}</div>
+      </div>
+    );
+  }
+  if (!backup.due) return null;
+  return (
+    <div className="library-notice">
+      <p>{backup.lastAt ? "There are changes since your last backup." : "You have no backup yet."} This browser is the only place that has them.</p>
+      <div className="lab-actions">
+        {go("backup", "Back up")}
+        <button type="button" onClick={() => library.actions.remindLater()}>
+          Later
+        </button>
+      </div>
+    </div>
+  );
+}

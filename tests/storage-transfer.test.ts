@@ -9,7 +9,7 @@ import { addAttempt, endSession, listAttempts, listSessions, startSession } from
 import { DEFAULT_SETTINGS, readSettings, saveSettings } from "../src/storage/settings";
 import { previewSheet, saveSheet } from "../src/storage/sheet";
 import {
-  MAX_FILE_LENGTH, exportTraining, importTraining, readTrainingFile, type CheckedTraining, type TrainingFile,
+  MAX_FILE_LENGTH, exportTraining, importTraining, previewImport, readTrainingFile, type CheckedTraining, type TrainingFile,
 } from "../src/storage/transfer";
 import type { Settings } from "../src/storage/types";
 import { AA_BRACKET, AB, Aa, Ab, BA, freshBrowser, fromCube, newAttempt, newSession, open, sheet, typed } from "./storage-helpers";
@@ -107,6 +107,28 @@ describe("JSON", () => {
     const algorithms = await listAlgorithms(other, AB);
     expect(algorithms.filter(({ isMain }) => isMain)).toEqual([mine]);
     expect(algorithms).toHaveLength(3);
+  });
+
+  test.each(["merge", "replace"] as const)("a preview of a %s says what it will do, and changes nothing", async (mode) => {
+    await fill(db);
+    const training = read(await json(db));
+    const other = await open("two");
+    await add(other, typed(AB, Aa));
+    await save(other, { hold: { top: "F", front: "U" } });
+    const before = await json(other);
+    const preview = await previewImport(other, training, mode);
+    expect(await json(other)).toBe(before);
+    expect(preview.added.algorithms).toBe(mode === "merge" ? 3 : 4);
+    expect(await importTraining(other, training, mode)).toEqual(preview);
+  });
+
+  test("a preview passes on what would go wrong", async () => {
+    await fill(db);
+    const training = read(await json(db));
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
+      throw new DOMException("made up", "QuotaExceededError");
+    });
+    await expect(previewImport(await open("two"), training, "merge")).rejects.toMatchObject({ code: "full" });
   });
 
   test("merge keeps an algorithm that was changed here", async () => {

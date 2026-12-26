@@ -1,0 +1,110 @@
+import { useState, type ReactNode } from "react";
+import type { Algorithm, LibraryController, PairRow } from "../../app/libraryTypes";
+import { AlgorithmForm } from "./AlgorithmForm";
+import { Question, Screen, Title } from "./parts";
+
+const SOURCE = { sheet: "From your sheet", typed: "Typed", cube: "Done on the cube" } as const;
+
+interface PairScreenProps {
+  library: LibraryController;
+  row: PairRow;
+  buffer: string;
+  bar: ReactNode;
+  onBack: () => void;
+}
+
+export function PairScreen({ library, row, buffer, bar, onBack }: PairScreenProps) {
+  const { actions } = library;
+  /** What the form is for: a new one, or the one being edited. */
+  const [form, setForm] = useState<{ seen: Algorithm | null } | null>(null);
+  const [deleting, setDeleting] = useState<Algorithm | null>(null);
+  const { letters, algorithms, main } = row;
+
+  if (form) return <AlgorithmForm library={library} row={row} seen={form.seen} bar={bar} onClose={() => setForm(null)} />;
+
+  const cards = algorithms.map((algorithm) => (
+    <li key={algorithm.id} className="library-card" data-main={algorithm.isMain}>
+      <p className="library-alg">{algorithm.text ?? algorithm.faceTurns?.join(" ")}</p>
+      <p>
+        {algorithm.isMain && <strong>★ Main. </strong>}
+        {SOURCE[algorithm.source]}.{algorithm.text === null && " These are the turns as the cube reported them, by colour."}
+      </p>
+      {actions.endsTurned(algorithm) && (
+        <p className="lab-warn">! This leaves the whole cube turned. Turn the cube back before the next pair.</p>
+      )}
+      <div className="lab-actions">
+        {!algorithm.isMain && (
+          <button type="button" aria-label={`Make main: ${algorithm.text ?? "turns from the cube"}`} onClick={() => actions.makeMain(algorithm)}>
+            Make main
+          </button>
+        )}
+        <button type="button" aria-label={`Edit: ${algorithm.text ?? "turns from the cube"}`} onClick={() => {
+          actions.dismissMessage();
+          setForm({ seen: algorithm });
+        }}>
+          Edit
+        </button>
+        <button type="button" aria-label={`Delete: ${algorithm.text ?? "turns from the cube"}`} onClick={() => {
+          actions.dismissMessage();
+          setDeleting(algorithm);
+        }}>
+          Delete
+        </button>
+      </div>
+    </li>
+  ));
+
+  return (
+    <Screen
+      panel={
+        <section className="lab-panel" aria-label={`Pair ${letters}`}>
+          <Title>Pair {letters}</Title>
+          <p>
+            {buffer} → {row.first} → {row.second}
+          </p>
+          {!algorithms.length && <p>This pair has no algorithm yet. Tap Add algorithm to type one.</p>}
+          {algorithms.length > 0 && !main && <p className="lab-warn">! No main algorithm is chosen for this pair. Tap Make main on one.</p>}
+          <ul className="library-cards">{cards}</ul>
+        </section>
+      }
+      dock={
+        deleting ? (
+          <Question
+            id="library-delete"
+            title={`Delete this algorithm for ${letters}?`}
+            answers={
+              <>
+                <button key="yes" type="button" className="lab-warning" onClick={() => {
+                  setDeleting(null);
+                  void actions.deleteAlgorithm(deleting);
+                }}>
+                  Yes, delete
+                </button>
+                <button key="no" type="button" autoFocus onClick={() => setDeleting(null)}>
+                  Keep it
+                </button>
+              </>
+            }
+          >
+            <span className="library-alg">{deleting.text ?? "The turns from the cube"}</span> This cannot be undone.
+          </Question>
+        ) : (
+          <>
+            {bar}
+            <div className="lab-actions">
+              <button key="back" type="button" onClick={onBack}>
+                Back to the list
+              </button>
+              <button key="add" type="button" className="lab-primary" onClick={() => {
+                actions.dismissMessage();
+                setForm({ seen: null });
+              }}>
+                Add algorithm
+              </button>
+            </div>
+          </>
+        )
+      }
+    />
+  );
+}
