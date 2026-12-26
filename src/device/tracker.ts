@@ -41,6 +41,8 @@
  *   and even a "complete" list then lacks a multiple of 256 moves.
  * - A snapshot that arrives very late, from before 65 or more lost moves, is adopted as if
  *   it were current. The pinned drivers should not deliver one.
+ * Call `afterPause` whenever events may have been dropped for long: it rules out the first
+ * two for that pause.
  *
  * Without serials. Moves are applied as they arrive, and a snapshot is taken to be
  * current when it arrives. A lost, repeated or late event cannot be noticed until the
@@ -201,6 +203,17 @@ export function track(tracking: Tracking, event: DeviceEvent): Tracking {
     default:
       return tracking;
   }
+}
+
+/**
+ * Call this when events may have been dropped for long with no disconnection, for example
+ * when the page was hidden or the phone slept, and then request a snapshot. It treats the
+ * pause like a reconnection: not "synced" until a new snapshot arrives, and `movesBetween`
+ * gives no list across it. The reason is "missing-moves", unless we were not in sync
+ * already. A pause is not a device event, so a replay does not know of it.
+ */
+export function afterPause(tracking: Tracking): Tracking {
+  return cutOff(tracking, tracking.status === "synced" ? "missing-moves" : tracking.reason);
 }
 
 /**

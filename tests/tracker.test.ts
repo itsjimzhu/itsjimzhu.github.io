@@ -2,7 +2,7 @@
 import { describe, expect, test } from "vitest";
 import { OUTER_MOVES, isQuarterTurn, type QuarterTurn } from "../src/cube/moves";
 import { applyMove, applyMoves, loadCube, solvedState, toFacelets, type CubeState } from "../src/cube/state";
-import { movesBetween, startTracking, track, type MovesBetween, type Tracking } from "../src/device/tracker";
+import { afterPause, movesBetween, startTracking, track, type MovesBetween, type Tracking } from "../src/device/tracker";
 import type { ConnectionEvent, DeviceEvent, FaceletsEvent, MoveEvent } from "../src/device/types";
 
 const cube = await loadCube();
@@ -498,6 +498,47 @@ describe("the moves between two points", () => {
   });
 });
 
+describe("a known pause", () => {
+  test("is not in sync until a new snapshot, and no list spans it", () => {
+    const first = solvedAt(10);
+    const before = run(first, move(11, "R"), snapshot(11, after("R")));
+    const paused = afterPause(before);
+    check(paused, after("R"), { status: "lost", reason: "missing-moves", serial: 11, missedMoves: null });
+    // The very same state and serial, as after exactly 256 moves.
+    const back = track(paused, snapshot(11, after("R")));
+    check(back, after("R"), { status: "synced", reason: "snapshot", snapshotMatched: null, discontinuities: 1 });
+    expect(movesBetween(first, before).status).toBe("complete");
+    for (const point of [first, before]) {
+      expect(movesBetween(point, back)).toEqual({ status: "incomplete", reason: "interrupted" });
+    }
+    const end = run(back, move(12, "U"), snapshot(12, after("R", "U")));
+    expect(movesBetween(back, end)).toMatchObject({ status: "complete", moves: [{ move: "U" }] });
+  });
+
+  test("forgets held and awaited moves, and never applies later ones to the old state", () => {
+    const snapshotAfter = snapshot(11, after("L"));
+    check(run(afterPause(run(solvedAt(10), move(12, "U"))), snapshotAfter), after("L"), { status: "synced", serial: 11 });
+    check(run(afterPause(run(solvedAt(10), snapshot(12, after("U")))), snapshotAfter), after("L"), { missedMoves: 0 });
+    const moved = track(afterPause(solvedAt(10)), move(11, "R"));
+    check(moved, solved, { status: "lost" });
+    check(track(moved, snapshot(10, after("U"))), after("U", "R"), { status: "synced", serial: 11 });
+  });
+
+  test("keeps the reason if we were not in sync already", () => {
+    expect(afterPause(startTracking(cube))).toMatchObject({ status: "unknown", reason: null });
+    const connected = track(startTracking(cube), connection("connected"));
+    expect(afterPause(connected)).toMatchObject({ status: "unknown", reason: "connected" });
+    const gone = track(solvedAt(10), connection("disconnected", "lost"));
+    expect(afterPause(gone)).toMatchObject({ status: "lost", reason: "disconnected" });
+  });
+
+  test("works without serials", () => {
+    const paused = afterPause(solvedAt(null));
+    expect(paused).toMatchObject({ status: "lost", reason: "missing-moves" });
+    check(track(paused, snapshot(null, after("L"))), after("L"), { status: "synced", discontinuities: 1 });
+  });
+});
+
 describe("many moves lost in a row with no event", () => {
   const start = (history: number) => {
     let state = solved;
@@ -609,10 +650,10 @@ function random(seed: number) {
   };
 }
 
-test("random moves, losses, recoveries, snapshots and reconnections never give a wrong synced state", () => {
+test("random moves, losses, recoveries, snapshots, pauses and reconnections never give a wrong synced state", () => {
   const lists: Record<MovesBetween["status"], number> = { complete: 0, unconfirmed: 0, incomplete: 0 };
   const reasons = new Set<string>();
-  const totals = { events: 0, synced: 0, lost: 0, wrong: 0, broken: 0, unbroken: 0, overtaken: 0, stale: 0, reconnected: 0, replayed: 0 };
+  const totals = { events: 0, synced: 0, lost: 0, wrong: 0, broken: 0, unbroken: 0, overtaken: 0, stale: 0, reconnected: 0, paused: 0, replayed: 0 };
 
   for (let seed = 1; seed <= 400; seed++) {
     const next = random(seed);
@@ -706,6 +747,13 @@ test("random moves, losses, recoveries, snapshots and reconnections never give a
         // A long silent loss, kept under the 223 moves that the tracker cannot notice,
         // and with nothing older still on its way.
         if (pending.length === 0 && newest >= 0) while (now() - newest < 215 && chance(0.99)) turn();
+      } else if (roll < 0.982) {
+        // One of any length is safe if the tracker is told. A replay is not told.
+        if (pending.length > 0 || newest < 0) continue;
+        for (let i = below(600); i > 0; i--) turn();
+        tracking = afterPause(tracking);
+        totals.paused++;
+        recording = null;
       } else {
         totals.reconnected++;
         deliver(connection("disconnected", "lost"));
@@ -740,7 +788,7 @@ test("random moves, losses, recoveries, snapshots and reconnections never give a
   expect(totals.wrong).toBe(0);
   // Make sure the run visited what it claims to test.
   for (const [name, count] of Object.entries(totals)) {
-    if (name !== "wrong") expect(count, name).toBeGreaterThan(300);
+    if (name !== "wrong") expect(count, name).toBeGreaterThan(name === "paused" ? 30 : 300);
   }
   expect(totals.synced / totals.events).toBeGreaterThan(0.3);
   const asked = lists.complete + lists.unconfirmed + lists.incomplete;
