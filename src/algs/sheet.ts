@@ -13,10 +13,10 @@
  * so turning the whole cube changes both alike.
  */
 import type { KPuzzle } from "cubing/kpuzzle";
-import { readCsv } from "./csv";
-import { algEffect } from "./effect";
+import { MAX_CSV_LENGTH, readCsv } from "./csv";
+import { algOutcome } from "./effect";
 import type { Lettering } from "./lettering";
-import { parseAlg, type NotationProblem, type ParsedAlg } from "./notation";
+import { UNEXPECTED_PROBLEM, parseAlg, type NotationProblem, type ParsedAlg } from "./notation";
 import { isLegalPair, namePair, type Pair } from "./pairs";
 import { findSticker, sticker, stickerName, type PieceKind } from "./stickers";
 
@@ -42,6 +42,11 @@ export interface SheetCell {
   /** Null if a heading cannot be read. */
   pair: Pair | null;
   result: CellResult;
+  /**
+   * True if the algorithm ends with the whole cube turned, as one ending in `x` does. It
+   * can still be right, but the next pair will be misjudged unless the person turns back.
+   */
+  endsTurned: boolean;
 }
 
 export interface SheetReport {
@@ -57,13 +62,35 @@ export type SheetResult = { ok: true; report: SheetReport } | { ok: false; messa
 /** Fewer inverses than this say nothing about the whole sheet. */
 const MIN_INVERSES_TO_LOOK_SWAPPED = 3;
 
+/** Moves in the whole sheet, written out. That is about 70 for every cell of a 24 by 24 sheet. */
+export const MAX_SHEET_MOVES = 40_000;
+
+/** Headings are letters or sticker names. No 3-cycle can be written this short. */
+const MAX_HEADING_LENGTH = 3;
+
 export interface SheetOptions {
   buffer: string;
   lettering: Lettering;
 }
 
-/** Never throws for a bad sheet. */
-export function checkSheet(cube: KPuzzle, csv: string, { buffer, lettering }: SheetOptions): SheetResult {
+/** Never throws for a bad sheet. Throws if `buffer` is not a sticker name. */
+export function checkSheet(cube: KPuzzle, csv: string, options: SheetOptions): SheetResult {
+  const result = readSheet(cube, csv, options);
+  const separator = !result.ok && csv.length <= MAX_CSV_LENGTH && otherSeparator(csv);
+  if (!separator) return result;
+  return { ok: false, message: `This sheet seems to have ${separator} between its cells. Save it with commas instead.` };
+}
+
+/** Looks at the first line with anything in it, which holds headings and so has no algorithms. */
+function otherSeparator(csv: string): "semicolons" | "tabs" | null {
+  const line = csv.split(/[\r\n]+/).find((text) => /[^\s;,"]/.test(text)) ?? "";
+  const count = (char: string) => line.split(char).length - 1;
+  const [commas, semicolons, tabs] = [",", ";", "\t"].map(count);
+  if (Math.max(semicolons, tabs) <= commas) return null;
+  return semicolons >= tabs ? "semicolons" : "tabs";
+}
+
+function readSheet(cube: KPuzzle, csv: string, { buffer, lettering }: SheetOptions): SheetResult {
   const read = readCsv(csv);
   if (!read.ok) return read;
   const { rows } = read;
@@ -72,11 +99,23 @@ export function checkSheet(cube: KPuzzle, csv: string, { buffer, lettering }: Sh
   const textAt = (row: number, column: number) => (rows[row]?.[column] ?? "").trim();
   const width = Math.max(0, ...rows.map((row) => row.length));
 
-  // With two heading rows and columns, the cells where the second of each meets the first are blank.
-  const headingRows = textAt(1, 0) ? 1 : 2;
-  const headingColumns = textAt(0, 1) ? 1 : 2;
+  const range = (from: number, to: number) => Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
+
+  // The second row is headings only if its first cell is blank and most of the rest is
+  // short. A blank first cell alone could be a missing heading beside algorithms. The
+  // same goes for columns. Where the second row and column meet, neither can be judged.
+  const areHeadings = (texts: string[]) => {
+    const given = texts.filter(Boolean);
+    return given.filter((text) => [...text].length <= MAX_HEADING_LENGTH).length > given.length / 2;
+  };
+  const from = textAt(1, 0) || textAt(0, 1) ? 1 : 2;
+  const headingRows = !textAt(1, 0) && areHeadings(range(from, width).map((column) => textAt(1, column))) ? 2 : 1;
+  const headingColumns = !textAt(0, 1) && areHeadings(range(from, rows.length).map((row) => textAt(row, 1))) ? 2 : 1;
 
   const headingProblems: string[] = [];
+  if (headingRows === 2 && headingColumns === 2 && textAt(1, 1)) {
+    headingProblems.push(`Row 2, column 2: "${textAt(1, 1).slice(0, 20)}" is in the corner between the headings, so it was not used.`);
+  }
   const label = findSticker(textAt(0, 0).split(">")[0].trim().toUpperCase());
   if (label && stickerName(label) !== start) {
     headingProblems.push(`The sheet's corner says its buffer is ${stickerName(label)}, not ${start}.`);
@@ -96,7 +135,6 @@ export function checkSheet(cube: KPuzzle, csv: string, { buffer, lettering }: Sh
     return best;
   };
 
-  const range = (from: number, to: number) => Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
   const bodyRows = range(headingRows, rows.length);
   const bodyColumns = range(headingColumns, width);
 
@@ -124,12 +162,19 @@ export function checkSheet(cube: KPuzzle, csv: string, { buffer, lettering }: Sh
   }
 
   const cells: SheetCell[] = [];
+  let moves = 0;
   for (const row of bodyRows) {
     for (const column of bodyColumns) {
       const text = textAt(row, column);
       const [first, second] = [firsts.get(column), seconds.get(row)];
       const pair = first && second ? { buffer: start, first, second } : null;
-      if (pair || text) cells.push({ row: row + 1, column: column + 1, text, pair, result: checkCell(cube, text, pair) });
+      if (!pair && !text) continue;
+      const checked = checkCell(cube, text, pair);
+      cells.push({ row: row + 1, column: column + 1, text, pair, ...checked });
+      if ("alg" in checked.result) moves += checked.result.alg.moves.length;
+      if (moves > MAX_SHEET_MOVES) {
+        return { ok: false, message: `Written out in full, this sheet has more than ${MAX_SHEET_MOVES} moves.` };
+      }
     }
   }
 
@@ -146,18 +191,29 @@ function headingSticker(text: string, kind: PieceKind, lettering: Lettering): st
   return lettering.stickerFor(kind, text);
 }
 
-function checkCell(cube: KPuzzle, text: string, pair: Pair | null): CellResult {
+type Checked = Pick<SheetCell, "result" | "endsTurned">;
+
+/** Never throws: one bad cell must not lose the report on all the others. */
+function checkCell(cube: KPuzzle, text: string, pair: Pair | null): Checked {
+  const unread = (result: CellResult): Checked => ({ result, endsTurned: false });
   if (!pair) {
-    return { status: "unreadable", problem: { code: "heading", message: "This cell's heading cannot be read." } };
+    return unread({ status: "unreadable", problem: { code: "heading", message: "This cell's heading cannot be read." } });
   }
   const legal = isLegalPair(pair);
-  if (!text) return { status: "blank", missing: legal };
-  if (!legal) return { status: "same-piece" };
+  if (!text) return unread({ status: "blank", missing: legal });
+  if (!legal) return unread({ status: "same-piece" });
 
   const parsed = parseAlg(text);
-  if (!parsed.ok) return { status: "unreadable", problem: parsed.problem };
-  const { alg } = parsed;
-  const does = namePair(cube, algEffect(cube, alg), pair.buffer);
+  if (!parsed.ok) return unread({ status: "unreadable", problem: parsed.problem });
+  try {
+    const { effect, endsTurned } = algOutcome(cube, parsed.alg);
+    return { result: judge(parsed.alg, namePair(cube, effect, pair.buffer), pair), endsTurned };
+  } catch {
+    return unread({ status: "unreadable", problem: UNEXPECTED_PROBLEM });
+  }
+}
+
+function judge(alg: ParsedAlg, does: Pair | null, pair: Pair): CellResult {
   if (!does) return { status: "not-a-3-cycle", alg };
   if (does.first === pair.first && does.second === pair.second) return { status: "right", alg };
   if (does.first === pair.second && does.second === pair.first) return { status: "inverse", alg };

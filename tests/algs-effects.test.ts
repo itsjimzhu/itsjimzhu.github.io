@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import type { KPuzzle } from "cubing/kpuzzle";
 import {
   algEffect,
+  algOutcome,
   asHeld,
   asReported,
   effectBetween,
@@ -15,6 +16,7 @@ import {
 } from "../src/algs/effect";
 import { toFaceTurns } from "../src/algs/faceTurns";
 import { HOLDS, isHold, type Hold } from "../src/algs/hold";
+import { pairEffect } from "../src/algs/pairs";
 import { sticker, stickerName, stickerNames } from "../src/algs/stickers";
 import type { Face } from "../src/cube/moves";
 import { applyMoves, loadCube, solvedState, statesEqual, toFacelets } from "../src/cube/state";
@@ -108,6 +110,28 @@ describe("effects", () => {
     // Two corners twisted in place.
     expect(sameEffect(effectOf("(R' D' R D)2 U (D' R' D R)2 U'"), effectOf("R R'"))).toBe(false);
   });
+});
+
+test("an effect as the person sees it cannot be applied to the cube's state", () => {
+  const solved = solvedState(cube);
+  const effect = effectOf("R");
+  const hold: Hold = { top: "D", front: "F" };
+  // Checked by `tsc` in the build: an unused @ts-expect-error fails it.
+  // @ts-expect-error by position, so the hold is missing
+  const wrong = solved.applyTransformation(effect);
+  // @ts-expect-error the same for a pair
+  solved.applyTransformation(pairEffect(cube, { buffer: "UFR", first: "UBL", second: "UBR" }));
+  // @ts-expect-error and for its inverse
+  solved.applyTransformation(invertEffect(effect));
+  const right = solved.applyTransformation(asReported(cube, effect, hold));
+  expect(statesEqual(right, applyMoves(solved, ["L"]))).toBe(true);
+  expect(statesEqual(wrong, right)).toBe(false);
+});
+
+test("whether an algorithm leaves the cube turned", () => {
+  for (const { alg, movesCentres } of expected) expect(algOutcome(cube, read(alg)).endsTurned, alg).toBe(movesCentres);
+  expect(algOutcome(cube, read("M2 M2")).endsTurned).toBe(false);
+  expect(algOutcome(cube, read("r")).endsTurned).toBe(true);
 });
 
 describe("holds", () => {

@@ -37,7 +37,10 @@ export function isLegalPair({ buffer, first, second }: Pair): boolean {
   return stickers.every((s) => s !== null) && areThreePieces(stickers);
 }
 
-/** What the pair should do, seen by the person doing it. Throws unless the pair is legal. */
+/**
+ * What the pair should do, seen by the person doing it. Throws unless the pair is legal.
+ * This is not what to apply to the cube's state: that depends on the hold, so use `pairTarget`.
+ */
 export function pairEffect(cube: KPuzzle, { buffer, first, second }: Pair): HeldEffect {
   const cycle = [buffer, first, second].map(sticker);
   if (!areThreePieces(cycle)) throw new Error(`Not three different pieces of one kind: ${buffer} ${first} ${second}`);
@@ -49,7 +52,7 @@ export function pairEffect(cube: KPuzzle, { buffer, first, second }: Pair): Held
     data[ORBIT[kind]].permutation[to.place] = from.place;
     data[ORBIT[kind]].orientationDelta[to.place] = (to.index - from.index + size) % size;
   });
-  return new KTransformation(cube, data) as HeldEffect;
+  return new KTransformation(cube, data) as unknown as HeldEffect;
 }
 
 /** The pair this does from the buffer, or null if it is anything else, however slightly. */

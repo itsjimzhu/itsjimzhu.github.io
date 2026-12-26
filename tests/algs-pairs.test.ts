@@ -169,6 +169,36 @@ describe("lettering", () => {
     expect(() => letters.letterOf("UD")).toThrow("No such sticker");
   });
 
+  test("all 48 default letters, copied by hand from docs/SPEC.md", () => {
+    const spec = {
+      edge: {
+        A: "UB", B: "UR", C: "UF", D: "UL",
+        E: "FU", F: "FR", G: "FD", H: "FL",
+        I: "RU", J: "RB", K: "RD", L: "RF",
+        M: "BU", N: "BL", O: "BD", P: "BR",
+        Q: "LU", R: "LF", S: "LD", T: "LB",
+        U: "DF", V: "DR", W: "DB", X: "DL",
+      },
+      corner: {
+        A: "UBL", B: "UBR", C: "UFR", D: "UFL",
+        E: "FUL", F: "FUR", G: "FDR", H: "FDL",
+        I: "RUF", J: "RUB", K: "RDB", L: "RDF",
+        M: "BUR", N: "BUL", O: "BDL", P: "BDR",
+        Q: "LUB", R: "LUF", S: "LDF", T: "LDB",
+        U: "DFL", V: "DFR", W: "DBR", X: "DBL",
+      },
+    };
+    const letters = lettering();
+    for (const kind of ["edge", "corner"] as const) {
+      const entries = Object.entries(spec[kind]);
+      expect(entries).toHaveLength(24);
+      for (const [letter, name] of entries) {
+        expect(letters.letterOf(name), name).toBe(letter);
+        expect(letters.stickerFor(kind, letter), `${kind} ${letter}`).toBe(name);
+      }
+    }
+  });
+
   test("letters to pairs and back, for every legal pair", () => {
     const letters = lettering();
     for (const buffer of ["UFR", "UF"]) {
