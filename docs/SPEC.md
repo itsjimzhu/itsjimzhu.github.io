@@ -35,13 +35,21 @@ solving the cube. (Handover)
 - Judge attempts by the full cube state, not by matching move notation, so any correct algorithm counts. (Handover)
 - Reject inverse cycles, wrong orientation and unintended changes to other pieces. (Handover)
 - Inferred slices, wide moves and rotations must never change the tracked cube state. (Handover)
+- Buffers: UF for edges and UFR for corners. (Confirmed)
+- Lettering: A to X, four letters per face in the order U F R B L D, clockwise on each face from its top left. D is read after an x2. The sticker is named by its own face first. (Confirmed)
+  - Edges: UB UR UF UL = ABCD, FU FR FD FL = EFGH, RU RB RD RF = IJKL, BU BL BD BR = MNOP, LU LF LD LB = QRST, DF DR DB DL = UVWX
+  - Corners: UBL UBR UFR UFL = ABCD, FUL FUR FDR FDL = EFGH, RUF RUB RDB RDF = IJKL, BUR BUL BDL BDR = MNOP, LUB LUF LDF LDB = QRST, DFL DFR DBR DBL = UVWX
+- Letter pair AB means the cycle buffer to A to B: the piece in the buffer goes to A, the piece at A goes to B, and the piece at B goes to the buffer. (Confirmed)
+- Buffers and lettering are settings, with the values above as defaults. (Default)
 - After a pause in an incorrect attempt, identify what was actually done, such as the inverse cycle. (Default)
 
 ### Data
 - History stays on the device, with export and import. PC and phone histories are separate. (Handover)
 - Exports should be easy to analyse in Python. (Handover)
+- Algorithm sheets are imported as CSV grids, one for corners and one for edges. The column is the first letter of the pair, the row is the second, and same-piece cells are blank. (Confirmed)
+- Sheet import checks every algorithm against its pair and lists the ones that do something else. It never changes them silently. (Default)
 - The MAC address is entered in the app, stored only in that browser, and left out of exports. (Default)
-- Short cube recordings may be committed as test data in `tests/fixtures/recorded/`, with the MAC address and device name removed. The owner approves each one before it is added. (Confirmed)
+- Short cube recordings may be committed as test data in `tests/fixtures/recorded/`, with the MAC address and device name removed. The owner approves each one before it is added. (Confirmed) The hardware name is removed too, because it can contain part of the MAC address. (Default)
 
 ## Development decisions
 - TypeScript and Vite, with React for the interface. (Default)
@@ -57,12 +65,10 @@ solving the cube. (Handover)
 - [ ] Algorithm library, history and offline use.
 
 ## Open questions
-- Corner and edge buffers.
-- Lettering scheme and cycle direction convention.
-- Format of the existing algorithm sheet.
 - Which pairs to train first.
 - Whether syncing between devices is ever needed.
 
 ## Change log
 - 2026-12-27: Spec created. Android confirmed as the primary target. Finding the cube confirmed on Windows and Android.
 - 2026-12-27: Short, sanitised cube recordings allowed as test data, each one approved by the owner.
+- 2026-12-27: Buffers, lettering, pair direction and algorithm sheet layout confirmed.
