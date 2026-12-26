@@ -8,8 +8,8 @@
  *     tracking = track(tracking, event);           // every event, in arrival order
  *
  * Use one tracking per device object, and keep it across reconnections. Keep any
- * tracking as a point in time, then `movesBetween(first, second)` gives exactly the
- * moves done between two of them, or says that it cannot be sure.
+ * tracking as a point in time, then `movesBetween(first, second)` gives the moves done
+ * between two of them, or says that it cannot be sure.
  *
  * With serials. "Synced" means the state is right as of `serial`, and no event
  * showed a later serial. A move lost since then shows up only at the next event.
@@ -17,29 +17,30 @@
  *   skipped, and one that arrives early is held until the gap before it is filled.
  * - A gap gives "lost". Filling it brings the state up to date, but only a current
  *   device snapshot restores "synced".
- * - A snapshot older than the state is ignored. If it is newer than the state but
- *   older than a held move, the held moves are applied on top of it.
  * - A snapshot newer than the state is adopted. The moves it already includes are
  *   then awaited, and `missedMoves` counts them. If they arrive and lead to the same
  *   state, continuity never broke. If a later move comes first, it did. If they lead
  *   to another state, one of the two is wrong, so the status is "lost".
  * - Serials wrap at 256, so each has to be read as newer or older than the newest one.
- *   Up to 64 ahead is newer, and leaves a gap. Up to 32 back is older, or further back
+ *   Up to 64 ahead is newer, and leaves a gap. Up to 32 back is older, or up to 63 back
  *   while moves from there are awaited. That is ample for the pinned GAN drivers: Gen2
  *   repeats at most 7 moves, and Gen3 and Gen4 disconnect when they hold back 17.
- * - Any other move means that many were lost, so it gives "lost". Any other snapshot is
- *   adopted, unless it agrees with the moves we kept or is probably from before a jump
- *   in serials.
- * - An older snapshot that agrees with the moves we kept is ignored. One that differs
- *   gives "lost", and a second in a row is adopted. If we kept no moves to compare it
- *   with, the second in a row gives "lost", and it takes 6 to adopt one, or 3 if it is
- *   more than 32 back. After one of those, only something newer than our state restores
- *   "synced". An older move that differs gives "lost" too.
+ * - Anything else means that many moves were lost. A move then gives "lost", and a
+ *   snapshot is adopted, whatever states the cube was in before.
+ * - A snapshot older than the state is not adopted. If it agrees with the moves we kept
+ *   nothing is wrong, but the state no longer counts as confirmed. If it differs, or we
+ *   kept no moves to compare it with, it gives "lost".
+ * - A still cube keeps sending the same serial. So the fourth snapshot in a row with one
+ *   serial is adopted even if that reads as older: the serials went round unnoticed.
  *
- * What can still go unnoticed: 223 or more moves lost in a row, with no event and no
- * disconnection. The next move can then pass for an old one, or after about 256 for a
- * new one, and "synced" is wrong. Current snapshots put it right as described above,
- * unless the cube is in the very state it was in 256 moves before.
+ * What can still go unnoticed, if the connection stays up and no event comes meanwhile:
+ * - After 224 to 255 lost moves, the next event can pass for an old one. "Synced" can then
+ *   be wrong until a later event disagrees, or until the fourth snapshot of a still cube.
+ * - After 256 or more, the next event can pass for a new one. "Synced" can be wrong until
+ *   a snapshot disagrees. If the state happens to be the very one we expect, none will,
+ *   and even a "complete" list then lacks a multiple of 256 moves.
+ * - A snapshot that arrives very late, from before 65 or more lost moves, is adopted as if
+ *   it were current. The pinned drivers should not deliver one.
  *
  * Without serials. Moves are applied as they arrive, and a snapshot is taken to be
  * current when it arrives. A lost, repeated or late event cannot be noticed until the
@@ -102,7 +103,7 @@ export interface Tracking {
   readonly memory: Memory;
 }
 
-/** Serials in here are unwrapped, so they keep rising past 255, except `before`. */
+/** Serials in here are unwrapped, so they keep rising past 255. */
 interface Memory {
   readonly cube: KPuzzle;
   /** False until a snapshot arrives, and again when moves can no longer be joined to `state`. */
@@ -110,22 +111,18 @@ interface Memory {
   /** The serial of `state`. Null without serials. */
   readonly at: number | null;
   readonly newest: number | null;
-  /** Moves after a gap. */
+  /** Moves after a gap, except those too old for the gap to be filled any more. */
   readonly held: Held;
+  /** How many of those were dropped from `held`. */
+  readonly dropped: number;
   /** The state before a snapshot that overtook its moves, being brought up to `at`. */
   readonly behind: Run | null;
   /** The moves that led to `state`. Null exactly when `at` is. */
   readonly log: Log | null;
-  /** After a jump in serials: the newest serial before it, from 0 to 255. */
-  readonly before: number | null;
-  /** Snapshots in a row that read as older, but that we cannot show to be. */
-  readonly doubts: number;
-  /** The newest serial of the events that `doubts` is about, and of moves like them. From 0 to 255. */
-  readonly doubted: number | null;
-  /** Whether one of them was too far from `newest` to join it. */
-  readonly doubtedFar: boolean;
-  /** Whether the last device snapshot is the one we adopted. */
-  readonly lastAdopted: boolean;
+  /** Whether the cube itself sent `state`, and nothing since then puts that in doubt. */
+  readonly confirmed: boolean;
+  /** The last snapshot if it read as older than `newest`, and how many in a row had its serial. */
+  readonly older: { readonly serial: number; readonly count: number } | null;
 }
 
 type Held = ReadonlyMap<number, MoveEvent>;
@@ -140,8 +137,6 @@ interface Log {
   /** Serials can be compared only if this is the same object. */
   readonly numbering: { readonly from: number };
   readonly joined: number;
-  /** Whether it goes back to the first state since connecting, so nothing older can turn up. */
-  readonly whole: boolean;
   readonly older: Link | null;
   readonly recent: Link | null;
 }
@@ -153,9 +148,10 @@ interface Link {
 }
 
 const NOTHING_HELD: Held = new Map();
-const NO_DOUBTS = { doubts: 0, doubted: null, doubtedFar: false };
 const TRUSTED_AHEAD = 64;
 const TRUSTED_BACK = 32;
+/** This many snapshots in a row with one serial are believed, even if it reads as older. */
+const BELIEVED = 4;
 /** At least this many moves are kept, and at most twice as many. */
 const MOVES_KEPT = 1000;
 
@@ -176,11 +172,11 @@ export function startTracking(cube: KPuzzle, start?: TrackingStart): Tracking {
       at: null,
       newest: null,
       held: NOTHING_HELD,
+      dropped: 0,
       behind: null,
       log: null,
-      before: null,
-      ...NO_DOUBTS,
-      lastAdopted: false,
+      confirmed: false,
+      older: null,
     },
   };
   if (!start?.startState) return empty;
@@ -188,7 +184,7 @@ export function startTracking(cube: KPuzzle, start?: TrackingStart): Tracking {
   const parsed = parseFacelets(cube, facelets);
   if (!parsed.ok) return { ...empty, reason: "invalid-facelets" };
   const at = deviceSerial === null ? null : deviceSerial & 255;
-  const memory = { ...empty.memory, live: true, at, newest: at, log: at === null ? null : newLog(at, true) };
+  const memory = { ...empty.memory, live: true, at, newest: at, log: at === null ? null : newLog(at) };
   return update(empty, { state: parsed.state, source, status: "synced", reason: "snapshot" }, memory);
 }
 
@@ -208,12 +204,14 @@ export function track(tracking: Tracking, event: DeviceEvent): Tracking {
 }
 
 /**
- * - "complete": these are exactly the moves done between the two points, each once and in
- *   the order they were done, and the cube itself sent the second state. Safe to save, if
- *   `second` came from tracking a snapshot requested after the last move.
- * - "unconfirmed": the same, but the second state is only our own reckoning. A move lost
- *   just before it would not show yet. Do not save: request a snapshot, `track` it, and
- *   ask again with that tracking as the second point.
+ * - "complete": these are the moves done between the two points, each once and in the
+ *   order they were done, and the cube itself sent both states. Safe to save, if both
+ *   points came from tracking a requested snapshot, the second after the last move. The
+ *   top of this file says what can still go unnoticed.
+ * - "unconfirmed": the same, but one of the states is only our own reckoning, or an event
+ *   since then puts it in doubt. A move lost just before it would not show. Do not save.
+ *   If the first point was confirmed, request a snapshot, `track` it, and ask again with
+ *   that tracking as the second point. If it was not, no second point can help.
  * - "incomplete": there is no list.
  *
  * `moves` are the original events, so their times and `seq` are untouched. `seq` and
@@ -254,7 +252,7 @@ export function movesBetween(first: Tracking, second: Tracking): MovesBetween {
   if (!moves) return incomplete("too-long");
   const end = applyMoves(first.state!, moves.map(({ move }) => move));
   if (!statesEqual(end, second.state!)) return incomplete("states-disagree");
-  const confirmed = second.source === "device" && second.memory.doubted === null;
+  const confirmed = first.memory.confirmed && second.memory.confirmed;
   return { status: confirmed ? "complete" : "unconfirmed", moves };
 }
 
@@ -264,7 +262,7 @@ function onConnection(t: Tracking, event: ConnectionEvent): Tracking {
 }
 
 function onMove(t: Tracking, event: MoveEvent): Tracking {
-  const { live, at, newest, held, behind, log } = t.memory;
+  const { live, at, newest, held, dropped, behind, log } = t.memory;
   const { move, deviceSerial } = event;
   if (deviceSerial === null || (live && at === null)) {
     if (!live) return t;
@@ -274,19 +272,17 @@ function onMove(t: Tracking, event: MoveEvent): Tracking {
   }
 
   const serial = unwrap(deviceSerial, t.memory);
-  if (serial === null) {
-    const older = !live && isFarBack(t.memory, deviceSerial);
-    return older ? doubt(t, deviceSerial, 0) : jump(t, event, deviceSerial);
-  }
+  if (serial === null) return jump(t, event, deviceSerial);
   const nowNewest = Math.max(newest ?? serial, serial);
-  if (!live) return update(t, {}, { newest: nowNewest, held: hold(held, serial, event) });
+  if (!live) {
+    return update(t, {}, { newest: nowNewest, ...dropOld(hold(held, serial, event), nowNewest, dropped), older: null });
+  }
 
   // A serial that comes back with another move has gone all the way round.
   const known = knownMove(t.memory, serial);
   if (known && known.move !== move) return jump(t, event, deviceSerial);
   if (serial <= at!) {
-    if (behind) return catchUp(t, behind, serial, event);
-    return known ? t : doubt(t, deviceSerial, 0);
+    return behind && serial > behind.at ? catchUp(t, behind, serial, event) : unconfirm(t);
   }
 
   const run = advance({ state: t.state!, at: at!, held: hold(held, serial, event), log: log! });
@@ -299,18 +295,26 @@ function onMove(t: Tracking, event: MoveEvent): Tracking {
       // The awaited moves were overtaken, so they are not coming.
       discontinuities: t.discontinuities + (behind ? 1 : 0),
     },
-    { at: run.at, held: run.held, log: run.log, newest: nowNewest, behind: null, ...NO_DOUBTS },
+    {
+      at: run.at,
+      ...dropOld(run.held, nowNewest, dropped),
+      log: run.log,
+      newest: nowNewest,
+      behind: null,
+      confirmed: false,
+      older: null,
+    },
   );
 }
 
 /** A move that the adopted snapshot already includes: use it to check that snapshot. */
 function catchUp(t: Tracking, behind: Run, serial: number, event: MoveEvent): Tracking {
-  if (serial <= behind.at) return t;
-  const { lastAdopted } = t.memory;
+  // Otherwise the last snapshot may not be the one that these moves check.
+  const { confirmed } = t.memory;
   const run = advance({ ...behind, held: hold(behind.held, serial, event) });
   if (run.at !== t.memory.at) return update(t, {}, { behind: run });
   if (statesEqual(run.state, t.state!)) {
-    return update(t, lastAdopted ? { snapshotMatched: true } : {}, { behind: null, log: run.log });
+    return update(t, confirmed ? { snapshotMatched: true } : {}, { behind: null, log: run.log });
   }
   return update(
     t,
@@ -318,90 +322,69 @@ function catchUp(t: Tracking, behind: Run, serial: number, event: MoveEvent): Tr
       status: "lost",
       reason: "snapshot-mismatch",
       discontinuities: t.discontinuities + 1,
-      ...(lastAdopted && { snapshotMatched: false }),
+      ...(confirmed && { snapshotMatched: false }),
     },
     { behind: null },
   );
 }
 
 function onSnapshot(t: Tracking, { facelets, deviceSerial }: FaceletsEvent): Tracking {
-  const { cube, live, at, held, behind, log } = t.memory;
+  const { cube, live, at, newest, held, behind, log } = t.memory;
   const parsed = parseFacelets(cube, facelets);
   const serial = deviceSerial === null ? null : unwrap(deviceSerial, t.memory);
   const readsAsOlder = live && at !== null && serial !== null && serial < at;
   if (!parsed.ok) {
-    if (readsAsOlder) return ignoreSnapshot(t);
+    if (readsAsOlder) return unconfirm(update(t, { snapshotMatched: null }, {}));
     const status = t.state ? "lost" : "unknown";
-    return update(t, { status, reason: "invalid-facelets", snapshotMatched: null }, { lastAdopted: false });
+    return update(t, { status, reason: "invalid-facelets", snapshotMatched: null }, { confirmed: false, older: null });
   }
   const { state } = parsed;
 
-  if (deviceSerial !== null && (live ? at !== null && (serial === null || serial < at) : serial === null)) {
-    const past = live ? stateAt(t, at! - ((at! - deviceSerial) & 255)) : null;
-    if (past && statesEqual(past, state)) return ignoreSnapshot(t);
-    if (readsAsOlder || (!past && isFarBack(t.memory, deviceSerial))) {
-      const doubting = doubt(t, deviceSerial, 1);
-      const { doubts, doubted } = doubting.memory;
-      // It takes more of them where a late one is likelier. One that differs from the moves
-      // we kept is not merely late.
-      const enough = past ? 2 : readsAsOlder ? 6 : 3;
-      if (doubts < enough || doubted !== (deviceSerial & 255)) {
-        const ignored = ignoreSnapshot(doubting);
-        if (past) return update(ignored, { status: "lost", reason: "snapshot-mismatch", snapshotMatched: false }, {});
-        if (!live || (doubts === 1 && readsAsOlder)) return ignored;
-        return update(ignored, { status: "lost", reason: "missing-moves" }, {});
-      }
-    }
+  const older = serial === null || newest === null || serial >= newest ? null : { serial, count: 1 };
+  if (older && t.memory.older?.serial === serial) older.count += t.memory.older.count;
+  if (deviceSerial !== null && (serial === null || (older && older.count >= BELIEVED))) {
     // Too far from what we have for anything held to be joined to it.
     const fresh = deviceSerial & 255;
-    const before = live ? t.memory.newest! & 255 : t.memory.before;
-    return adopt(t, state, fresh, { log: newLog(fresh, false), before, broke: t.state !== null, matched: null });
+    return adopt(t, state, fresh, { log: newLog(fresh), broke: t.state !== null, matched: null });
   }
 
   if (!live) {
-    const { before, doubted } = t.memory;
-    const log = serial === null ? null : newLog(serial, before === null && doubted === null);
-    return adopt(t, state, serial, { held, log, before, broke: t.state !== null, matched: null });
+    const log = serial === null ? null : newLog(serial);
+    return adopt(t, state, serial, { held, log, older, broke: t.state !== null, matched: null });
   }
   if (at === null || serial === null) {
     // No serials to compare, so take it to be of this moment.
     const matched = held.size > 0 ? null : statesEqual(t.state!, state);
     const fresh = deviceSerial === null ? null : deviceSerial & 255;
     const broke = !matched || behind !== null;
-    return adopt(t, state, fresh, { log: fresh === null ? null : newLog(fresh, false), broke, matched });
+    return adopt(t, state, fresh, { log: fresh === null ? null : newLog(fresh), broke, matched });
+  }
+  if (serial < at) {
+    const past = stateAt(t, serial);
+    if (past && statesEqual(past, state)) return update(t, { snapshotMatched: null }, { confirmed: false, older });
+    const reason = past ? "snapshot-mismatch" : "missing-moves";
+    return update(t, { status: "lost", reason, snapshotMatched: past ? false : null }, { confirmed: false, older });
   }
   if (serial === at) {
     const matched = statesEqual(t.state!, state);
-    // This may be from before the far one we doubted, so only something newer settles it.
-    if (matched && t.memory.doubtedFar) return ignoreSnapshot(t);
     const kept = matched ? { behind, log } : { behind: null, log: restart(log!, at) };
-    return adopt(t, state, at, { held, ...kept, before: t.memory.before, broke: !matched, matched });
+    return adopt(t, state, at, { held, ...kept, older, broke: !matched, matched });
   }
   // Ahead of us because of missing moves, or because it overtook them.
+  const last = behind ?? { state: t.state!, at, held: NOTHING_HELD, log: log! };
+  const awaiting = held.size === 0 && serial - last.at <= TRUSTED_AHEAD;
   return adopt(t, state, serial, {
     held,
-    behind: held.size > 0 ? null : (behind ?? { state: t.state!, at, held: NOTHING_HELD, log: log! }),
+    behind: awaiting ? last : null,
     log: restart(log!, serial),
-    before: t.memory.before,
-    broke: held.size > 0,
+    older,
+    broke: !awaiting,
     matched: null,
   });
 }
 
-function ignoreSnapshot(t: Tracking): Tracking {
-  const { lastAdopted, behind } = t.memory;
-  // `lastAdopted` only matters while moves are awaited.
-  if (t.snapshotMatched === null && !(lastAdopted && behind)) return t;
-  return update(t, { snapshotMatched: null }, { lastAdopted: false });
-}
-
-/** Notes an event that reads as older, in case it turns out to be newer after all. */
-function doubt(t: Tracking, deviceSerial: number, snapshots: 0 | 1): Tracking {
-  const { doubts, doubted } = t.memory;
-  const serial = deviceSerial & 255;
-  const newer = doubted === null || ((serial - doubted) & 255) < 128;
-  const doubtedFar = t.memory.doubtedFar || unwrap(serial, t.memory) === null;
-  return update(t, {}, { doubts: doubts + snapshots, doubted: newer ? serial : doubted, doubtedFar });
+function unconfirm(t: Tracking): Tracking {
+  return t.memory.confirmed ? update(t, {}, { confirmed: false }) : t;
 }
 
 function adopt(
@@ -412,7 +395,7 @@ function adopt(
     held?: Held;
     behind?: Run | null;
     log: Log | null;
-    before?: number | null;
+    older?: Memory["older"];
     broke: boolean;
     matched: boolean | null;
   },
@@ -435,11 +418,11 @@ function adopt(
       at: run.at,
       newest: run.at === null ? null : Math.max(run.at, ...run.held.keys()),
       held: run.held,
+      dropped: 0,
       behind: how.behind ?? null,
       log: run.log,
-      before: how.before ?? null,
-      ...NO_DOUBTS,
-      lastAdopted: true,
+      confirmed: run.at === at,
+      older: how.older ?? null,
     },
   );
 }
@@ -449,61 +432,56 @@ function cutOff(t: Tracking, reason: SyncReason | null): Tracking {
   return update(
     t,
     { status: t.state ? "lost" : "unknown", reason },
-    { live: false, at: null, newest: null, held: NOTHING_HELD, behind: null, log: null, before: null, ...NO_DOUBTS },
+    {
+      live: false,
+      at: null,
+      newest: null,
+      held: NOTHING_HELD,
+      dropped: 0,
+      behind: null,
+      log: null,
+      confirmed: false,
+      older: null,
+    },
   );
 }
 
 /** This move is too far from the others to join them, so many are missing. Start again from it. */
 function jump(t: Tracking, event: MoveEvent, deviceSerial: number): Tracking {
-  const { live, newest, before } = t.memory;
   const first = deviceSerial & 255;
-  return update(
-    cutOff(t, "missing-moves"),
-    {},
-    { newest: first, held: new Map([[first, event]]), before: live ? newest! & 255 : before },
-  );
-}
-
-/**
- * Whether a serial too far from `newest` to join it is probably older. After a jump, that
- * is one from inside the jump, or a little before it. Otherwise it is the nearer way
- * round, but nothing that far back can be older than the first state since connecting.
- */
-function isFarBack(memory: Memory, deviceSerial: number): boolean {
-  if (memory.live && memory.log!.whole) return false;
-  return ((memory.newest! - deviceSerial) & 255) <= (reachOfJump(memory) ?? 127);
-}
-
-/** How far back from `newest` a serial could be from before the last jump. Null if there was none lately. */
-function reachOfJump({ live, newest, before, log }: Memory): number | null {
-  if (before === null) return null;
-  // Once this many moves have followed it, nothing from before it is still on its way.
-  if (live && newest! - log!.numbering.from > TRUSTED_BACK) return null;
-  // The next few serials are always newer.
-  return Math.min(((newest! - before) & 255) + TRUSTED_BACK, 255 - TRUSTED_BACK);
+  return update(cutOff(t, "missing-moves"), {}, { newest: first, held: new Map([[first, event]]) });
 }
 
 /** The unwrapped serial, or null if it is too far from `newest` to be sure. */
-function unwrap(serial: number, memory: Memory): number | null {
-  const { newest, behind } = memory;
+function unwrap(serial: number, { newest, behind }: Memory): number | null {
   if (newest === null) return serial & 255;
   const ahead = (serial - newest) & 255;
-  // After a long jump, one from before it can look a little newer.
-  if (ahead <= TRUSTED_AHEAD) return 256 - ahead <= (reachOfJump(memory) ?? 0) ? null : newest + ahead;
+  if (ahead <= TRUSTED_AHEAD) return newest + ahead;
+  const back = 256 - ahead;
   const awaited = behind ? newest - behind.at - 1 : 0;
-  return 256 - ahead <= Math.max(TRUSTED_BACK, awaited) ? newest + ahead - 256 : null;
+  return back <= Math.max(TRUSTED_BACK, awaited) ? newest - back : null;
 }
 
 function hold(held: Held, serial: number, event: MoveEvent): Held {
   return held.has(serial) ? held : new Map(held).set(serial, event);
 }
 
-function newLog(at: number, whole: boolean): Log {
-  return { numbering: { from: at }, joined: at, whole, older: null, recent: null };
+/**
+ * Forgets held moves that would now read as too far back. The gap before them is further
+ * back still, so no move can fill it, and no snapshot can lead up to them. This keeps the
+ * cost of a move the same however long we are out of sync.
+ */
+function dropOld(held: Held, newest: number, dropped: number): { held: Held; dropped: number } {
+  const kept = new Map([...held].filter(([serial]) => serial >= newest - TRUSTED_BACK));
+  return { held: kept, dropped: dropped + held.size - kept.size };
+}
+
+function newLog(at: number): Log {
+  return { numbering: { from: at }, joined: at, older: null, recent: null };
 }
 
 function restart({ numbering }: Log, at: number): Log {
-  return { numbering, joined: at, whole: false, older: null, recent: null };
+  return { numbering, joined: at, older: null, recent: null };
 }
 
 function append(log: Log, event: MoveEvent): Log {
@@ -562,8 +540,8 @@ function update(
   return { ...t, ...changes, serial, missedMoves: countMissed(memory), memory };
 }
 
-function countMissed({ live, at, newest, held, behind }: Memory): number | null {
+function countMissed({ live, at, newest, held, dropped, behind }: Memory): number | null {
   if (!live || at === null || newest === null) return null;
   if (behind) return at - behind.at - behind.held.size;
-  return newest - at - held.size;
+  return newest - at - held.size - dropped;
 }
