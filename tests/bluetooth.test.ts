@@ -1,11 +1,12 @@
 // Drives the adapter with a made-up library. All names, addresses and events are synthetic.
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi, type Mock } from "vitest";
 import type { ConnectSmartCubeOptions, SmartCubeEvent } from "smartcube-web-bluetooth";
 import type { QuarterTurn } from "../src/cube/moves";
 import { applyMoves, loadCube, solvedState, toFacelets } from "../src/cube/state";
 import { BluetoothCube, type Library, type LibraryConnection } from "../src/device/bluetooth";
 import { startTracking, track } from "../src/device/tracker";
 import type { ConnectOptions, DeviceEvent } from "../src/device/types";
+import { FakeBluetooth, FakeStorage, StrictEventTarget, usableThroughProxy } from "./fake-browser";
 
 const MAC = "AA:BB:CC:DD:EE:FF";
 const NAME = "GAN-synthetic-EEFF";
@@ -56,7 +57,35 @@ interface Call {
 }
 
 let calls: Call[];
-let gatt: { connected: boolean; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> };
+let gatt: { connected: boolean; connect: Mock<() => Promise<void>>; disconnect: Mock<() => void> };
+
+/** Real browser objects do not work through a proxy, so neither do these. */
+class FakeServer {
+  #controls = gatt;
+  get connected() {
+    return this.#controls.connected;
+  }
+  connect() {
+    return this.#controls.connect();
+  }
+  disconnect() {
+    this.#controls.disconnect();
+  }
+}
+class FakeDevice extends StrictEventTarget {
+  #gatt = new FakeServer();
+  #name = NAME;
+  get id() {
+    return `synthetic id of ${this.#name}`;
+  }
+  get name() {
+    return this.#name;
+  }
+  get gatt() {
+    return this.#gatt;
+  }
+}
+let browserDevice: FakeDevice;
 
 /** Behaves like the real one, but each step waits for the test. */
 const library: Library = async (options) => {
@@ -72,14 +101,15 @@ const library: Library = async (options) => {
 beforeEach(() => {
   calls = [];
   gatt = { connected: true, connect: vi.fn(async () => {}), disconnect: vi.fn() };
-  const device = { id: "synthetic-id", name: NAME, gatt };
+  browserDevice = new FakeDevice();
   const requestDevice = () =>
     new Promise((resolve, reject) => {
       const call = calls.at(-1)!;
-      call.choose = () => resolve(device);
+      call.choose = () => resolve(browserDevice);
       call.refuse = reject;
     });
-  vi.stubGlobal("navigator", { bluetooth: { requestDevice } });
+  vi.stubGlobal("navigator", { bluetooth: new FakeBluetooth(requestDevice) });
+  vi.stubGlobal("localStorage", new FakeStorage());
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -123,6 +153,12 @@ const move = (serial: number | undefined, turn: string, changes = {}): SmartCube
 });
 const snapshot = (serial: number, facelets: string): SmartCubeEvent => ({
   type: "FACELETS", timestamp: 1000, source: "device", serial, facelets,
+});
+
+test("the made-up browser objects are as strict as real ones", async () => {
+  for (const object of [navigator.bluetooth, browserDevice, browserDevice.gatt]) {
+    expect(await usableThroughProxy(object)).toEqual([]);
+  }
 });
 
 describe("connecting", () => {
@@ -204,16 +240,19 @@ describe("connecting", () => {
   test("no Bluetooth in the browser is a failure", async () => {
     vi.stubGlobal("navigator", {});
     const { device, events } = setUp();
-    await expect(device.connect()).rejects.toThrow("This browser cannot use Bluetooth");
+    await expect(device.connect()).rejects.toThrow(/This browser cannot use Bluetooth.*no-web-bluetooth/);
     expect(story(events)).toEqual(["connecting", "connection-failed", "failed"]);
   });
 
   test.each([
     ["User cancelled the requestDevice() chooser.", "NotFoundError", "cancelled", /cancelled/],
-    ["Bluetooth adapter not available.", "NotFoundError", "failed", /off or missing/],
-    ["User denied the browser permission to scan for Bluetooth devices.", "NotFoundError", "failed", /not allowed/],
-    ["Web Bluetooth API globally disabled.", "NotFoundError", "failed", /not available/],
-    ["Must be handling a user gesture to show a permission request.", "SecurityError", "failed", /Press the connect button/],
+    ["Bluetooth adapter not available.", "NotFoundError", "failed", /off or missing.*bluetooth-off/],
+    ["User denied the browser permission to scan for Bluetooth devices.", "NotFoundError", "failed", /not allowed.*scan-not-allowed/],
+    ["Web Bluetooth API globally disabled.", "NotFoundError", "failed", /not available.*bluetooth-disabled/],
+    ["Bluetooth Low Energy not available.", "NotFoundError", "failed", /no Bluetooth Low Energy.*no-low-energy/],
+    ["User selected a device that doesn't exist anymore.", "NotFoundError", "failed", /chooser did not work.*chooser-NotFoundError/],
+    ["Must be handling a user gesture to show a permission request.", "SecurityError", "failed", /Press the connect button.*chooser-SecurityError/],
+    ["Synthetic", "SyntheticError", "failed", /chooser did not work.*chooser-unknown/],
   ])("chooser: %s", async (message, name, reason, shown) => {
     const { device, events } = setUp();
     const { outcome, call } = start(device);
@@ -222,6 +261,44 @@ describe("connecting", () => {
     expect(story(events).at(-1)).toBe(reason);
     expect(outcome.value).toMatchObject({ message: expect.stringMatching(shown) });
     expect((outcome.value as Error).name === "AbortError").toBe(reason === "cancelled");
+  });
+});
+
+describe("a failure after choosing the cube", () => {
+  async function failWith(error: unknown) {
+    const { outcome, call } = start(setUp().device);
+    call.choose();
+    call.fail(error);
+    await settle();
+    return (outcome.value as Error).message;
+  }
+  const SAFE_NAMES = [
+    "AbortError", "InvalidModificationError", "InvalidStateError", "NetworkError", "NotAllowedError", "NotFoundError", "NotSupportedError",
+    "OperationError", "RangeError", "ReferenceError", "SecurityError", "TimeoutError", "TypeError", "UnknownError",
+  ];
+
+  test.each(SAFE_NAMES)("%s is its own code", async (name) => {
+    const message = await failWith(new DOMException("Synthetic text", name));
+    expect(message).toContain(`(Code: ${name})`);
+    expect(message).not.toContain("Synthetic");
+    // Waking the cube helps only if it could not be reached.
+    expect(message.includes("wake it")).toBe(name === "NetworkError");
+  });
+
+  test.each([
+    ["GATT connection timeout", /wake it.*Code: timeout/],
+    ["Selected device doesn't match any registered smartcube protocol", /Code: unsupported-cube/],
+    ["Can't find target BLE services - wrong or unsupported cube device model", /Code: unsupported-cube/],
+    ["Unable to determine cube MAC address, connection is not possible!", /Code: address-not-found/],
+    ["Timed out waiting for cube data. Check the Bluetooth MAC address and try again.", /Code: unreadable-data/],
+    ["Synthetic text", /Code: unknown/],
+  ])("%s", async (text, shown) => {
+    expect(await failWith(new Error(text))).toMatch(shown);
+  });
+
+  test("any other name, or something that is not an error, is unknown", async () => {
+    const named = Object.assign(new Error("synthetic"), { name: `NetworkError ${MAC}` });
+    for (const error of [named, "synthetic", null, undefined]) expect(await failWith(error)).toContain("(Code: unknown)");
   });
 });
 
@@ -379,9 +456,9 @@ describe("the MAC address", () => {
   test("something that is not an address fails, and so does a prompt that breaks", async () => {
     const wrong = await ask("AA:BB:CC");
     expect(wrong.last).toBeNull();
-    expect(wrong.outcome.value).toMatchObject({ name: "Error", message: expect.stringContaining("not a Bluetooth address") });
+    expect(wrong.outcome.value).toMatchObject({ name: "Error", message: expect.stringMatching(/not a Bluetooth address.*not-an-address/) });
     const broken = await ask(new Error(MAC));
-    expect(broken.outcome.value).toMatchObject({ name: "Error", message: expect.stringContaining("could not be asked for") });
+    expect(broken.outcome.value).toMatchObject({ name: "Error", message: expect.stringMatching(/could not be asked for.*address-prompt-failed/) });
   });
 
   test("isRetry means that the last attempt used an entered address and failed", async () => {
@@ -390,7 +467,7 @@ describe("the MAC address", () => {
     expect(isRetry(first)).toMatchObject({ isRetry: false });
     first.call.fail(new Error("Timed out waiting for cube data. Check the Bluetooth MAC address and try again."));
     await settle();
-    expect(first.outcome.value).toMatchObject({ message: expect.stringContaining("address may be wrong") });
+    expect(first.outcome.value).toMatchObject({ message: expect.stringMatching(/address may be wrong.*wrong-address/) });
 
     // The next attempt is a retry. It is cancelled, so the one after it is not.
     const second = await ask(MAC, first.device);
@@ -411,6 +488,46 @@ describe("the MAC address", () => {
     expect(isRetry(await ask(MAC, first.device))).toMatchObject({ isRetry: false });
   });
 
+  test("a disconnection counts as lost only while the data is checked, and not if the library asked for it", async () => {
+    const { device } = setUp();
+    const { outcome, call } = start(device, { requestMac: async () => MAC });
+    call.choose();
+    await settle();
+    // The library disconnects and tries again if connecting fails.
+    const lose = () => browserDevice.dispatchEvent(new Event("gattserverdisconnected"));
+    gatt.disconnect.mockImplementation(lose);
+    lose();
+    call.device!.gatt.disconnect();
+    expect(outcome.value).toBe("pending");
+    await call.device!.gatt.connect();
+    await call.options.macAddressProvider!(call.device as never, true);
+    call.options.onStatus?.("Verifying connection…");
+    lose();
+    await settle();
+    expect(outcome.value).toMatchObject({ message: expect.stringMatching(/disconnected while.*lost-while-checking/) });
+
+    // It disconnects before it reports a wrong address too.
+    const next = start(device, { requestMac: async () => MAC });
+    next.call.choose();
+    await settle();
+    await next.call.options.macAddressProvider!(next.call.device as never, true);
+    next.call.options.onStatus?.("Verifying connection…");
+    next.call.device!.gatt.disconnect();
+    expect(device.status).toBe("connecting");
+    next.call.fail(new Error("Check the Bluetooth MAC address and try again."));
+    await settle();
+    expect(next.outcome.value).toMatchObject({ message: expect.stringContaining("wrong-address") });
+  });
+
+  test("blocked storage does not matter", async () => {
+    vi.stubGlobal("localStorage", {
+      get length() {
+        throw new DOMException("Synthetic", "SecurityError");
+      },
+    });
+    expect((await connected()).device.status).toBe("connected");
+  });
+
   test("without a way to ask, the attempt fails", async () => {
     const { device } = setUp();
     const { outcome, call } = start(device);
@@ -419,7 +536,7 @@ describe("the MAC address", () => {
     expect(await call.options.macAddressProvider!(call.device as never, true)).toBeNull();
     call.fail(new Error("Unable to determine cube MAC address, connection is not possible!"));
     await settle();
-    expect(outcome.value).toMatchObject({ message: "The cube's Bluetooth address could not be found." });
+    expect(outcome.value).toMatchObject({ message: "The cube's Bluetooth address could not be found. (Code: address-not-found)" });
   });
 });
 
@@ -451,6 +568,18 @@ describe("while connected", () => {
       { type: "gyro", ...at(7, 2), quaternion: { x: 0, y: 0, z: 0, w: 1 }, angularVelocity: null },
       { type: "battery", ...at(8, 3), percent: 80 },
     ]);
+  });
+
+  test.each([
+    ["gan-gen1", null],
+    ["gan-gen2", 0],
+    ["gan-gen3", 0],
+    ["gan-gen4", 0],
+  ])("%s: a snapshot with serial 0 has serial %s", async (id, serial) => {
+    const { events, send } = await connected({ protocol: { id, name: "synthetic" } });
+    send(move(7, "R"));
+    send(snapshot(0, after("R")));
+    expect(events.slice(-2)).toMatchObject([{ deviceSerial: 7 }, { deviceSerial: serial }]);
   });
 
   test("hardware details update info, and leave out names", async () => {
@@ -605,8 +734,8 @@ describe("ending and reconnecting", () => {
 });
 
 describe("with the tracker", () => {
-  async function tracked() {
-    const setup = await connected();
+  async function tracked(changes?: Partial<LibraryConnection>) {
+    const setup = await connected(changes);
     let tracking = setup.events.reduce(track, startTracking(cube));
     setup.device.subscribe((event) => (tracking = track(tracking, event)));
     const state = () => ({ ...tracking, state: tracking.state && toFacelets(tracking.state), memory: null });
@@ -649,6 +778,15 @@ describe("with the tracker", () => {
     expect(state()).toMatchObject({ status: "synced", missedMoves: 0, discontinuities: 0, state: after("R", "U") });
   });
 
+  test("Gen1: moves are numbered but snapshots are not", async () => {
+    const { send, state } = await tracked({ protocol: { id: "gan-gen1", name: "synthetic" } });
+    send(snapshot(0, after()));
+    send(move(100, "R"));
+    send(move(101, "U"));
+    send(snapshot(0, after("R", "U")));
+    expect(state()).toMatchObject({ status: "synced", snapshotMatched: true, discontinuities: 0, state: after("R", "U") });
+  });
+
   test("a mismatched snapshot, and one that is not a cube", async () => {
     const { send, state } = await tracked();
     send(snapshot(10, after()));
@@ -668,10 +806,19 @@ describe("with the tracker", () => {
   });
 });
 
-test("no event, error or progress text holds an address or name, whatever the library puts in its own", async () => {
+test("no event, error, progress or console text holds an address or name, whatever the library puts in its own", async () => {
   const secrets = `${MAC} ${NAME} ${HARDWARE_NAME}`;
   const seen: unknown[] = [];
-  const note = (error: Error) => seen.push(error.name, error.message, String(error.cause), String(error.stack));
+  // JSON leaves out everything in an error, so take it apart.
+  const note = (value: unknown) => {
+    if (value instanceof Error) seen.push(value.name, value.message, String(value.cause), String(value.stack));
+    else seen.push(value, String(value));
+  };
+  const methods = ["debug", "error", "info", "log", "trace", "warn"] as const;
+  const logged = methods.map((method) => vi.spyOn(console, method).mockImplementation((...args) => args.forEach(note)));
+  console.error(new Error("synthetic console check"));
+  expect(JSON.stringify(seen)).toContain("synthetic console check");
+  logged[1].mockClear();
   const messages = [
     secrets,
     `${secrets} doesn't match any registered smartcube protocol`,
@@ -724,6 +871,11 @@ test("no event, error or progress text holds an address or name, whatever the li
   );
   seen.push(events);
 
+  // Nothing here comes from the app's own listeners, so nothing should be logged at all.
+  for (const spy of logged) {
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  }
   const text = JSON.stringify(seen);
   expect(text.length).toBeGreaterThan(5000);
   expect(text).not.toMatch(/AA:BB|AABB|EE:?FF|GAN-synthetic|GANhw/i);

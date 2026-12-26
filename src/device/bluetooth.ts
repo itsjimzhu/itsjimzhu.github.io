@@ -51,6 +51,8 @@ interface Attempt {
   isRetry: boolean;
   asked: boolean;
   enteredMac: boolean;
+  /** The library has set up the cube and is waiting for data it can read. */
+  checking: boolean;
   stopListening: () => void;
   resolve: () => void;
   reject: (error: Error) => void;
@@ -70,12 +72,14 @@ const LIBRARY_COMMANDS = {
   requestInfo: "REQUEST_HARDWARE",
 } as const;
 
+const CHECKING = "Verifying connection…";
+
 /** Library progress texts, and ours. Others are dropped, in case they hold an address. */
 const PROGRESS: Record<string, string> = {
   "Select your cube…": "Choose your cube",
   "Reading advertisements…": "Listening for the cube",
   "Connecting…": "Connecting to the cube",
-  "Verifying connection…": "Checking the cube's data",
+  [CHECKING]: "Checking the cube's data",
 };
 
 export class BluetoothCube implements CubeDevice {
@@ -118,13 +122,14 @@ export class BluetoothCube implements CubeDevice {
     return new Promise((resolve, reject) => {
       const cancel = () => this.#endAttempt(attempt, null);
       const attempt: Attempt = {
-        link: new Link(),
+        link: new Link(() => this.#lostWhileChecking(attempt)),
         over: false,
         abort: new AbortController(),
         options,
         isRetry: this.#enteredMacFailed,
         asked: false,
         enteredMac: false,
+        checking: false,
         stopListening: () => options.signal?.removeEventListener("abort", cancel),
         resolve,
         reject,
@@ -168,17 +173,23 @@ export class BluetoothCube implements CubeDevice {
 
   async #run(attempt: Attempt) {
     let connection: LibraryConnection;
+    forgetAddresses();
     try {
       // Everything up to the chooser runs before this first `await`.
       connection = await attempt.link.open(this.#library, {
         signal: attempt.abort.signal,
-        onStatus: (message) => this.#progress(attempt, PROGRESS[message]),
+        onStatus: (message) => {
+          if (message === CHECKING) attempt.checking = true;
+          this.#progress(attempt, PROGRESS[message]);
+        },
         macAddressProvider: (device, isLastCall) => this.#findMac(attempt, device.name, isLastCall),
       });
     } catch (error) {
       if (attempt.link.chooserClosed) this.#endAttempt(attempt, null);
       else this.#endAttempt(attempt, explain(error, attempt));
       return;
+    } finally {
+      forgetAddresses();
     }
     if (attempt.over) discard(connection);
     else this.#startSession(attempt, connection);
@@ -206,7 +217,7 @@ export class BluetoothCube implements CubeDevice {
     try {
       entered = await requestMac({ deviceName: deviceName || null, isRetry: attempt.isRetry });
     } catch {
-      this.#endAttempt(attempt, "The cube's Bluetooth address could not be asked for. Try again.");
+      this.#endAttempt(attempt, withCode("The cube's Bluetooth address could not be asked for. Try again.", "address-prompt-failed"));
       return null;
     }
     if (attempt.over) return null;
@@ -217,10 +228,20 @@ export class BluetoothCube implements CubeDevice {
     attempt.enteredMac = true;
     const digits = entered.replace(/[\s:.-]/g, "").toUpperCase();
     if (!/^[0-9A-F]{12}$/.test(digits)) {
-      this.#endAttempt(attempt, "That is not a Bluetooth address. It has six pairs of digits or letters A to F.");
+      this.#endAttempt(attempt, withCode("That is not a Bluetooth address. It has six pairs of digits or letters A to F.", "not-an-address"));
       return null;
     }
     return digits.match(/../g)!.join(":");
+  }
+
+  /** Otherwise the library would wait 10 s for data, then blame the address. */
+  #lostWhileChecking(attempt: Attempt) {
+    if (!attempt.checking || attempt.over) return;
+    attempt.enteredMac = false; // It was not proved wrong, so the next attempt is not a retry.
+    this.#endAttempt(
+      attempt,
+      withCode("The cube disconnected while its data was being checked. Turn a side to wake it, keep it close and try again.", "lost-while-checking"),
+    );
   }
 
   /** `problem` is null if the attempt was cancelled. */
@@ -316,7 +337,7 @@ export class BluetoothCube implements CubeDevice {
         });
       }
       case "FACELETS": {
-        const { facelets, source } = event;
+        const { facelets, source, serial } = event;
         // Impossible states are passed on for the tracker to judge, but not other text.
         if (!/^[URFDLB]+$/.test(facelets)) return this.#emit(unexpected("The cube reported a state that cannot be read."));
         return this.#emit({
@@ -324,7 +345,8 @@ export class BluetoothCube implements CubeDevice {
           hostReceivedMs,
           facelets,
           source: source === "device" ? "device" : source === "moves" ? "accumulated" : "unknown",
-          deviceSerial: numberOrNull(event.serial),
+          // The library's Gen1 driver gives every snapshot serial 0, whatever its moves say.
+          deviceSerial: session.connection.protocol.id === "gan-gen1" ? null : numberOrNull(serial),
         });
       }
       case "GYRO": {
@@ -401,6 +423,14 @@ class Link {
   chooserClosed = false;
   #device: BluetoothDevice | null = null;
   #closed = new AbortController();
+  /** The library itself is disconnecting. */
+  #leaving = false;
+  #onLost: () => void;
+
+  /** `onLost` is called when the cube disconnects and the library did not ask for it. */
+  constructor(onLost: () => void) {
+    this.#onLost = onLost;
+  }
 
   get hasDevice() {
     return this.#device !== null;
@@ -445,6 +475,10 @@ class Link {
     this.#throwIfClosed();
     this.#device = device;
     owners.set(device, this);
+    const lost = () => {
+      if (!this.#leaving) this.#onLost();
+    };
+    device.addEventListener("gattserverdisconnected", lost, { signal: this.#closed.signal });
     return this.#standIn(device, { gatt: device.gatt && this.#gattStandIn(device, device.gatt) }, {
       // The browser listens once per device, so stopping late would stop a newer attempt too.
       watchAdvertisements: (options?: WatchAdvertisementsOptions) => {
@@ -466,6 +500,7 @@ class Link {
       {
         connect: async () => {
           this.#throwIfClosed();
+          this.#leaving = false;
           await gatt.connect();
           // Closing may have been too early to stop this.
           if (isClosed()) this.#release(device);
@@ -473,7 +508,9 @@ class Link {
           return standIn;
         },
         disconnect: () => {
-          if (!isClosed()) gatt.disconnect();
+          if (isClosed()) return;
+          this.#leaving = true;
+          gatt.disconnect();
         },
         getPrimaryService: async (service: BluetoothServiceUUID) => {
           this.#throwIfClosed();
@@ -525,6 +562,20 @@ function discard(connection: LibraryConnection) {
   }
 }
 
+/**
+ * Removes the library's own copies of addresses. It files them under an id that Chrome
+ * changes at every restart, so they pile up. It would also use one without asking, and
+ * then `isRetry` could not tell that it was wrong. `requestMac` is the only source.
+ */
+function forgetAddresses() {
+  try {
+    const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+    for (const key of keys) if (key?.startsWith("smartcube-ble-mac:")) localStorage.removeItem(key);
+  } catch {
+    // Storage is blocked, so the library could not store anything either.
+  }
+}
+
 function describe({ protocol, capabilities }: LibraryConnection): DeviceInfo {
   return {
     kind: "bluetooth",
@@ -569,27 +620,61 @@ function nameAndMessage(error: unknown): { name: string; message: string } {
 /** Chrome uses "NotFoundError" for closing the chooser, but also for real problems. */
 function isChooserClosed(error: unknown): boolean {
   const { name, message } = nameAndMessage(error);
-  return name === "NotFoundError" && !/adapter|support|disabled|denied|permission|exist/i.test(message);
+  return name === "NotFoundError" && !/adapter|available|support|disabled|denied|permission|exist/i.test(message);
 }
+
+/** A message with a short code that the user can quote. Both must be fixed texts. */
+function withCode(message: string, code: string): string {
+  return `${message} (Code: ${code})`;
+}
+
+/** The only error names that may be shown. Any other could be made of anything. */
+const SAFE_NAMES = new Set([
+  "AbortError",
+  "InvalidModificationError",
+  "InvalidStateError",
+  "NetworkError",
+  "NotAllowedError",
+  "NotFoundError",
+  "NotSupportedError",
+  "OperationError",
+  "RangeError",
+  "ReferenceError",
+  "SecurityError",
+  "TimeoutError",
+  "TypeError",
+  "UnknownError",
+]);
 
 /** Our own words for a failure. The library's or browser's text only picks which. */
 function explain(error: unknown, { link, enteredMac }: Attempt): string {
-  if (!navigator.bluetooth) return "This browser cannot use Bluetooth. Use Chrome on Android or Windows.";
+  if (!navigator.bluetooth) return withCode("This browser cannot use Bluetooth. Use Chrome on Android or Windows.", "no-web-bluetooth");
   const { name, message } = nameAndMessage(error);
+  const safeName = SAFE_NAMES.has(name) ? name : "unknown";
   if (!link.hasDevice) {
-    if (/adapter/i.test(message)) return "Bluetooth is off or missing. Turn it on and try again.";
+    if (/low energy/i.test(message)) return withCode("This device's Bluetooth cannot connect to a cube: it has no Bluetooth Low Energy.", "no-low-energy");
+    if (/adapter/i.test(message)) return withCode("Bluetooth is off or missing. Turn it on and try again.", "bluetooth-off");
     if (/denied|permission to scan/i.test(message)) {
-      return "The browser is not allowed to look for Bluetooth devices. Allow it in the settings and try again.";
+      return withCode("The browser is not allowed to look for Bluetooth devices. Allow it in the settings and try again.", "scan-not-allowed");
     }
-    if (/support|disabled/i.test(message)) return "Bluetooth is not available in this browser.";
-    if (name === "SecurityError") return "The browser blocked the Bluetooth chooser. Press the connect button again.";
-    return "The Bluetooth chooser did not work. Try again.";
+    if (/support|disabled/i.test(message)) return withCode("Bluetooth is not available in this browser.", "bluetooth-disabled");
+    const code = `chooser-${safeName}`;
+    if (name === "SecurityError") return withCode("The browser blocked the Bluetooth chooser. Press the connect button again.", code);
+    return withCode("The Bluetooth chooser did not work. Try again.", code);
   }
-  if (/registered smartcube protocol|target BLE services/i.test(message)) return "This device is not a cube that the app supports.";
+  if (/registered smartcube protocol|target BLE services/i.test(message)) {
+    return withCode("This device is not a cube that the app supports.", "unsupported-cube");
+  }
   if (/\bMAC\b/.test(message)) {
-    if (enteredMac) return "The cube's data could not be read. The Bluetooth address may be wrong. Check it and try again.";
-    if (/unable to determine/i.test(message)) return "The cube's Bluetooth address could not be found.";
-    return "The cube's data could not be read. Try again, and enter its Bluetooth address if asked.";
+    if (enteredMac) {
+      return withCode("The cube's data could not be read. The Bluetooth address may be wrong. Check it and try again.", "wrong-address");
+    }
+    if (/unable to determine/i.test(message)) return withCode("The cube's Bluetooth address could not be found.", "address-not-found");
+    return withCode("The cube's data could not be read. Try again, and enter its Bluetooth address if asked.", "unreadable-data");
   }
-  return "Could not connect to the cube. Turn a side to wake it, keep it close and try again.";
+  const code = /GATT connection timeout/i.test(message) ? "timeout" : safeName;
+  if (code === "timeout" || code === "NetworkError") {
+    return withCode("Could not connect to the cube. Turn a side to wake it, keep it close and try again.", code);
+  }
+  return withCode("The cube was found, but setting up the connection failed. Try again.", code);
 }

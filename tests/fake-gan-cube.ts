@@ -5,6 +5,7 @@
  */
 import type { QuarterTurn } from "../src/cube/moves";
 import { applyMove, solvedState, toFacelets, type KPuzzle } from "../src/cube/state";
+import { StrictEventTarget } from "./fake-browser";
 
 /** Synthetic. */
 export const FAKE_MAC = "AA:BB:CC:DD:EE:FF";
@@ -42,21 +43,43 @@ const UUIDS = {
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Private fields make this reject calls through a proxy, as real browser objects do. */
-class FakeCharacteristic extends EventTarget {
-  value: DataView | null = null;
-  notifying = false;
-  readonly properties = { write: true, writeWithoutResponse: false };
+class FakeProperties {
+  #write = true;
+  get write() {
+    return this.#write;
+  }
+  get writeWithoutResponse() {
+    return !this.#write;
+  }
+}
+
+class FakeCharacteristic extends StrictEventTarget {
+  #value: DataView | null = null;
+  #notifying = false;
+  #properties = new FakeProperties();
+  #service: FakeService;
   #cube: FakeGanCube;
   #connection: number;
+  #uuid: string;
 
-  constructor(cube: FakeGanCube, connection: number, readonly uuid: string) {
+  constructor(service: FakeService, cube: FakeGanCube, connection: number, uuid: string) {
     super();
+    this.#service = service;
     this.#cube = cube;
     this.#connection = connection;
+    this.#uuid = uuid;
+  }
+  get uuid() {
+    return this.#uuid;
   }
   get service() {
-    return { device: this.#cube.device };
+    return this.#service;
+  }
+  get properties() {
+    return this.#properties;
+  }
+  get value() {
+    return this.#value;
   }
   /** As in the browser, attributes stop working when the connection they came from ends. */
   #check() {
@@ -66,17 +89,44 @@ class FakeCharacteristic extends EventTarget {
   }
   async startNotifications() {
     this.#check();
-    this.notifying = true;
+    this.#notifying = true;
     return this;
   }
   async stopNotifications() {
     this.#check();
-    this.notifying = false;
+    this.#notifying = false;
     return this;
   }
   async writeValueWithResponse(value: Uint8Array) {
     this.#check();
     this.#cube.receive(value);
+  }
+  /** Not in a browser: the cube sends `value`. */
+  notify(value: DataView) {
+    if (!this.#notifying) return;
+    this.#value = value;
+    this.dispatchEvent(new Event("characteristicvaluechanged"));
+  }
+}
+
+class FakeService extends StrictEventTarget {
+  #cube: FakeGanCube;
+  #connection: number;
+  constructor(cube: FakeGanCube) {
+    super();
+    this.#cube = cube;
+    this.#connection = cube.connection;
+  }
+  get uuid() {
+    return UUIDS[this.#cube.generation].service;
+  }
+  get device() {
+    return this.#cube.device;
+  }
+  async getCharacteristic(uuid: string) {
+    const characteristic = new FakeCharacteristic(this, this.#cube, this.#connection, uuid);
+    if (uuid === UUIDS[this.#cube.generation].state) this.#cube.state = characteristic;
+    return characteristic;
   }
 }
 
@@ -108,15 +158,7 @@ class FakeGatt {
   }
   #service() {
     if (!this.#connected) throw new DOMException(`Synthetic: ${FAKE_NAME} is disconnected`, "NetworkError");
-    const connection = this.#cube.connection;
-    return {
-      uuid: UUIDS[this.#cube.generation].service,
-      getCharacteristic: async (uuid: string) => {
-        const characteristic = new FakeCharacteristic(this.#cube, connection, uuid);
-        if (uuid === UUIDS[this.#cube.generation].state) this.#cube.state = characteristic;
-        return characteristic;
-      },
-    };
+    return new FakeService(this.#cube);
   }
   async getPrimaryServices() {
     return [this.#service()];
@@ -126,20 +168,35 @@ class FakeGatt {
   }
 }
 
-class FakeBluetoothDevice extends EventTarget {
-  readonly id = "synthetic-id";
-  readonly name = FAKE_NAME;
-  readonly gatt: FakeGatt;
-  #watching = 0;
+/** Without `watchAdvertisements`, as in Chrome with its normal settings. */
+class FakeBluetoothDevice extends StrictEventTarget {
+  #id = "synthetic-id";
+  #name = FAKE_NAME;
+  #gatt: FakeGatt;
   constructor(cube: FakeGanCube) {
     super();
-    this.gatt = new FakeGatt(cube);
+    this.#gatt = new FakeGatt(cube);
   }
+  get id() {
+    return this.#id;
+  }
+  get name() {
+    return this.#name;
+  }
+  get gatt() {
+    return this.#gatt;
+  }
+}
+
+/** With Chrome's experimental setting on. */
+class FakeListeningDevice extends FakeBluetoothDevice {
+  #watching = 0;
   /** Supported, but nothing useful is ever heard. */
   async watchAdvertisements({ signal }: { signal: AbortSignal }) {
     this.#watching++;
     signal.addEventListener("abort", () => this.#watching--);
   }
+  /** Not in a browser. */
   get watching() {
     return this.#watching;
   }
@@ -161,8 +218,9 @@ export class FakeGanCube {
   constructor(
     readonly generation: 2 | 4,
     puzzle: KPuzzle,
+    { canListen = true } = {},
   ) {
-    this.device = new FakeBluetoothDevice(this);
+    this.device = canListen ? new FakeListeningDevice(this) : new FakeBluetoothDevice(this);
     this.#cube = solvedState(puzzle);
     const { key, iv } = internals.GAN_ENCRYPTION_KEYS[0];
     const salt = FAKE_MAC.split(":").map((pair) => parseInt(pair, 16)).reverse();
@@ -171,6 +229,9 @@ export class FakeGanCube {
 
   get gatt() {
     return this.device.gatt;
+  }
+  get watching() {
+    return this.device instanceof FakeListeningDevice ? this.device.watching : 0;
   }
   get facelets() {
     return toFacelets(this.#cube);
@@ -214,15 +275,14 @@ export class FakeGanCube {
   }
 
   #notify(fields: Field[]) {
-    if (!this.gatt.connected || !this.state?.notifying) return;
+    if (!this.gatt.connected || !this.state) return;
     const bytes = new Uint8Array(20);
     for (const [at, width, value] of fields) {
       for (let bit = 0; bit < width; bit++) {
         if ((value >> (width - 1 - bit)) & 1) bytes[(at + bit) >> 3] |= 128 >> ((at + bit) & 7);
       }
     }
-    this.state.value = new DataView(this.#encrypter.encrypt(bytes).buffer);
-    this.state.dispatchEvent(new Event("characteristicvaluechanged"));
+    this.state.notify(new DataView(this.#encrypter.encrypt(bytes).buffer));
   }
 }
 
