@@ -2,7 +2,8 @@
 
 Browser-based trainer for Bluetooth smart cubes. Currently only a deployment check.
 
-Requirements and preferences are in [docs/SPEC.md](docs/SPEC.md).
+Requirements and preferences are in [docs/SPEC.md](docs/SPEC.md), and the code
+layout is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```sh
 npm ci
@@ -16,4 +17,7 @@ Pull requests are tested and built. Each push to `main` is also deployed to
 
 The previous Jekyll site is kept on the `backup/jekyll-site` branch.
 
-Do not commit cube MAC addresses, raw captures or personal algorithm sheets.
+Do not commit cube MAC addresses, personal details, raw captures or full personal
+algorithm sheets. The one exception is short test recordings in
+`tests/fixtures/recorded/`, with the MAC address and device name removed. The owner
+approves each one before it is added.
