@@ -417,6 +417,36 @@ describe("undoing a mistake", () => {
     expect(right.view.phase).toBe("execution");
   });
 
+  test("leaves nothing of what came before it", () => {
+    const rig = Rig.started(cube, { cases: names, seed: 5 });
+    const wrong = mistake(rig);
+    const { name } = rig.view.prompt!;
+    rig.turn(["R"]);
+    rig.wait(200);
+    rig.turn(["R'", ...undo(wrong)]);
+    // This does the case from where that rest was, but there has been no rest since.
+    rig.turn([...wrong, "R", ...turns(name)]);
+    rig.wait(500);
+    expect(rig.ended).toHaveLength(1);
+    expect(rig.view.did).toBe("other");
+  });
+
+  test("ends there: turning away and back again after a rest belongs to the attempt", () => {
+    for (const whilePaused of [false, true]) {
+      const rig = Rig.started(cube, { cases: names, seed: 5 });
+      const back = undo(mistake(rig));
+      if (whilePaused) rig.act("pause");
+      rig.turn(back);
+      if (whilePaused) rig.act("resume");
+      const { name, shownAtMs } = rig.view.prompt!;
+      rig.wait(300);
+      rig.turn(["R", "R'"]);
+      expect(rig.view.prompt).toMatchObject({ name, shownAtMs });
+      rig.turn(turns(name));
+      expect(rig.ended[1]).toMatchObject({ leadIn: whilePaused ? [] : back, record: { outcome: "correct", moves: ["R", "R'", ...turns(name)] } });
+    }
+  });
+
   test("is forgiven after a skip, a retry, or a pause with the undoing in it", () => {
     for (const act of ["skip", "retry", "pause"] as const) {
       const rig = Rig.started(cube, { cases: names, seed: 5 });
@@ -512,6 +542,10 @@ describe("asking the cube for proof", () => {
     expect(rig.requests).toBe(2);
     rig.wait(5000);
     expect(rig.requests).toBe(2);
+    const quick = only({ answerMs: null });
+    quick.turn(alg.slice(0, 5));
+    quick.wait(5000);
+    expect(quick.requests).toBe(1);
     // Nothing to ask at a rest if the cube has already sent this very state.
     rig.snapshot();
     const known = only();
@@ -944,6 +978,8 @@ describe("actions", () => {
       rig.wait(300);
       rig.act(action);
       expect(rig.ended.map(({ record }) => [record.outcome, record.recovered, record.hinted]), action).toEqual([["correct", true, false]]);
+      // At the first rest, and once for the end.
+      expect(rig.requests, action).toBe(2);
       if (action === "pause" || action === "stop") expect(rig.view.phase).toBe(action === "pause" ? "paused" : "stopped");
       else expect(rig.view.prompt).toMatchObject({ number: 2, hinted: false });
       rig.wait(100);

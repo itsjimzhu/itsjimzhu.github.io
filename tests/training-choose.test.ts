@@ -83,7 +83,7 @@ describe("choosing", () => {
 
   test("a case listed twice comes no more often", () => {
     const [a, b, c] = some(3);
-    const names = run(newChooser([a, a, a, b, c], seededRandom(5)), SETTINGS, 900);
+    const names = run(newChooser([a, a, a, b, c], seededRandom(5)), { ...SETTINGS, avoidRecent: 0 }, 900);
     expect(names.filter((name) => name === a).length).toBeLessThan(400);
   });
 
