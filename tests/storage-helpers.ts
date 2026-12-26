@@ -1,0 +1,76 @@
+// SYNTHETIC: everything here is made up. The algorithms are the well-known A-perms and
+// U-perms, whose cycles are listed in tests/algs-pairs.test.ts.
+import { IDBFactory } from "fake-indexeddb";
+import { toFaceTurns } from "../src/algs/faceTurns";
+import { DEFAULT_SCHEME, readLettering, type Lettering } from "../src/algs/lettering";
+import { checkSheet, type SheetReport } from "../src/algs/sheet";
+import { SOLVED_FACELETS } from "../src/cube/facelets";
+import type { KPuzzle } from "../src/cube/state";
+import type { NewAlgorithm } from "../src/storage/algorithms";
+import { openDatabase, type OpenOptions } from "../src/storage/database";
+import { DEFAULT_SETTINGS } from "../src/storage/settings";
+import type { Attempt, Session } from "../src/storage/types";
+import { read } from "./algs-helpers";
+
+export const Aa = "x R' U R' D2 R U' R' D2 R2 x'";
+export const Ab = "x R2 D2 R U R' D2 R U' R x'";
+/** Another way to write the same moves as Aa. */
+export const AA_BRACKET = "x (R' U R') D2 (R U' R') D2 R2 x'";
+export const AB = "UFR>UBL>UBR";
+export const BA = "UFR>UBR>UBL";
+
+/** Gives this test an empty storage area of its own. */
+export function freshBrowser(): void {
+  globalThis.indexedDB = new IDBFactory();
+}
+
+export const open = (name = "test", options: OpenOptions = {}) => openDatabase({ name, ...options });
+
+export const typed = (name: string, text: string): NewAlgorithm => ({ source: "typed", case: name, text });
+
+export function fromCube(name: string, alg: string, text: string | null = null): NewAlgorithm {
+  const hold = { top: "D", front: "F" } as const;
+  const faceTurns = toFaceTurns(read(alg), hold).moves.flat();
+  return { source: "cube", case: name, text, faceTurns, turnMs: faceTurns.map((_, i) => (i === 1 ? null : i * 95.5)), hold };
+}
+
+export const newSession = (): Omit<Session, "id" | "endedAt"> => ({
+  mode: "3-style",
+  cube: "simulated",
+  startedAt: "2026-01-31T09:30:00.000Z",
+  appVersion: "0.0.1",
+  appCommit: null,
+  settings: DEFAULT_SETTINGS,
+});
+
+export const newAttempt = (sessionId: string): Omit<Attempt, "id"> => ({
+  sessionId,
+  case: AB,
+  promptedAt: "2026-01-31T09:30:05.000Z",
+  outcome: "correct",
+  recovered: false,
+  recallMs: 812.5,
+  recallTiming: "host",
+  executionMs: 240,
+  done: AB,
+  moves: ["R", "U'", "L", "L"],
+  moveMs: [0, null, 180, 240],
+  moveTiming: "device",
+  startFacelets: SOLVED_FACELETS,
+});
+
+export function defaultLettering(): Lettering {
+  const result = readLettering(DEFAULT_SCHEME);
+  if (!result.ok) throw new Error("bad scheme");
+  return result.lettering;
+}
+
+/** A sheet for UBL, UBR and UFL. Cells are [first][second] algorithms by row and column. */
+export function sheet(cube: KPuzzle, body: string[][]): SheetReport {
+  const names = ["UBL", "UBR", "UFL"];
+  const rows = [["UFR>x>y", ...names], ...names.map((name, i) => [name, ...(body[i] ?? [])])];
+  const csv = rows.map((row) => row.map((cell) => `"${cell}"`).join(",")).join("\n");
+  const result = checkSheet(cube, csv, { buffer: "UFR", lettering: defaultLettering() });
+  if (!result.ok) throw new Error(result.message);
+  return result.report;
+}
