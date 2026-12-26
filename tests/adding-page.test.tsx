@@ -162,8 +162,8 @@ test("what is said about everything that is not a pair", () => {
   const what = (does: object) => otherWords(stage(does)).what;
   expect(what({ kind: "nothing" })).toBe("Every piece is back where it was.");
   expect(what({ kind: "misses-buffer", pieces: "edge", cycle: ["UB", "UR", "UL"] })).toBe("This cycles three edges, UB → UR → UL, but not your buffer UF.");
-  expect(what({ kind: "in-place", twistedCorners: ["UBL", "UFR"], flippedEdges: [] })).toBe("Every piece is in its place, but UBL and UFR twisted.");
-  expect(what({ kind: "in-place", twistedCorners: ["UBL", "UFR"], flippedEdges: ["UB", "UF"] })).toBe("Every piece is in its place, but UBL and UFR twisted and UB and UF flipped.");
+  expect(what({ kind: "in-place", twistedCorners: ["UBL", "UFR"], flippedEdges: [] })).toBe("Every piece is in its place, but UBL and UFR are twisted.");
+  expect(what({ kind: "in-place", twistedCorners: ["UBL", "UFR"], flippedEdges: ["UB", "UF"] })).toBe("Every piece is in its place, but UBL and UFR are twisted, and UB and UF are flipped.");
   expect(what({ kind: "other", corners: 1, edges: 4 })).toBe("This changes 1 corner and 4 edges. A pair changes three of one kind.");
 });
 

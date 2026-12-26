@@ -1,6 +1,7 @@
 // The page for adding an algorithm without its screens: the real taking.ts, Lab controller and database, and a made-up cube.
 import { IDBObjectStore } from "fake-indexeddb";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { Adding } from "../src/app/adding/controller";
 import { caseIn, detailOf } from "../src/app/adding/wanted";
 import { readRemembered } from "../src/app/practice/remember";
 import type { QuarterTurn } from "../src/cube/moves";
@@ -392,12 +393,13 @@ const reach = {
 const PHASES = ["wait", "go", "check"] as const;
 
 describe("every way out lets the regular checks go on", () => {
+  const toReplace = (kit: AddingKit) => kit.replace();
   const ways: [string, (kit: AddingKit) => void, "ready" | "failed" | null][] = [
     ["Cancel", (kit) => kit.adding.actions.cancel(), "ready"],
     ["the back gesture", (kit) => expect(kit.adding.mayLeave()).toBe(false), "ready"],
     ["closing the page", (kit) => kit.adding.close(), null],
     ["a lost connection", (kit) => kit.device.end("lost"), "failed"],
-    ["a replaced cube", (kit) => kit.replace(), "failed"],
+    ["a replaced cube", toReplace, "failed"],
     ["a sleep", (kit) => kit.sleep(), "failed"],
   ];
   const all = ways.flatMap(([name, go, stage]) => PHASES.map((phase) => [name, phase, go, stage] as const));
@@ -407,6 +409,7 @@ describe("every way out lets the regular checks go on", () => {
     expect(kit.phase).toBe(phase);
     go(kit);
     if (stage) kit.stage(stage);
+    if (go === toReplace) expect(kit.stage("failed").message).toContain("The cube was changed");
     expect(kit.checksRun()).toBe(true);
     if (stage) {
       // And the next one works.
@@ -417,6 +420,16 @@ describe("every way out lets the regular checks go on", () => {
     }
     // The regular check, and the beat that notices a sleep.
     expect(kit.clock.waiting).toBe(2);
+  });
+
+  test("a closed page no longer follows the cube", async () => {
+    const kit = await addingKit();
+    const { getState, actions, pauseChecks, followCube } = kit.lab;
+    const stop = vi.fn();
+    const lab = { getState, actions, pauseChecks, followCube: (...args: Parameters<typeof followCube>) => ({ ...followCube(...args), stop }) } as unknown as typeof kit.lab;
+    const { db, clock } = kit;
+    new Adding({ db, cube, lab, clock, wanted: null, storage: () => kit.pageStorage, askToKeepData: async () => true }).close();
+    expect(stop).toHaveBeenCalledTimes(1);
   });
 
   test("they are paused meanwhile, or this would prove nothing", async () => {
@@ -497,7 +510,8 @@ test("the hold is that of the settings when he starts, and can be changed before
   await saveSettings(kit.db, { hold: HOLD }, (await readSettings(kit.db)).settings);
   kit.adding.actions.refresh();
   await settle();
-  expect(kit.stage("doing").hold).toEqual({ top: "U", front: "F" });
+  kit.turn(["R"]);
+  expect(kit.stage("doing")).toMatchObject({ hold: { top: "U", front: "F" }, turns: { text: "R" } });
 });
 
 test("to practise it, practice opens with just this pair, and keeps the other choices", async () => {

@@ -23,8 +23,9 @@ export function otherWords({ does, buffers }: Extract<Stage, { name: "other" }>)
     }
     case "in-place": {
       const { twistedCorners, flippedEdges } = does;
-      const turned = [twistedCorners.length > 0 && `${and(twistedCorners)} twisted`, flippedEdges.length > 0 && `${and(flippedEdges)} flipped`];
-      return { title: "Not a pair", what: `Every piece is in its place, but ${and(turned.filter((each) => each !== false))}.`, next: "Do the algorithm again." };
+      // There are never fewer than two of a kind.
+      const turned = [twistedCorners.length > 0 && `${and(twistedCorners)} are twisted`, flippedEdges.length > 0 && `${and(flippedEdges)} are flipped`];
+      return { title: "Not a pair", what: `Every piece is in its place, but ${turned.filter(Boolean).join(", and ")}.`, next: "Do the algorithm again." };
     }
     case "other":
       return {
