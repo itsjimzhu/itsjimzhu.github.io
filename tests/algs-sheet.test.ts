@@ -1,10 +1,10 @@
 // SYNTHETIC: these sheets are made up for the tests. The algorithms are the well-known
 // A-perms and U-perms, whose cycles are listed in tests/algs-pairs.test.ts, turned by y.
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test, vi } from "vitest";
 import type { KPuzzle } from "cubing/kpuzzle";
 import { MAX_CSV_LENGTH, readCsv } from "../src/algs/csv";
 import { DEFAULT_SCHEME, readLettering, type Lettering } from "../src/algs/lettering";
-import { checkSheet, type SheetReport } from "../src/algs/sheet";
+import { MAX_SHEET_MOVES, checkSheet, type SheetReport } from "../src/algs/sheet";
 import { loadCube } from "../src/cube/state";
 
 const Aa = "x R' U R' D2 R U' R' D2 R2 x'";
@@ -148,6 +148,41 @@ describe("problems in cells", () => {
   });
 });
 
+describe("one cell cannot stop the check", () => {
+  test("a repeat count with a leading zero", () => {
+    const report = check(change(CORNERS, [3, 2, "(R U)02"]));
+    expect(cellAt(report, 3, 2).result).toEqual({
+      status: "unreadable",
+      problem: { code: "repeat", message: "A repeat count cannot start with 0." },
+    });
+    expect(count(report, "right")).toBe(5);
+  });
+
+  test("an unforeseen error while working out an algorithm", () => {
+    const spy = vi.spyOn(cube, "identityTransformation").mockImplementationOnce(() => {
+      throw new Error("made up");
+    });
+    const report = check(CORNERS);
+    spy.mockRestore();
+    expect(cellAt(report, 2, 3).result).toMatchObject({ status: "unreadable", problem: { code: "unexpected" } });
+    expect(count(report, "right")).toBe(5);
+  });
+});
+
+describe("algorithms that leave the cube turned", () => {
+  test("the cell stays right, and says so", () => {
+    const report = check(change(CORNERS, [3, 2, Aa.replace(/ x'$/, "")]));
+    expect(cellAt(report, 3, 2)).toMatchObject({ result: { status: "right" }, endsTurned: true });
+    expect(count(report, "right")).toBe(6);
+    expect(report.cells.filter(({ endsTurned }) => endsTurned)).toHaveLength(1);
+  });
+
+  test("cells without a readable algorithm do not", () => {
+    const report = check(change(CORNERS, [3, 2, "x ("], [2, 2, "x"]));
+    expect(report.cells.some(({ endsTurned }) => endsTurned)).toBe(false);
+  });
+});
+
 describe("rows and columns swapped", () => {
   test("it says so, and changes nothing", () => {
     const report = check(transpose(CORNERS));
@@ -156,12 +191,79 @@ describe("rows and columns swapped", () => {
     expect(cellAt(report, 3, 2)).toMatchObject({ text: Ab, pair: { first: "UBL", second: "UBR" } });
   });
 
+  test("many inverses are not enough unless they outnumber everything else", () => {
+    // Three of the six cells do the inverse of their pair.
+    const half = change(CORNERS, [3, 2, Ab], [2, 3, Aa], [4, 2, `[y2: ${Aa}]`]);
+    expect(count(check(half), "inverse")).toBe(3);
+    expect(count(check(half), "right")).toBe(3);
+    expect(check(half).looksSwapped).toBe(false);
+    const most = change(half, [2, 4, `[y2: ${Ab}]`]);
+    expect(count(check(most), "inverse")).toBe(4);
+    expect(check(most).looksSwapped).toBe(true);
+  });
+
   test("a few inverses are not enough", () => {
     expect(check(change(CORNERS, [3, 2, Ab], [2, 3, Aa])).looksSwapped).toBe(false);
   });
 });
 
 describe("headings", () => {
+  /** One row of names, and names then letters down the side. */
+  const LETTERS_BESIDE = CORNERS.filter((_, i) => i !== 1);
+  const PLAIN = LETTERS_BESIDE.map((row) => row.filter((_, i) => i !== 1));
+
+  test("a blank first row heading does not hide the row", () => {
+    // The names column is empty, so the letters in the second column are the headings.
+    const lettersOnly = LETTERS_BESIDE.map((row) => ["", ...row.slice(1)]);
+    const report = check(lettersOnly);
+    expect(report.headingProblems).toEqual([]);
+    expect(count(report, "right")).toBe(6);
+    expect(cellAt(report, 1, 3)).toMatchObject({ text: Ab, pair: { first: "UBR", second: "UBL" } });
+
+    // The review's example: the first row has a heading but no algorithms.
+    const blankRow = check(change(lettersOnly, [1, 3, ""], [1, 4, ""]));
+    expect(blankRow.headingProblems).toEqual([]);
+    expect(blankRow.cells).toHaveLength(9);
+    expect(cellAt(blankRow, 1, 3).result).toEqual({ status: "blank", missing: true });
+  });
+
+  test("a blank first column heading does not hide the column", () => {
+    const report = check(transpose(LETTERS_BESIDE.map((row) => ["", ...row.slice(1)])));
+    expect(report.headingProblems).toEqual([]);
+    expect(report.cells).toHaveLength(9);
+    expect(count(report, "inverse")).toBe(6);
+  });
+
+  test("algorithms with no heading at all are listed and reported", () => {
+    const row = check(change(PLAIN, [1, 0, ""]));
+    expect(row.headingProblems).toEqual(["Row 2 has algorithms but no heading."]);
+    expect(cellAt(row, 1, 2)).toMatchObject({ text: Ab, pair: null, result: { problem: { code: "heading" } } });
+    expect(count(row, "right")).toBe(4);
+
+    const column = check(change(PLAIN, [0, 1, ""]));
+    expect(column.headingProblems).toEqual(["Column 2 has algorithms but no heading."]);
+    expect(cellAt(column, 2, 1)).toMatchObject({ text: Aa, pair: null, result: { problem: { code: "heading" } } });
+    expect(count(column, "right")).toBe(4);
+
+    const both = check(change(PLAIN, [1, 0, ""], [0, 1, ""], [1, 1, Aa]));
+    expect(both.headingProblems).toEqual(["Column 2 has algorithms but no heading.", "Row 2 has algorithms but no heading."]);
+    expect(cellAt(both, 1, 1).text).toBe(Aa);
+  });
+
+  test("text in the corner between the headings is reported", () => {
+    const report = check(change(CORNERS, [1, 1, Aa]));
+    expect(report.headingProblems).toEqual([
+      `Row 2, column 2: "${Aa.slice(0, 20)}" is in the corner between the headings, so it was not used.`,
+    ]);
+    expect(count(report, "right")).toBe(6);
+  });
+
+  test("letters the scheme does not know are still taken for headings", () => {
+    const report = check(change(CORNERS, [1, 2, "1"], [1, 3, "2"], [1, 4, "3"]));
+    expect(report.headingProblems).toHaveLength(3);
+    expect(count(report, "right")).toBe(6);
+  });
+
   test("a wrong letter is reported and the sticker name is used", () => {
     const report = check(change(CORNERS, [1, 2, "E"]));
     expect(report.headingProblems).toEqual(['Column 3: "E" means FUL, but the other heading says UBL.']);
@@ -189,6 +291,31 @@ describe("headings", () => {
     for (const csv of ["", "\n\n", "hello", "a;b;c\n1;2;3"]) {
       expect(checkSheet(cube, csv, { buffer: "UFR", lettering }).ok).toBe(false);
     }
+  });
+});
+
+describe("other separators", () => {
+  const joined = (separator: string) => CORNERS.map((row) => row.join(separator)).join("\n");
+
+  test.each([[";", "semicolons"], ["\t", "tabs"]])("%j is named, not guessed at", (separator, name) => {
+    const message = `This sheet seems to have ${name} between its cells. Save it with commas instead.`;
+    // With quotes round the cells that hold commas, the quotes would otherwise get the blame.
+    const quoted = joined(separator).replace(/\[.*?\]/g, '"$&"');
+    for (const csv of [joined(separator), quoted, joined(separator).replace("UFR>x>y", "")]) {
+      expect(checkSheet(cube, csv, { buffer: "UFR", lettering })).toEqual({ ok: false, message });
+    }
+  });
+
+  test("other refusals keep their own message", () => {
+    for (const csv of ["hello", ",Q1,Q2\nQ3,R;U,R", ',UBL\nUBR,"R;U;F']) {
+      const result = checkSheet(cube, csv, { buffer: "UFR", lettering });
+      expect(result.ok || result.message).not.toMatch(/seems to have/);
+      expect(result.ok).toBe(false);
+    }
+  });
+
+  test("a sheet that can be read is not refused for a stray semicolon", () => {
+    expect(count(check(change(CORNERS, [0, 0, "UFR>x>y;;;;;;"])), "right")).toBe(6);
   });
 });
 
@@ -222,11 +349,28 @@ describe("CSV", () => {
     expect(performance.now() - started).toBeLessThan(500);
   });
 
-  test("the slowest sheet the limits allow is still checked in reasonable time", () => {
-    const names = Object.keys(DEFAULT_SCHEME.edge);
-    const grid = [["", ...names], ...names.map((name) => [name, ...names.map(() => "((R U)125)2")])];
+  /** Every heading is legal, and they repeat to fill the largest sheet allowed. */
+  const filled = (size: number, cell: string) => {
+    const names = Object.keys(DEFAULT_SCHEME.edge).filter((name) => name !== "UF" && name !== "FU");
+    const headings = Array.from({ length: size }, (_, i) => names[i % names.length]);
+    return toCsv([["", ...headings], ...headings.map((name) => [name, ...headings.map(() => cell)])]);
+  };
+  const timed = (csv: string) => {
     const started = performance.now();
-    expect(count(check(grid, "UF"), "not-a-3-cycle")).toBe(440);
-    expect(performance.now() - started).toBeLessThan(5000);
+    const result = checkSheet(cube, csv, { buffer: "UF", lettering });
+    return { result, ms: performance.now() - started };
+  };
+
+  // Much looser than the real times, because the tests share the processor.
+  test("a sheet with too many moves is refused quickly", () => {
+    const { result, ms } = timed(filled(39, "((R U)125)2"));
+    expect(result).toEqual({ ok: false, message: `Written out in full, this sheet has more than ${MAX_SHEET_MOVES} moves.` });
+    expect(ms).toBeLessThan(2000);
+  });
+
+  test("a full sheet of long algorithms is accepted", () => {
+    const { result, ms } = timed(filled(24, "(R U)25"));
+    expect(result.ok && count(result.report, "not-a-3-cycle")).toBeGreaterThan(440);
+    expect(ms).toBeLessThan(2000);
   });
 });
