@@ -43,6 +43,10 @@ export const newSession = (): Omit<Session, "id" | "endedAt"> => ({
   appVersion: "0.0.1",
   appCommit: null,
   settings: DEFAULT_SETTINGS,
+  trainer: {
+    restMs: 150, judgeMs: 500, judgeRepeatedMs: 1500, timeLimitMs: null, lateMovesMs: 1000, confirmMs: 1500, clockToleranceMs: 250,
+    avoidRecent: 3, missedAfter: 4, besideInverse: false,
+  },
 });
 
 export const newAttempt = (sessionId: string): Omit<Attempt, "id"> => ({
@@ -52,6 +56,7 @@ export const newAttempt = (sessionId: string): Omit<Attempt, "id"> => ({
   promptedAt: "2026-01-31T09:30:05.000Z",
   endedAt: "2026-01-31T09:30:06.052Z",
   outcome: "correct",
+  invalidReason: null,
   recovered: false,
   recoveredFrom: null,
   hinted: false,

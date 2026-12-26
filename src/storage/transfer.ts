@@ -189,6 +189,8 @@ export interface ImportSummary {
   kept: Counts;
   /** Sessions here that had no end, and got it from the file. Not in the counts above. */
   sessionsEnded: number;
+  /** Attempts here whose algorithm was deleted, and that now point to the file's copy of it. Not in the counts above. */
+  attemptsRelinked: number;
   /** Cases where the file's main algorithm did not become the main one here. There may be none here. */
   mainsKept: string[];
   /** Settings chosen both here and in the file, but differently. The ones here were kept. */
@@ -200,8 +202,9 @@ export interface ImportSummary {
 /**
  * Saves a checked file completely or not at all.
  * - "merge" adds what is missing. It changes nothing that is already here, except to fill
- *   in the end of a session and to replace a damaged setting. A main algorithm here stays
- *   the main one. Settings are taken only if chosen in the file and not here.
+ *   in the end of a session, to replace a damaged setting, and to point an attempt whose
+ *   algorithm was deleted to the file's copy of it. A main algorithm here stays the main
+ *   one. Settings are taken only if chosen in the file and not here.
  * - "replace" deletes everything here first. The screen should ask before this.
  */
 export async function importTraining(
@@ -212,7 +215,7 @@ export async function importTraining(
   const counts = (): Counts => ({ algorithms: 0, sessions: 0, attempts: 0 });
   const summary: ImportSummary = {
     added: counts(), unchanged: counts(), kept: counts(),
-    sessionsEnded: 0, mainsKept: [], settingsKept: [], settingsRepaired: [],
+    sessionsEnded: 0, attemptsRelinked: 0, mainsKept: [], settingsKept: [], settingsRepaired: [],
   };
 
   return transact(db, "readwrite", STORES, async (tx) => {
@@ -268,12 +271,16 @@ export async function importTraining(
       const algorithmId = given.algorithmId && (idHere.get(given.algorithmId) ?? given.algorithmId);
       const attempt: Attempt = { ...given, algorithmId };
       const before = attempts.get(attempt.id);
-      if (!before) {
+      const isLost = (id: string | null) => id !== null && !caseOfAlgorithm.has(id);
+      const relink =
+        before !== undefined && isLost(before.algorithmId) && algorithmId !== null && !isLost(algorithmId) && same({ ...before, algorithmId }, attempt);
+      if (!before || relink) {
         // The file was checked by itself, but may name an algorithm that only exists here.
         if (!fitsAlgorithm(attempt, caseOfAlgorithm)) throw new Invalid(`Attempt ${attempt.id} has an algorithm for another case.`);
         tx.objectStore("attempts").put(attempt);
       }
-      summary[!before ? "added" : same(before, attempt) ? "unchanged" : "kept"].attempts++;
+      if (relink) summary.attemptsRelinked++;
+      else summary[!before ? "added" : same(before, attempt) ? "unchanged" : "kept"].attempts++;
     }
     return summary;
   });

@@ -49,7 +49,7 @@ async function fill(to: IDBDatabase) {
   const session = await startSession(to, newSession());
   await addAttempt(to, { ...newAttempt(session.id), algorithmId: first.id, recovered: true, recoveredFrom: 2 });
   await addAttempt(to, { ...newAttempt(session.id), algorithmId: second.id, hinted: true, outcome: "incorrect", done: BA });
-  await addAttempt(to, { ...newAttempt(session.id), outcome: "incorrect", done: "other" });
+  await addAttempt(to, { ...newAttempt(session.id), outcome: "invalid", invalidReason: "moves-missing", done: null, executionMs: null });
 }
 
 const json = async (from: IDBDatabase) => {
@@ -347,6 +347,25 @@ describe("the algorithm of an imported attempt", () => {
     expect((await listAttempts(other)).map(({ id, algorithmId }) => [id, algorithmId]).sort()).toEqual(before);
   });
 
+  test("is found again if the copy here was deleted and the file brings its own", async () => {
+    const other = await open("two");
+    const mine = await add(db, typed(AB, Aa));
+    const theirs = await add(other, typed(AB, Aa));
+    const { id } = await startSession(other, newSession());
+    await addAttempt(other, { ...newAttempt(id), algorithmId: theirs.id });
+    await addAttempt(other, { ...newAttempt(id), algorithmId: theirs.id, recallMs: 5 });
+    const training = read(await json(other));
+    await importTraining(db, training, "merge");
+    expect((await listAttempts(db)).map(({ algorithmId }) => algorithmId)).toEqual([mine.id, mine.id]);
+    // An attempt that differs in anything else stays as it is.
+    await putRaw(db, "attempts", { ...(await listAttempts(db)).find(({ recallMs }) => recallMs === 5)!, recallMs: 6 });
+    await deleteAlgorithm(db, mine.id);
+    expect(await importTraining(db, training, "merge")).toMatchObject({ attemptsRelinked: 1, unchanged: { attempts: 0 }, kept: { attempts: 1 } });
+    const now = new Map((await listAttempts(db)).map(({ recallMs, algorithmId }) => [recallMs, algorithmId]));
+    expect(now).toEqual(new Map([[812.5, theirs.id], [6, mine.id]]));
+    expect(await importTraining(db, training, "merge")).toMatchObject({ attemptsRelinked: 0, unchanged: { attempts: 1 } });
+  });
+
   test("cannot be one here for another case", async () => {
     const here = await add(db, typed(BA, Ab));
     const other = await open("two");
@@ -462,12 +481,13 @@ describe("CSV", () => {
       expect(row).toMatchObject({ id: attempts[i].id, pair: "AB", moves: "R U' L L", moveMs: "0 null 180 240", recallMs: "812.5", holdTop: "U" });
     });
     rows.forEach((row, i) => {
-      const { algorithmId, endedAt, hinted, recovered, recoveredFrom } = attempts[i];
+      const { algorithmId, endedAt, hinted, invalidReason, recovered, recoveredFrom } = attempts[i];
       expect(row).toMatchObject({
-        algorithmId: algorithmId ?? "", endedAt, hinted: String(hinted), recovered: String(recovered), recoveredFrom: String(recoveredFrom ?? ""), damage: "",
+        invalidReason: invalidReason ?? "", algorithmId: algorithmId ?? "", endedAt, hinted: String(hinted), recovered: String(recovered), recoveredFrom: String(recoveredFrom ?? ""), damage: "",
       });
     });
     expect(rows.map(({ recoveredFrom }) => recoveredFrom).sort()).toEqual(["", "", "2"]);
+    expect(rows.map(({ invalidReason }) => invalidReason).sort()).toEqual(["", "", "moves-missing"]);
     expect(rows.map(({ donePair }) => donePair).sort()).toEqual(["", "AB", "BA"]);
   });
 

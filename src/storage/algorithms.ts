@@ -114,7 +114,8 @@ export async function editAlgorithm(
     if (!edited.ok) return edited;
     const value = edited.value;
     if (value.text !== before.text && value.source === "sheet") value.source = "typed";
-    if (repeatOf(value, await forCase(tx, value.case))) return REPEATED;
+    // Without a change it is no more of a repeat than it was, such as beside a recording with this text.
+    if (value.text !== before.text && repeatOf(value, await forCase(tx, value.case))) return REPEATED;
     tx.objectStore("algorithms").put(toRow(value));
     return savedAs(cube, value);
   });

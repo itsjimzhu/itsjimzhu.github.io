@@ -57,6 +57,41 @@ export interface Algorithm {
   createdAt: string;
 }
 
+/**
+ * A year, and the most that any length of time can be. A prompt can be left open for days,
+ * and that attempt must still be saved, with the time as it was. This only catches a date
+ * saved as a length of time by mistake.
+ */
+export const MAX_MS = 365 * 24 * 60 * 60 * 1000;
+
+/**
+ * The trainer's own settings. They decide what "incorrect", "recovered" and "timeout" mean,
+ * so attempts from sessions where they differ are not quite comparable. src/training/ says
+ * how each is used. The hold is one of them too, but is in `Settings`.
+ */
+export interface TrainerSettings {
+  /** After this long without a turn, an attempt may also be judged from that state. */
+  restMs: number;
+  /** After this long without a turn, say what was done, or confirm a recovered attempt. */
+  judgeMs: number;
+  /** The same, but only for saying what was done, when the list has just one case. */
+  judgeRepeatedMs: number;
+  /** From the prompt. Null for no limit. */
+  timeLimitMs: number | null;
+  /** How long to wait for turns that the cube says it made but has not reported. */
+  lateMovesMs: number;
+  /** After stopping, how long to wait for the cube to confirm the last attempts. */
+  confirmMs: number;
+  /** Times are "uncertain" if the clocks, or the turn and its handling, differ by more. */
+  clockToleranceMs: number;
+  /** How many of the last cases are not chosen again. Fewer if the list is short. */
+  avoidRecent: number;
+  /** How many other cases come before a missed one returns. On a short list it is only more likely then. */
+  missedAfter: number;
+  /** Put each case next to its inverse. */
+  besideInverse: boolean;
+}
+
 export const SESSION_MODES = ["3-style"] as const;
 export const SESSION_CUBES = ["bluetooth", "simulated"] as const;
 
@@ -75,6 +110,8 @@ export interface Session {
   appCommit: string | null;
   /** As they were in this session. The hold is needed to interpret its moves. */
   settings: Settings;
+  /** The same for the trainer's. They cannot change during a session. */
+  trainer: TrainerSettings;
 }
 
 /**
@@ -82,6 +119,23 @@ export interface Session {
  * - "invalid": could not be judged, for example because moves were missed.
  */
 export const OUTCOMES = ["correct", "incorrect", "skipped", "timeout", "invalid"] as const;
+
+/** Why an attempt is invalid. The first five are about the connection, and the rest are not. */
+export const INVALID_REASONS = [
+  /** The state could no longer be trusted, for a reason that is not one of the next four. */
+  "sync-lost",
+  "moves-missing",
+  "disconnected",
+  /** The cube's own state was not the one we had. */
+  "state-corrected",
+  /** The cube never confirmed the state that this was judged from. */
+  "unconfirmed",
+  "too-many-turns",
+  /** The user paused or stopped part-way. */
+  "paused",
+  "stopped",
+] as const;
+export type InvalidReason = (typeof INVALID_REASONS)[number];
 
 export interface Attempt {
   id: string;
@@ -99,6 +153,8 @@ export interface Attempt {
    */
   endedAt: string;
   outcome: (typeof OUTCOMES)[number];
+  /** Null exactly when the outcome is not "invalid". */
+  invalidReason: InvalidReason | null;
   /** Correct, but judged from a pause part-way because of a false start. */
   recovered: boolean;
   /**
@@ -114,6 +170,11 @@ export interface Attempt {
   /**
    * From the prompt to the first turn, however long that was. Never negative: if the
    * clocks put the first turn before the prompt, it is not known, so null.
+   *
+   * Some turns are left out, here and in `moves`, because they were no part of this
+   * attempt: ones right after the prompt that cancelled out, which ended the algorithm
+   * before, and ones that undid the mistake before. After such an undoing the prompt
+   * counts as shown again, so `promptedAt` and this start from there.
    */
   recallMs: number | null;
   /** Null exactly when `recallMs` is. */

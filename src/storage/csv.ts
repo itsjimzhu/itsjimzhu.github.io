@@ -38,6 +38,7 @@ const COLUMNS: Record<string, (attempt: Attempt, session: Session | undefined, l
   pair: (attempt, _, letters) => letters(attempt.case),
   algorithmId: ({ algorithmId }) => algorithmId,
   outcome: ({ outcome }) => outcome,
+  invalidReason: ({ invalidReason }) => invalidReason,
   recovered: ({ recovered }) => recovered,
   recoveredFrom: ({ recoveredFrom }) => recoveredFrom,
   hinted: ({ hinted }) => hinted,

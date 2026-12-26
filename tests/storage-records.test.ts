@@ -11,7 +11,7 @@ import { done, transact } from "../src/storage/database";
 import { addAttempt, endSession, listAttempts, listSessions, startSession } from "../src/storage/history";
 import { DEFAULT_SETTINGS, readSettings, saveSettings } from "../src/storage/settings";
 import { previewSheet, saveSheet } from "../src/storage/sheet";
-import type { Attempt, Settings } from "../src/storage/types";
+import { INVALID_REASONS, type Attempt, type Settings } from "../src/storage/types";
 import { AA_BRACKET, AA_TURNED, AB, Aa, Ab, BA, defaultLettering, freshBrowser, fromCube, newAttempt, newSession, open, sheet, typed } from "./storage-helpers";
 
 let cube: KPuzzle;
@@ -80,6 +80,13 @@ describe("settings", () => {
     const now = await readSettings(db);
     expect(now.settings).toEqual({ ...DEFAULT_SETTINGS, edgeBuffer: "DF", cornerBuffer: "UBL" });
     expect(await saveSettings(other, { edgeBuffer: "UB" }, now.settings)).toMatchObject({ ok: true });
+  });
+
+  test("are as the page showed them even if it has their fields in another order", async () => {
+    const seen = { ...DEFAULT_SETTINGS, hold: { front: "F", top: "U" } as const };
+    expect(await saveSettings(db, { hold: { top: "D", front: "F" } }, seen)).toMatchObject({ ok: true });
+    expect(await saveSettings(db, { hold: { top: "F", front: "U" } }, seen)).toMatchObject({ ok: false });
+    expect(await saveSettings(db, { hold: { top: "F", front: "U" } }, { ...seen, hold: null as never })).toMatchObject({ ok: false });
   });
 
   test("that were damaged are replaced by the default, with a message", async () => {
@@ -158,6 +165,12 @@ describe("algorithms", () => {
     });
     await deleteAlgorithm(db, before.id);
     await expect(editAlgorithm(db, cube, before, Aa)).rejects.toMatchObject({ code: "not-found" });
+  });
+
+  test("saving one without a change is fine beside a recording with the same text", async () => {
+    const before = await add(typed(AB, Aa));
+    await add(fromCube(AB, Aa, Aa));
+    expect(await editAlgorithm(db, cube, before, Aa)).toEqual({ ok: true, value: before, endsTurned: false });
   });
 
   test("from the cube keep their turns, times and hold", async () => {
@@ -393,6 +406,35 @@ describe("history", () => {
       moveMs: [null, null, null, null], moveTiming: null, startFacelets: null,
     };
     expect(await addAttempt(db, skipped)).toMatchObject(skipped);
+  });
+
+  test("invalid attempts say why, and only they do", async () => {
+    const { id } = await startSession(db, newSession());
+    const invalid = { ...newAttempt(id), outcome: "invalid", done: null, executionMs: null } as const;
+    for (const invalidReason of INVALID_REASONS) {
+      expect(await addAttempt(db, { ...invalid, invalidReason })).toMatchObject({ outcome: "invalid", invalidReason });
+      await expect(addAttempt(db, { ...newAttempt(id), invalidReason })).rejects.toMatchObject({ code: "invalid" });
+    }
+    for (const invalidReason of [null, "tired" as never]) {
+      await expect(addAttempt(db, { ...invalid, invalidReason })).rejects.toMatchObject({ code: "invalid" });
+    }
+  });
+
+  test("a session keeps the trainer's settings, and refuses ones that make no sense", async () => {
+    const { trainer } = newSession();
+    const other = { ...trainer, timeLimitMs: 8000, besideInverse: true, judgeRepeatedMs: 900 };
+    expect(await startSession(db, { ...newSession(), trainer: other })).toMatchObject({ trainer: other });
+    const { missedAfter: _, ...missing } = trainer;
+    const wrong: unknown[] = [
+      null, missing, { ...trainer, hold: { top: "U", front: "F" } },
+      { ...trainer, restMs: 0 }, { ...trainer, restMs: "150" }, { ...trainer, confirmMs: null }, { ...trainer, timeLimitMs: MAX_MS + 1 },
+      { ...trainer, judgeMs: 149 }, { ...trainer, judgeRepeatedMs: 499 }, { ...trainer, avoidRecent: 1.5 }, { ...trainer, missedAfter: -1 },
+      { ...trainer, besideInverse: "no" },
+    ];
+    for (const given of wrong) {
+      await expect(startSession(db, { ...newSession(), trainer: given as never }), JSON.stringify(given)).rejects.toMatchObject({ code: "invalid" });
+    }
+    expect(await listSessions(db)).toHaveLength(1);
   });
 
   test("refuses records that contradict themselves or have no session", async () => {

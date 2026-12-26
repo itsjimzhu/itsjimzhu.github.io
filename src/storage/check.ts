@@ -15,6 +15,8 @@ import { applyMoves, solvedState, type KPuzzle } from "../cube/state";
 import { caseOf, pairOf } from "./cases";
 import {
   ALGORITHM_SOURCES,
+  INVALID_REASONS,
+  MAX_MS,
   OUTCOMES,
   SESSION_CUBES,
   SESSION_MODES,
@@ -27,7 +29,11 @@ import {
   type SettingName,
   type Settings,
   type Timing,
+  type TrainerSettings,
 } from "./types";
+import { trainerProblem } from "./trainer";
+
+export { MAX_MS };
 
 /** The message is plain English and says where the problem is. */
 export class Invalid extends Error {}
@@ -90,12 +96,6 @@ function date(value: unknown, where: string): string {
   const time = new Date(found);
   return !Number.isNaN(time.getTime()) && time.toISOString() === found ? found : fail(where, "is not a real date");
 }
-
-/**
- * A year. A prompt can be left open for days, and that attempt must still be saved, with
- * the time as it was. This only catches a date saved as a length of time by mistake.
- */
-export const MAX_MS = 365 * 24 * 60 * 60 * 1000;
 
 /** In one attempt or algorithm. That is over half an hour of turning without a pause. */
 export const MAX_TURNS = 10_000;
@@ -184,6 +184,30 @@ export function checkSettings(value: unknown, where: string): Settings {
   };
 }
 
+function checkTrainer(value: unknown, where: string): TrainerSettings {
+  const given = fields(value, where, [
+    "restMs", "judgeMs", "judgeRepeatedMs", "timeLimitMs", "lateMovesMs", "confirmMs", "clockToleranceMs", "avoidRecent", "missedAfter", "besideInverse",
+  ]);
+  const number = (name: keyof typeof given) => {
+    const found = given[name];
+    return typeof found === "number" ? found : fail(`${where}.${name}`, "is not a number");
+  };
+  const found: TrainerSettings = {
+    restMs: number("restMs"),
+    judgeMs: number("judgeMs"),
+    judgeRepeatedMs: number("judgeRepeatedMs"),
+    timeLimitMs: given.timeLimitMs === null ? null : number("timeLimitMs"),
+    lateMovesMs: number("lateMovesMs"),
+    confirmMs: number("confirmMs"),
+    clockToleranceMs: number("clockToleranceMs"),
+    avoidRecent: number("avoidRecent"),
+    missedAfter: number("missedAfter"),
+    besideInverse: flag(given.besideInverse, `${where}.besideInverse`),
+  };
+  const problem = trainerProblem(found);
+  return problem === null ? found : fail(where, `cannot be used: ${problem.replace(/\.$/, "")}`);
+}
+
 /** Each at most once, and always in the usual order, so that equal choices give equal files. */
 export function checkSettingNames(value: unknown, where: string): SettingName[] {
   const given = list(value, where).map((name, i) => oneOf(name, `${where}[${i}]`, SETTING_NAMES));
@@ -246,7 +270,7 @@ export function checkAlgorithm(cube: KPuzzle, value: unknown, where: string): Al
 
 export function checkSession(value: unknown, where: string): Session {
   const given = fields(value, where, [
-    "id", "mode", "cube", "startedAt", "endedAt", "appVersion", "appCommit", "settings",
+    "id", "mode", "cube", "startedAt", "endedAt", "appVersion", "appCommit", "settings", "trainer",
   ]);
   return {
     id: id(given.id, `${where}.id`),
@@ -260,12 +284,13 @@ export function checkSession(value: unknown, where: string): Session {
       matching(value, `${where}.appCommit`, /^[0-9a-f]{40}$/, "a full Git commit"),
     ),
     settings: checkSettings(given.settings, `${where}.settings`),
+    trainer: checkTrainer(given.trainer, `${where}.trainer`),
   };
 }
 
 export function checkAttempt(value: unknown, where: string): Attempt {
   const given = fields(value, where, [
-    "id", "sessionId", "case", "algorithmId", "promptedAt", "endedAt", "outcome", "recovered", "recoveredFrom", "hinted", "recallMs", "recallTiming", "executionMs",
+    "id", "sessionId", "case", "algorithmId", "promptedAt", "endedAt", "outcome", "invalidReason", "recovered", "recoveredFrom", "hinted", "recallMs", "recallTiming", "executionMs",
     "done", "moves", "moveMs", "moveTiming", "startFacelets",
   ]);
   const moves = turns(given.moves, `${where}.moves`);
@@ -278,6 +303,7 @@ export function checkAttempt(value: unknown, where: string): Attempt {
     promptedAt: date(given.promptedAt, `${where}.promptedAt`),
     endedAt: date(given.endedAt, `${where}.endedAt`),
     outcome: oneOf(given.outcome, `${where}.outcome`, OUTCOMES),
+    invalidReason: orNull(given.invalidReason, (value) => oneOf(value, `${where}.invalidReason`, INVALID_REASONS)),
     recovered: flag(given.recovered, `${where}.recovered`),
     recoveredFrom: orNull(given.recoveredFrom, (value) => laterTurn(value, `${where}.recoveredFrom`, moves.length)),
     hinted: flag(given.hinted, `${where}.hinted`),
@@ -298,6 +324,7 @@ export function checkAttempt(value: unknown, where: string): Attempt {
     fail(where, "must have both recallMs and recallTiming, or neither");
   }
   if (found.executionMs !== null && !found.moveTiming) fail(where, "has an execution time, but no move has a time");
+  if ((found.outcome === "invalid") !== (found.invalidReason !== null)) fail(where, "must have an invalidReason exactly when it is invalid");
   if (found.outcome === "correct" && found.done !== found.case) fail(where, "is correct, but something else was done");
   if (found.outcome === "incorrect" && found.done === found.case) fail(where, "is incorrect, but the case was done");
   if (found.recovered && found.outcome !== "correct") fail(where, "is recovered, but not correct");

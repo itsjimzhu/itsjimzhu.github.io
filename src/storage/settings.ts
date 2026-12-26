@@ -72,7 +72,12 @@ export async function saveSettings(db: IDBDatabase, changes: Partial<Settings>, 
   return transact(db, "readwrite", ["settings"], async (tx): Promise<Result<Settings>> => {
     const store = tx.objectStore("settings");
     const now = settingsFrom(await done(store.getAll())).settings;
-    if (checked.value.some(({ key }) => !same(now[key], seen[key]))) return CHANGED;
+    const isAsSeen = (key: SettingName) => {
+      // Checking puts its fields in the usual order, whatever order the page has them in.
+      const shown = resultOf(() => checkSetting[key](seen[key], key));
+      return shown.ok && same(now[key], shown.value);
+    };
+    if (!checked.value.every(({ key }) => isAsSeen(key))) return CHANGED;
     for (const row of checked.value) store.put(row);
     return { ok: true, value: settingsFrom(await done(store.getAll())).settings };
   });
