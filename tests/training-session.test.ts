@@ -510,12 +510,19 @@ describe("undoing a mistake", () => {
 
   test("turns made in between have to be undone too, if the prompt could be another mistake", () => {
     for (const how of ["skip", "pause"] as const) {
-      const rig = Rig.started(cube, { cases: names, settings: { besideInverse: true }, seed: 5 });
-      const wrong = mistake(rig);
-      if (how === "skip") { rig.turn(["F"]); rig.act("skip"); rig.act("retry-last"); }
-      else { rig.act("pause"); rig.turn(["F"]); rig.act("resume"); }
-      rig.turn(["F'", ...undo(wrong)]);
-      expect(rig.view, how).toMatchObject({ phase: "recall", undone: { atMs: rig.time } });
+      let count = 0;
+      for (let seed = 1; seed <= 20; seed++) {
+        const rig = Rig.started(cube, { cases: [A, inverseCase(A)], seed });
+        const asked = rig.view.prompt!.name;
+        const wrong = mistake(rig);
+        if (how === "skip") { rig.turn(["F"]); rig.act("skip"); }
+        else { rig.act("pause"); rig.turn(["F"]); rig.act("resume"); }
+        if (rig.view.prompt!.name === asked) continue;
+        count++;
+        rig.turn(["F'", ...undo(wrong)]);
+        expect(rig.view, how).toMatchObject({ phase: "recall", undone: { atMs: rig.time, maybeMistake: true } });
+      }
+      expect(count).toBeGreaterThan(0);
     }
   });
 
@@ -678,6 +685,7 @@ describe("turns that are in no attempt", () => {
     expect(rig.ended[0].record.leadIn).toEqual([]);
     rig.act("pause");
     rig.turn(["F", ...Array<QuarterTurn>(MAX_TURNS).fill("R")], 10);
+    expect(rig.session.loose).toHaveLength(MAX_TURNS);
     rig.act("resume");
     rig.turn(alg);
     expect(rig.ended[1].record).toMatchObject({ outcome: "correct", leadIn: Array(MAX_TURNS).fill("R") });
@@ -1198,6 +1206,23 @@ describe("actions", () => {
       rig.wait(200);
     }
     expect(asked.indexOf(failed)).toBe(4);
+  });
+
+  test("the one put off counts once towards the return of another missed case", () => {
+    const rig = Rig.started(cube, { cases: names, seed: 4 });
+    const right = () => { rig.turn(turns(rig.view.prompt!.name)); rig.wait(200); };
+    const missed = rig.view.prompt!.name;
+    rig.act("skip");
+    right();
+    rig.turn(undo(turns(rig.view.prompt!.name)));
+    rig.wait(500);
+    rig.act("retry-last");
+    // The one tried again, the one put off and one more. With the one before, that is four others.
+    for (let i = 0; i < 3; i++) {
+      expect(rig.view.prompt!.name).not.toBe(missed);
+      right();
+    }
+    expect(rig.view.prompt!.name).toBe(missed);
   });
 
   test("trying the last one again does not bring back a case that was done meanwhile", () => {
