@@ -11,6 +11,8 @@ A static web app: everything runs in the browser. Requirements are in [SPEC.md](
 | `src/device/` | The Bluetooth and simulated cubes, and the state tracker | `cube` |
 | `src/capture/` | Recording, reading and writing capture files, and replaying them | `cube`, `device` |
 | `src/storage/` | Saved settings, algorithms, sessions and attempts, sheet import, and export files | `algs`, `cube` |
+| `src/training/` | The trainer's logic: choosing cases, judging attempts and timing them | `cube`, `algs`, and `types.ts` and `tracker.ts` in `device` |
+| `src/learn/` | The logic for adding an algorithm by doing it on the cube | `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, and `timing.ts` in `training` |
 | `src/ui/` | React screens, one folder per area, with their own styles | `react`, `react-dom`, `cubing`, `cube`, `src/checks.ts`, and the three contracts below |
 | `src/app/` | The controller and `App.tsx`, which join the others together | everything above |
 
@@ -74,6 +76,22 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 - To import a sheet: `checkSheet`, `previewSheet`, let the user look, then `saveSheet`. To import a file: `readTrainingFile`, then `importTraining`.
 - Both exports return `problems`: show them. A JSON file leaves out damaged records, and attempts whose session is damaged. The CSV still has those attempts, and its `damage` column says what is wrong.
 - Browser storage is not a backup. Call `askToKeepData`, and still remind the user to export.
+
+## Adding an algorithm by doing it
+
+`src/learn/` decides, and has no screens, storage, timers or Bluetooth.
+
+1. `taking.ts` takes down the turns. It is a state machine: give it every device event with its tracking, the user's actions, and a tick when `nextCallAt` says so. The rules that keep out a missing or extra turn are at the top of that file.
+   - Create it when the cube connects, or say how many requests are open, and keep it.
+   - Send "requestFacelets" when it asks. While it is not "off", nothing else should ask. If something does, tell it with "other-request".
+   - Tell the user to go only in the phase "doing".
+2. `reviewTake` in `review.ts` says what was done. Only a pair has an `offer`, and only an offer can be saved.
+3. `suggestNotation` in `suggest.ts` looks for notation. It pauses for the page, and `signal` stops it.
+4. `checkNotation` checks what the user types instead, and `toSave` gives what `addAlgorithm` in `src/storage/` takes.
+
+- The turns are saved as the cube reported them, even if some cancel out. `cancelling` counts those.
+- "The same turns" ignores the order of a slice's two halves, the direction of a half turn, and turns that cancel out.
+- The hold is the one from the settings when the user pressed start. Neither the cube nor this code can tell if that is wrong.
 
 ## Dependencies
 
