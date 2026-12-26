@@ -85,12 +85,6 @@ export class SharedHold implements HoldController {
     this.#update(db);
   };
 
-  /** Everything was closed. */
-  reset(): void {
-    this.#settings = this.#wanted = null;
-    this.#set(NOTHING);
-  }
-
   /** Saves what is wanted, or reads what is saved. One at a time, so that the last choice wins. */
   #update(db: IDBDatabase): void {
     const isOpen = () => this.#source.getState().db === db;

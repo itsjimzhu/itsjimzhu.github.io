@@ -19,8 +19,12 @@ export function HoldPart({ holding, open, onOpen }: HoldPartProps) {
   const { hold, problem } = useHold(holding);
   const button = useRef<HTMLButtonElement>(null);
   const choices = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
   useEffect(() => {
     if (open) choices.current?.scrollIntoView?.({ block: "nearest" });
+    // Back to the picture, to see what the choice did.
+    else if (wasOpen.current) button.current!.closest(".lab-panel")!.scrollTop = 0;
+    wasOpen.current = open;
   }, [open]);
   return (
     <>

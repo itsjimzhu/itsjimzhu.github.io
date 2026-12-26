@@ -103,7 +103,6 @@ export class Shared {
     this.#state.db?.close();
     this.#open = this.#loadingCube = this.#openingDatabase = null;
     this.#set(NOTHING);
-    this.hold.reset();
   }
 
   #set(changes: Partial<SharedState>): void {

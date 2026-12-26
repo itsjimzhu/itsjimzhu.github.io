@@ -90,6 +90,19 @@ test("a choice is shown at once and saved, and the last of several wins", async 
   expect(seen).toEqual([]);
 });
 
+test("a choice made while the last one is being saved is not lost", async () => {
+  await open();
+  const { saveSettings } = settings;
+  const saving = vi.spyOn(settings, "saveSettings").mockImplementationOnce(async (...args) => {
+    hold.choose(YELLOW);
+    return saveSettings(...args);
+  });
+  hold.choose(GREEN);
+  await vi.waitFor(() => expect(saving).toHaveBeenCalledTimes(2));
+  await vi.waitFor(async () => expect(await saved()).toEqual(YELLOW));
+  await shows(YELLOW);
+});
+
 test("confirming the usual one saves it as his choice", async () => {
   await open();
   hold.choose(USUAL);
@@ -142,8 +155,6 @@ test("without saved data: the usual one, saying so, and a choice lasts until the
   source.set({ db, storageProblem: null });
   await shows(GREEN);
   expect(await saved()).toEqual(GREEN);
-  hold.reset();
-  expect(hold.getState()).toEqual({ hold: null, problem: null });
 });
 
 test("a database that is slow to open does not keep the picture waiting", async () => {

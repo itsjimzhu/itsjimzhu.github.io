@@ -90,6 +90,8 @@ describe("the screens", () => {
 
   test("two taps reach each of the 24 holds, and the one in use is marked", () => {
     const { holding } = show("connected", HIS);
+    const panel = document.querySelector("[data-panel=cube]")!;
+    panel.scrollTop = 300;
     tap("Change how you hold it");
     const all = within(choices()!).getAllByRole("button");
     expect(all).toHaveLength(24);
@@ -100,6 +102,7 @@ describe("the screens", () => {
     expect(holding.chosen).toEqual([OWN]);
     expect(choices()).toBeNull();
     expect(document.activeElement).toBe(button("Change how you hold it"));
+    expect(panel.scrollTop).toBe(0);
   });
 
   test("it can be left as it is, and another tab closes it", () => {
