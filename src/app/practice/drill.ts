@@ -28,7 +28,7 @@ import type { CubeNews, Following, SmartCubeLab } from "../lab";
 import type { DrillView, EndView, Feedback, InvalidWhy, PairChip, PromptView, Round, SavingView, SpeedView, Trouble } from "../practiceTypes";
 import { executionOf, isRight, middle, recallOf, type Candidate } from "./pick";
 import { Saver } from "./saver";
-import { speedOf, speedTime } from "./speed";
+import { comparedOf, compareOf, sideOf, speedOf, speedTime, type Compared } from "./speed";
 import { TOO_SOON_MS, UNDONE_MS } from "./times";
 
 export interface DrillOptions {
@@ -42,6 +42,8 @@ export interface DrillOptions {
   /** At least one. */
   cases: readonly Candidate[];
   round: Round;
+  /** In a speed drill: two algorithms of its pair, to be done in turn. */
+  compare: readonly Algorithm[] | null;
   settings: Settings;
   training: TrainingSettings;
   lettering: Lettering;
@@ -123,6 +125,7 @@ export class Drill {
   #right = 0;
   #done = 0;
   #speed: SpeedView | null = null;
+  #two: readonly [Compared, Compared] | null = null;
   /** The latest wrong attempts since the last right one, by leg and number. */
   #misfits = new Map<string, Misfit & { turns: number }>();
   #otherHold: Hold | null = null;
@@ -137,6 +140,10 @@ export class Drill {
     this.cases = options.cases;
     this.#byCase = new Map(options.cases.map((each) => [each.case, each]));
     this.#hidden = options.hidden;
+    if (options.compare) {
+      const [a, b] = options.compare.map((each) => comparedOf(each.id, algorithmText(each)!, options.training.hold));
+      this.#two = [a, b];
+    }
     this.#following = options.lab.followCube((news) => this.#hear(news));
     this.#leg = this.#newLeg(this.#following.tracking, this.cases);
     this.#count();
@@ -344,9 +351,11 @@ export class Drill {
     return pair ? pairLetters(this.#options.lettering, pair) : name;
   }
 
-  #isTurned(name: string): boolean {
-    let turned = this.#turned.get(name);
-    if (turned === undefined) this.#turned.set(name, (turned = leavesTurned(this.#options.cube, this.#byCase.get(name)!.algorithm)));
+  /** Of a comparison, `side` is the algorithm that is meant. */
+  #isTurned(name: string, side = -1): boolean {
+    const algorithm = this.#options.compare?.[side] ?? this.#byCase.get(name)!.algorithm;
+    let turned = this.#turned.get(algorithm.id);
+    if (turned === undefined) this.#turned.set(algorithm.id, (turned = leavesTurned(this.#options.cube, algorithm)));
     return turned;
   }
 
@@ -404,8 +413,11 @@ export class Drill {
     const { hinted, executionMs, recallMs } = this.round === "speed" ? { hinted: false, executionMs: speedTime(record), recallMs: null } : record;
     const letters = this.#lettersOf(record.case);
     switch (outcome) {
-      case "correct":
-        return { kind: "correct", letters, recovered, hinted, putBack: putBack > 0, executionMs, recallMs, turned: this.#isTurned(record.case) };
+      case "correct": {
+        const side = this.#two ? sideOf(record, this.#two) : -1;
+        const countsFor = this.#two && executionMs !== null ? (["A", "B"] as const)[side] ?? "neither" : null;
+        return { kind: "correct", letters, recovered, hinted, putBack: putBack > 0, executionMs, recallMs, turned: this.#isTurned(record.case, side), countsFor };
+      }
       case "incorrect":
         return { kind: "incorrect", letters, did: done === null || done === "other" ? null : this.#lettersOf(done), inverse: done === inverseCase(record.case) };
       case "skipped":
@@ -447,7 +459,9 @@ export class Drill {
     if (this.round !== "speed") return;
     const [{ letters, algorithm }] = this.cases;
     const parsed = parseAlg(algorithm.text ?? "");
-    this.#speed = speedOf(letters, [...this.#results.values()], parsed.ok ? parsed.alg : null, this.#options.training.hold);
+    const { hold } = this.#options.training;
+    const records = [...this.#results.values()];
+    this.#speed = { ...speedOf(letters, records, parsed.ok ? parsed.alg : null, hold), compare: this.#two && compareOf(records, this.#two, hold) };
   }
 
   // What the screens show
@@ -489,8 +503,9 @@ export class Drill {
   }
 
   #promptView({ number, name, hinted }: { number: number; name: string; hinted: boolean }): PromptView {
-    const shown = algorithmText(this.#byCase.get(name)!.algorithm);
-    return { number, letters: this.#lettersOf(name), algorithm: shown?.text ?? null, isTurns: shown?.isTurns ?? false, turned: this.#isTurned(name), shown: hinted };
+    const compare = this.#speed?.compare;
+    const shown = compare ? compare.sides[compare.now] : algorithmText(this.#byCase.get(name)!.algorithm);
+    return { number, letters: this.#lettersOf(name), algorithm: shown?.text ?? null, isTurns: shown?.isTurns ?? false, turned: this.#isTurned(name, compare?.now), shown: hinted };
   }
 
   #trouble(waitingFor: ReturnType<typeof viewOf>["waitingFor"]): Trouble | null {

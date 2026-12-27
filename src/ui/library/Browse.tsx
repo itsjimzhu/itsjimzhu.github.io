@@ -17,7 +17,7 @@ interface BrowseProps {
   bar: ReactNode;
   tabs: ReactNode;
   addOnCube: (name: string | null) => void;
-  speedDrill: (name: string) => void;
+  speedDrill: (name: string, compare?: readonly string[]) => void;
 }
 
 /** The list of pairs, and one pair when it is open. The list stays in the page, so it keeps its place. */

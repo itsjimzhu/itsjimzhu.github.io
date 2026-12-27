@@ -57,6 +57,9 @@
   /* Smaller on a short phone, where the times need the room. */
   .practice .practice-pair:has(.practice-speed) .cube-3d-stage { font-size: min(14cqw, 11cqh - 16px); }
 }
+.practice .practice-now > p { font-size: 1.5rem; }
+.practice .practice-now > .practice-alg { font-size: min(2.2rem, 9cqw); font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.practice-compared { font-size: 1.1rem; }
 .practice-about[data-speed] { height: min(12rem, 30dvh); }
 .practice-about[data-speed] > p + p { margin-top: var(--gap); }
 .practice-mark { display: inline-block; padding: 0 0.35rem; white-space: nowrap; border: 2px solid var(--wait); border-radius: var(--corner); background: var(--wait-pale); }

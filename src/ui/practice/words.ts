@@ -1,9 +1,13 @@
 /** What the practice screens say. Each has a sign and words, so that nothing depends on colour. */
-import type { DrillView, EndView, Feedback, Hold, InvalidWhy } from "../../app/practiceTypes";
+import type { CompareView, DrillView, EndView, Feedback, Hold, InvalidWhy } from "../../app/practiceTypes";
 import { COLOURS } from "../library/colours";
 
 /** 1234 becomes "1.23 s". */
 export const seconds = (ms: number | null) => (ms === null ? "–" : `${(ms / 1000).toFixed(2)} s`);
+
+/** The two that are compared, in their order. */
+export const SIDES = ["A", "B"] as const;
+export const fasterWords = ({ faster }: CompareView) => (faster ? `${SIDES[faster.side]} is ${seconds(faster.byMs)} faster` : "Too close to tell yet");
 
 export const many = (count: number, thing: string) => `${count} ${thing}${count === 1 ? "" : "s"}`;
 
@@ -34,10 +38,10 @@ const NEW_NOW = "It counts as new. Retry takes that back.";
 export function feedbackWords(feedback: Feedback): Said {
   switch (feedback.kind) {
     case "correct": {
-      const { letters, recovered, hinted, putBack, executionMs, recallMs } = feedback;
+      const { letters, recovered, hinted, putBack, executionMs, recallMs, countsFor } = feedback;
       // After turns that were put back, what came before the pair was not only recall.
       const before = putBack ? ", without what you put back" : recallMs === null ? "" : `, after ${seconds(recallMs)}`;
-      const time = executionMs === null ? "No time" : seconds(executionMs) + before;
+      const time = executionMs === null ? "No time" : countsFor ? `${seconds(executionMs)} for ${countsFor}` : seconds(executionMs) + before;
       const notes = [recovered && hinted ? "False start and help." : recovered ? "After a false start." : hinted ? "With help." : ""].filter(Boolean);
       return { tone: "good", sign: recovered ? "↷" : "✓", title: `${letters} correct`, detail: [...notes, time].join(" ") };
     }

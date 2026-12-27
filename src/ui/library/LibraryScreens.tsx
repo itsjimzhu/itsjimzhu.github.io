@@ -19,8 +19,8 @@ interface LibraryScreensProps extends LibraryExit {
   library: LibraryController;
   /** Goes to the page for adding one by doing it, for this case or for any. */
   addOnCube: (name: string | null) => void;
-  /** Goes to a speed drill of this case. */
-  speedDrill: (name: string) => void;
+  /** Goes to a speed drill of this case, or to one that compares two of its algorithms, by id. */
+  speedDrill: (name: string, compare?: readonly string[]) => void;
   opensWith?: Tab;
 }
 
