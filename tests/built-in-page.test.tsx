@@ -12,7 +12,7 @@ import { firstUse, loadBuiltIn } from "../src/storage/builtIn";
 import { openDatabase, transact } from "../src/storage/database";
 import { DEFAULT_SETTINGS, saveSettings } from "../src/storage/settings";
 import { exportTraining } from "../src/storage/transfer";
-import { AB, Aa, freshBrowser, open, typed } from "./storage-helpers";
+import { AB, Aa, answerQuestions, freshBrowser, open, typed } from "./storage-helpers";
 
 // Finding something by its role takes long with hundreds of rows on the page, and longer on a busy machine.
 configure({ asyncUtilTimeout: 20_000 });
@@ -58,6 +58,7 @@ async function show(page: "practice" | "algorithms" | "add") {
 }
 
 test("first visit to Practice: it says so in one line, and pairs are ready", async () => {
+  await answerQuestions(db);
   await show("practice");
   await seen("The app put in its 818 built-in algorithms, so you can start at once.");
   expect(screen.getByRole("heading", { level: 1 }).parentElement!.textContent).toContain("378 corner pairs with an algorithm");
@@ -134,6 +135,7 @@ test("removed after a question, not put back by itself, and put in again when as
   await tap("Yes, remove");
   await waitFor(() => expect(status()).toContain("Removed 818 built-in algorithms."));
   cleanup();
+  await answerQuestions(db);
   await show("practice");
   await seen("There are no algorithms for corners here.");
   expect(await listAlgorithms(db)).toEqual([]);
@@ -160,6 +162,7 @@ test("with his own already: offered, and No thanks ends that", async () => {
 
 test("another corner buffer: both pages say whose buffer the built-in ones are for", async () => {
   await saveSettings(db, { cornerBuffer: "UBL" }, DEFAULT_SETTINGS);
+  await answerQuestions(db);
   await show("practice");
   await seen(/built-in ones are for the buffer UFR, and yours is UBL/);
   cleanup();
@@ -170,6 +173,7 @@ test("another corner buffer: both pages say whose buffer the built-in ones are f
 });
 
 test("the disk is full: Practice says so, and can try again", async () => {
+  await answerQuestions(db);
   const put = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
     throw new DOMException("made up", "QuotaExceededError");
   });

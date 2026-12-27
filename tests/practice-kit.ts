@@ -37,7 +37,7 @@ export async function practiceKit({ cases = CORNERS.slice(0, 12), connect = true
   freshBrowser();
   const db = await open("practice");
   for (const name of cases) await addAlgorithm(db, cube, { source: "typed", case: name, text: ALGS.get(name)! });
-  await saveSettings(db, { hold }, DEFAULT_SETTINGS);
+  await saveSettings(db, { hold, lettering: DEFAULT_SETTINGS.lettering }, DEFAULT_SETTINGS);
   const cubes: AnsweringCube[] = [];
   const kit = setUp({ createBluetoothCube: () => (cubes.push(new AnsweringCube(kit.clock)), cubes.at(-1)!) });
   const { clock, lab } = kit;

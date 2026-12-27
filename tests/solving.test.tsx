@@ -17,12 +17,14 @@ import * as scrambles from "../src/solves/scramble";
 import { listAlgorithms } from "../src/storage/algorithms";
 import { loadBuiltIn } from "../src/storage/builtIn";
 import { openDatabase, transact, done } from "../src/storage/database";
+import { addAttempt, addSolve, startSession } from "../src/storage/history";
 import { DEFAULT_SETTINGS, readSettings, saveSettings } from "../src/storage/settings";
 import type { SavedSolve } from "../src/storage/types";
 import { ANGLE_KEY } from "../src/ui/timer/LiveCube";
 import { FakeBluetooth } from "./fake-browser";
 import { FAKE_MAC, FakeGanCube } from "./fake-gan-cube";
 import { turnsOf } from "./learn-helpers";
+import { newAttempt, newSession, newSolve } from "./storage-helpers";
 
 configure({ asyncUtilTimeout: 8000 });
 vi.setConfig({ testTimeout: 30_000 });
@@ -49,8 +51,8 @@ beforeEach(async () => {
   localStorage.clear();
   localStorage.setItem(KIND_KEY, "corners");
   globalThis.indexedDB = new IDBFactory();
-  // He has said that it is right, so he is not asked.
-  await withData((db) => saveSettings(db, { hold: HIS }, DEFAULT_SETTINGS));
+  // He has chosen both, so he is not asked.
+  await withData((db) => saveSettings(db, { hold: HIS, lettering: DEFAULT_SETTINGS.lettering }, DEFAULT_SETTINGS));
   cube = new FakeGanCube(4, puzzle, { canListen: false });
   cube.connectMs = 5;
   cube.now = () => performance.now();
@@ -290,6 +292,61 @@ test("a first visit without a cube: after a change of the orientation the letter
   await waitFor(() => expect(words()).toMatch(/^Connect cube.*green in front/));
   expect(await chosen()).toEqual(GREEN);
   expect(await withData(async (db) => (await readSettings(db)).settings.lettering)).toEqual(SCHEMES.names);
+});
+
+const lettering = () => withData(async (db) => { const { saved, settings } = await readSettings(db); return saved.includes("lettering") ? settings.lettering : null; });
+const setup = () => screen.findByRole("group", { name: "Corners or edges" });
+
+test("starting in alg training: both questions come there, the pairs have those letters, and Solve asks nothing", async () => {
+  globalThis.indexedDB = new IDBFactory();
+  localStorage.setItem(TAB_KEY, "algs");
+  render(<StrictMode><App /></StrictMode>);
+  await screen.findByText("Is this your solving orientation?");
+  await space();
+  press("Yes");
+  expect(words()).toMatch(/^Which letters do you use\?/);
+  expect([await chosen(), await lettering()]).toEqual([null, null]);
+  fireEvent.click(screen.getByRole("button", { name: /^Speffz/ }));
+  await setup();
+  expect([await chosen(), await lettering()]).toEqual([HIS, SCHEMES.speffz]);
+  // UBL and LUB are one piece: A and E in Speffz, but A and Q in the default letters.
+  press("By hand");
+  const pairs = within(screen.getByRole("group", { name: "Pairs with A" }));
+  expect([pairs.queryByRole("button", { name: "AE" }), pairs.queryByRole("button", { name: "AQ" }) !== null]).toEqual([null, true]);
+  cleanup();
+  localStorage.setItem(TAB_KEY, "solve");
+  await connected();
+});
+
+test("the orientation chosen in Settings first: both tabs ask only for the letters", async () => {
+  globalThis.indexedDB = new IDBFactory();
+  await withData((db) => saveSettings(db, { hold: GREEN }, DEFAULT_SETTINGS));
+  localStorage.setItem(TAB_KEY, "algs");
+  render(<StrictMode><App /></StrictMode>);
+  await screen.findByText("Which letters do you use?");
+  cleanup();
+  localStorage.setItem(TAB_KEY, "solve");
+  // Without a cube there is no scramble yet, so nothing is asked.
+  await withData((db) => saveSettings(db, { hold: HIS }, { ...DEFAULT_SETTINGS, hold: GREEN }));
+  await connected("Which letters do you use?");
+  fireEvent.click(screen.getByRole("button", { name: /^Speffz/ }));
+  await waitFor(() => expect(words()).toMatch(/^Scramble with White on top, orange in front/));
+  expect([await chosen(), await lettering()]).toEqual([HIS, SCHEMES.speffz]);
+});
+
+test.each([
+  ["a saved solve", async (db: IDBDatabase) => void (await addSolve(db, newSolve()))],
+  ["a saved attempt", async (db: IDBDatabase) => void (await addAttempt(db, newAttempt((await startSession(db, newSession())).id)))],
+])("%s without saved letters: nothing is asked on either tab, and no letters are saved", async (_, use) => {
+  globalThis.indexedDB = new IDBFactory();
+  await withData(async (db) => {
+    await saveSettings(db, { hold: HIS }, DEFAULT_SETTINGS);
+    await use(db);
+  });
+  await connected();
+  press("Alg training");
+  await setup();
+  expect(await lettering()).toBeNull();
 });
 
 test("a change rewrites the same scramble, leaves the cube alone and forgets the picture's angle", async () => {

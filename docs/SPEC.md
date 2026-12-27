@@ -71,8 +71,8 @@ solving the cube. (Handover)
   - It is the same setting as for practice, in the whole app. The Lab can change it too, in two taps. (Default)
   - It can be seen and changed on the home page before the first scramble, for example by turning a cube, so that the app can be shared with cubers who solve in another orientation. Scrambles are done in the solving orientation, not in the WCA one. (Confirmed)
   - It is written above the scramble, and under Connect cube while no cube is connected. Change opens a 3D cube that is turned by dragging and settles in the nearest of the 24 orientations. The colours can be tapped too. Nothing changes before "Use this". (Default)
-  - Until someone has chosen it, Solve asks "Is this your solving orientation?" before the first scramble, and then "Which letters do you use?". Both are saved together, so whoever leaves in between is asked both again. (Default)
-  - Whoever has chosen the orientation there, in alg training, in Settings or in the Lab is asked neither, and keeps the letters. Whoever has chosen only the letters is asked only for the orientation. (Default)
+  - Before the first scramble or round, Solve and alg training ask what is still open: "Is this your solving orientation?", and then "Which letters do you use?". Both are saved together, so whoever leaves in between is asked both again. An answer counts on both tabs. (Default)
+  - The orientation is asked until it is chosen, there, in Settings or in the Lab. The letters are asked if none are saved and there is no saved solve and no saved attempt. So whoever already used the app keeps the letters without a question. Settings and the Lab ask nothing. (Default)
   - After a change the same scramble is written in the new orientation. It cannot be changed while the clock runs. (Default)
   - It is only a way of looking. Tracking, recordings and exports stay as the cube reports them. (Default)
   - The Lab names turns in that orientation, and gives the cube's own names in the details. Files keep the cube's own names. (Default)
@@ -274,3 +274,4 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
 - 2026-12-28: Comparing algorithms exists. Defaults added for taking turns, which one a try counts for, when one is called faster, and making it the main one.
 - 2026-12-28: Offline use exists, and the app can be put on the home screen. Defaults added for both.
 - 2026-12-28: The four features above are joined. Defaults added for one first question, the orientation and then the letters, and for "Reset view" on the home page.
+- 2026-12-28: Default changed: alg training asks the first question too, and the letters are asked of everyone who never chose any and has no saved solve or attempt, also if the orientation is already chosen.

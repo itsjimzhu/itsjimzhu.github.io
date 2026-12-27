@@ -5,7 +5,7 @@ import type { LabController } from "../../app/types";
 import { useDoubleTapGuard } from "../lab/taps";
 import { useLab } from "../lab/useLab";
 import { LiveCube } from "./LiveCube";
-import { AskLetters, AskOrientation, ChooseOrientation, OrientationLine } from "./Orientation";
+import { OrientationLine, Questions } from "./Orientation";
 import { PressHint, usePress } from "./press";
 import { CubeButton } from "./TimerScreens";
 import "../lab/lab.css";
@@ -28,20 +28,12 @@ export function SolveScreens({ solving, lab, blocked, onConnect }: SolveScreensP
   const connected = useLab(lab, ({ connection }) => connection.status === "connected");
   const around = useRef<HTMLDivElement>(null);
   const guard = useDoubleTapGuard();
-  const { phase, kind, hold, holdChosen, lettersChosen, result, problem } = state;
-  const [choosing, setChoosing] = useState(false);
-  /** On a first visit: the orientation, until the letters are chosen too. Both are saved then. */
-  const [answer, setAnswer] = useState<Hold | null>(null);
+  const { phase, kind, hold, holdChosen, askLetters, result, problem } = state;
+  const [changing, setChanging] = useState(false);
   const needsCube = !connected && phase !== "ended";
-  const asking = !needsCube && hold !== null && !holdChosen;
-  const orienting = choosing || asking || answer !== null;
-  const use = async (next: Hold) => {
-    if (holdChosen || lettersChosen) await actions.saveHold(next);
-    else setAnswer(next);
-    setChoosing(false);
-  };
+  const asking = changing || (!needsCube && hold !== null && (!holdChosen || askLetters));
   // Also while there is nothing to do, or Space would press the button that was used last.
-  const { pressed, handlers } = usePress(around, blocked || needsCube || orienting ? null : actions.press);
+  const { pressed, handlers } = usePress(around, blocked || needsCube || asking ? null : actions.press);
   const canPress = phase === "ready" || phase === "ended";
   return (
     <div className="lab timer-solving" ref={around} onClickCapture={guard} {...handlers}>
@@ -51,11 +43,9 @@ export function SolveScreens({ solving, lab, blocked, onConnect }: SolveScreensP
           ! {problem}
         </p>
       )}
-      {choosing && <ChooseOrientation saved={hold!} onUse={(next) => void use(next)} onCancel={() => setChoosing(false)} />}
-      {answer && <AskLetters onChoose={(letters) => void actions.saveHold(answer, letters).then(() => setAnswer(null))} />}
-      {asking && !choosing && !answer && <AskOrientation hold={hold} onYes={() => void use(hold)} onChange={() => setChoosing(true)} />}
-      {needsCube && !choosing && !answer && <Connect lab={lab} hold={hold} onConnect={onConnect} onChange={() => setChoosing(true)} />}
-      {!needsCube && !orienting && !isRunning(state) && (
+      {asking && <Questions hold={hold!} holdChosen={holdChosen} askLetters={askLetters} changing={changing} save={actions.saveHold} onDone={() => setChanging(false)} />}
+      {needsCube && !asking && <Connect lab={lab} hold={hold} onConnect={onConnect} onChange={() => setChanging(true)} />}
+      {!needsCube && !asking && !isRunning(state) && (
         <div className="timer-kinds" role="group" aria-label="What to solve">
           {KINDS.map(([name, text]) => (
             <button key={name} type="button" aria-pressed={name === kind} onClick={() => actions.setKind(name)}>
@@ -64,9 +54,9 @@ export function SolveScreens({ solving, lab, blocked, onConnect }: SolveScreensP
           ))}
         </div>
       )}
-      {!needsCube && !orienting && (
+      {!needsCube && !asking && (
         <main className={`timer-stage ${result ? "timer-result" : "timer-solve"}`} data-running={isRunning(state)} data-press={canPress || undefined} data-pressed={canPress && pressed}>
-          {result ? <Result result={result} pressed={pressed} onSave={actions.saveNew} /> : <Solve state={state} lab={lab} pressed={pressed} giveUp={actions.giveUp} onChange={() => setChoosing(true)} />}
+          {result ? <Result result={result} pressed={pressed} onSave={actions.saveNew} /> : <Solve state={state} lab={lab} pressed={pressed} giveUp={actions.giveUp} onChange={() => setChanging(true)} />}
         </main>
       )}
     </div>

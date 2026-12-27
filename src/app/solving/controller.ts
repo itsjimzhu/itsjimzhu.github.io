@@ -13,7 +13,7 @@ import { createSolve, step, type Solve, type SolveInput } from "../../solves/sol
 import { addAlgorithm, listAlgorithms } from "../../storage/algorithms";
 import { firstUse } from "../../storage/builtIn";
 import { StorageError, askToKeepData } from "../../storage/database";
-import { addSolve } from "../../storage/history";
+import { addSolve, hasHistory } from "../../storage/history";
 import { readSettings, saveSettings } from "../../storage/settings";
 import { SOLVE_KINDS, type SavedSolve, type Settings } from "../../storage/types";
 import type { CubeNews, Following, SmartCubeLab } from "../lab";
@@ -64,7 +64,7 @@ export class Solving implements SolvingController {
     this.#following = options.lab.followCube((news) => this.#hear(news));
     this.#tracking = this.#following.tracking;
     this.#state = {
-      phase: "waiting", kind: recall(KIND_KEY, SOLVE_KINDS, "edges"), hold: null, holdChosen: false, lettersChosen: false, turns: [], at: 0, next: null, isFix: false,
+      phase: "waiting", kind: recall(KIND_KEY, SOLVE_KINDS, "edges"), hold: null, holdChosen: false, askLetters: false, turns: [], at: 0, next: null, isFix: false,
       startedMs: null, result: null, problem: null,
     };
     this.actions = {
@@ -108,10 +108,10 @@ export class Solving implements SolvingController {
 
   async #open(): Promise<void> {
     try {
-      const read = await readSettings(this.#options.db);
+      const [read, used] = await Promise.all([readSettings(this.#options.db), hasHistory(this.#options.db)]);
       if (this.#closed) return;
       this.#saved = { settings: read.settings, lettering: letteringOf(read) };
-      this.#set({ holdChosen: read.saved.includes("hold"), lettersChosen: read.saved.includes("lettering") });
+      this.#set({ holdChosen: read.saved.includes("hold"), askLetters: !read.saved.includes("lettering") && !used });
       this.#begin(this.#state.kind);
     } catch (error) {
       this.#set({ problem: wordsFor(error) });
@@ -125,7 +125,7 @@ export class Solving implements SolvingController {
       const result = await saveSettings(this.#options.db, { hold, lettering: letters }, this.#saved.settings);
       if (!result.ok) return this.#set({ problem: result.message });
       this.#saved = { settings: result.value, lettering: letteringOf({ settings: result.value }) };
-      this.#set({ holdChosen: true, lettersChosen: this.#state.lettersChosen || letters !== undefined, problem: null });
+      this.#set({ holdChosen: true, askLetters: this.#state.askLetters && !letters, problem: null });
       this.#show();
     } catch (error) {
       this.#set({ problem: `The solving orientation is not saved. ${wordsFor(error)}` });

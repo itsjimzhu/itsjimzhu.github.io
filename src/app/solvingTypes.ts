@@ -46,8 +46,8 @@ export interface SolvingState {
   hold: Hold | null;
   /** False if it is only the app's assumption. Then ask before the scramble. */
   holdChosen: boolean;
-  /** False if he never chose letters. Then ask for them after the orientation, but only if that is not chosen either. */
-  lettersChosen: boolean;
+  /** He never chose letters, and never solved or practised with the default ones. Then ask before the scramble, after the orientation. */
+  askLetters: boolean;
   /** The scramble, as he sees the turns. `at` of them are done. */
   turns: readonly string[];
   at: number;

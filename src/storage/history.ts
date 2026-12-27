@@ -73,6 +73,14 @@ export async function deleteSolve(db: IDBDatabase, id: string): Promise<void> {
   });
 }
 
+/** Whether anything was ever solved or practised here. */
+export function hasHistory(db: IDBDatabase): Promise<boolean> {
+  return transact(db, "readonly", ["solves", "attempts"], async (tx) => {
+    const counts = await Promise.all([done(tx.objectStore("solves").count()), done(tx.objectStore("attempts").count())]);
+    return counts.some((count) => count > 0);
+  });
+}
+
 /** Oldest first. */
 export function listSessions(db: IDBDatabase): Promise<Session[]> {
   return transact(db, "readonly", ["sessions"], (tx) => done(tx.objectStore("sessions").index("startedAt").getAll()));

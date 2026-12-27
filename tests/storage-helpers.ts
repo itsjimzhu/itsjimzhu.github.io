@@ -8,7 +8,7 @@ import { SOLVED_FACELETS } from "../src/cube/facelets";
 import type { KPuzzle } from "../src/cube/state";
 import type { NewAlgorithm } from "../src/storage/algorithms";
 import { openDatabase, type OpenOptions } from "../src/storage/database";
-import { DEFAULT_SETTINGS } from "../src/storage/settings";
+import { DEFAULT_SETTINGS, readSettings, saveSettings } from "../src/storage/settings";
 import type { Attempt, SavedSolve, Session } from "../src/storage/types";
 import { read } from "./algs-helpers";
 
@@ -27,6 +27,12 @@ export function freshBrowser(): void {
 }
 
 export const open = (name = "test", options: OpenOptions = {}) => openDatabase({ name, ...options });
+
+/** As if he had answered both questions of a first visit with the default. */
+export async function answerQuestions(db: IDBDatabase): Promise<void> {
+  const { hold, lettering } = DEFAULT_SETTINGS;
+  await saveSettings(db, { hold, lettering }, (await readSettings(db)).settings);
+}
 
 export const typed = (name: string, text: string): NewAlgorithm => ({ source: "typed", case: name, text });
 

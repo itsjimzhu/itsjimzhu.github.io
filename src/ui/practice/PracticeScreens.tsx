@@ -2,6 +2,7 @@ import { useRef, useSyncExternalStore } from "react";
 import type { PracticeController, PracticeState } from "../../app/practiceTypes";
 import type { LabController } from "../../app/types";
 import { useDoubleTapGuard } from "../lab/taps";
+import { Questions } from "../timer/Orientation";
 import { usePress } from "../timer/press";
 import { DrillScreen, isBlocked } from "./DrillScreen";
 import { EndScreen } from "./EndScreen";
@@ -32,10 +33,24 @@ function whatPressDoes({ status, stage, drill }: PracticeState, start: (() => vo
 export function PracticeScreens({ practice, lab, asking, stay, leaveAnyway }: PracticeScreensProps) {
   const state = useSyncExternalStore(practice.subscribe, practice.getState);
   const guard = useDoubleTapGuard();
-  const { status, stage, trouble } = state;
+  const { status, stage, trouble, setup, problem } = state;
+  const isNew = status === "ready" && stage === "setup" && (!setup.holdChosen || setup.askLetters);
   const page = useRef<HTMLDivElement>(null);
   const start = useStart(state, practice.actions, lab);
-  const { pressed, handlers } = usePress(page, asking ? null : whatPressDoes(state, start.act, practice.actions));
+  const { pressed, handlers } = usePress(page, asking || isNew ? null : whatPressDoes(state, start.act, practice.actions));
+  if (isNew) {
+    return (
+      <div className="lab timer-solving" onClickCapture={guard}>
+        <h1 className="lab-hidden">Alg training</h1>
+        {problem && (
+          <p className="lab-warn" role="alert">
+            ! {problem}
+          </p>
+        )}
+        <Questions {...setup} save={practice.actions.saveHold} />
+      </div>
+    );
+  }
   return (
     <div className="lab practice" ref={page} onClickCapture={guard} {...handlers}>
       <div className="lab-screen" data-stage={stage} inert={asking}>

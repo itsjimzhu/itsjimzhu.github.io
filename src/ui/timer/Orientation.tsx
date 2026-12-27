@@ -1,4 +1,4 @@
-/** The solving orientation on the home page: the line by the scramble, the two questions on a first visit, and the chooser. */
+/** The solving orientation on the home page: the line by the scramble, the chooser, and the two questions on a first visit. */
 import { useState } from "react";
 import type { Hold } from "../../algs/hold";
 import type { LetteringScheme } from "../../algs/lettering";
@@ -25,8 +25,37 @@ export function OrientationLine({ label, hold, onChange }: { label: string; hold
   );
 }
 
-/** On a first visit, before the scramble. The cube cannot be dragged here, or it would seem to change the answer. */
-export function AskOrientation({ hold, onYes, onChange }: { hold: Hold; onYes: () => void; onChange: () => void }) {
+interface QuestionsProps {
+  hold: Hold;
+  holdChosen: boolean;
+  askLetters: boolean;
+  /** He tapped Change, so begin with the chooser. */
+  changing?: boolean;
+  save: (hold: Hold, letters?: LetteringScheme) => void | Promise<void>;
+  /** Saved, or cancelled. */
+  onDone?: () => void;
+}
+
+/** What is still to be asked: the orientation, then the letters. Both are saved together, so whoever leaves halfway is asked both again. */
+export function Questions({ hold, holdChosen, askLetters, changing = false, save, onDone }: QuestionsProps) {
+  const [choosing, setChoosing] = useState(changing);
+  const [answer, setAnswer] = useState(holdChosen && !changing ? hold : null);
+  const finish = async (next: Hold, letters?: LetteringScheme) => {
+    await save(next, letters);
+    onDone?.();
+  };
+  const use = (next: Hold) => (askLetters ? setAnswer(next) : void finish(next));
+  const cancel = () => {
+    setChoosing(false);
+    onDone?.();
+  };
+  if (answer) return <AskLetters onChoose={(letters) => void finish(answer, letters)} />;
+  if (choosing) return <ChooseOrientation saved={hold} onUse={use} onCancel={cancel} />;
+  return <AskOrientation hold={hold} onYes={() => use(hold)} onChange={() => setChoosing(true)} />;
+}
+
+/** On a first visit, before the scramble or round. The cube cannot be dragged here, or it would seem to change the answer. */
+function AskOrientation({ hold, onYes, onChange }: { hold: Hold; onYes: () => void; onChange: () => void }) {
   return (
     <main className="timer-stage timer-orient" data-ask="true">
       <h2>Is this your solving orientation?</h2>
@@ -46,7 +75,7 @@ export function AskOrientation({ hold, onYes, onChange }: { hold: Hold; onYes: (
 }
 
 /** On a first visit, after the orientation. The first tap is the answer. */
-export function AskLetters({ onChoose }: { onChoose: (letters: LetteringScheme) => void }) {
+function AskLetters({ onChoose }: { onChoose: (letters: LetteringScheme) => void }) {
   return (
     <main className="timer-stage timer-orient">
       <h2>Which letters do you use?</h2>
@@ -57,7 +86,7 @@ export function AskLetters({ onChoose }: { onChoose: (letters: LetteringScheme) 
 }
 
 /** He turns the cube, or taps the colours. Nothing is saved before "Use this". */
-export function ChooseOrientation({ saved, onUse, onCancel }: { saved: Hold; onUse: (hold: Hold) => void; onCancel: () => void }) {
+function ChooseOrientation({ saved, onUse, onCancel }: { saved: Hold; onUse: (hold: Hold) => void; onCancel: () => void }) {
   const [hold, setHold] = useState(saved);
   const [motion] = useState(() => new ChoosingMotion(saved, setHold));
   const { top, front } = hold;
