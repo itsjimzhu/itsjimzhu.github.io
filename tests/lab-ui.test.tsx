@@ -10,7 +10,10 @@ import { createFakeHold } from "../src/ui/lab/preview/fakeHold";
 import { createFakeLab, FAKE_ADDRESS, type FakeLab } from "../src/ui/lab/preview/fakeLab";
 import { emptyState, gyroSample, scenarios, turnFacelets, type ScenarioName } from "../src/ui/lab/preview/scenarios";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 const covered = new Set<string>();
 
@@ -92,7 +95,7 @@ describe("cube", () => {
     const net = screen.getByRole("img", { name: /^Cube stickers\. Up: / });
     expect(net.querySelectorAll("[data-colour]")).toHaveLength(54);
     expect(net.textContent).toBe("");
-    expect(caption()).toBe("Live cubeTo compare, hold your cube with white on top and green in front.");
+    expect(caption()).toBe("Live cubeIts position is approximate. To put it right, hold your cube with white on top and green in front and tap Reset.");
     expect(screen.getByText("Last move").nextSibling?.textContent).toBe("U'");
     expect(screen.getByText("Moves missing now").nextSibling?.textContent).toBe("0");
     expect(screen.getByText("Breaks in tracking").nextSibling?.textContent).toBe("0");
@@ -101,7 +104,7 @@ describe("cube", () => {
     expect(screen.getByText("GAN-SYNTHETIC")).toBeTruthy();
   });
 
-  test("puts each sticker where cube/facelets.ts draws it", () => {
+  test("the flat picture puts each sticker where cube/facelets.ts draws it", async () => {
     // Each facelet index in its place, as in the drawing there.
     const drawing = [
       [, , , 0, 1, 2],
@@ -115,6 +118,7 @@ describe("cube", () => {
       [, , , 33, 34, 35],
     ];
     show("connected");
+    await tap("Flat picture");
     const stickers = [...screen.getByRole("img", { name: /^Cube stickers/ }).children] as HTMLElement[];
     drawing.forEach((line, row) =>
       line.forEach((index, column) => {
@@ -137,7 +141,7 @@ describe("cube", () => {
     expect(screen.getByText("! Battery low: 15%")).toBeTruthy();
   });
 
-  test("gyro samples change only the gyro readout, even when every slice is copied", async () => {
+  test("gyro samples change only the gyro readout and how the cube is turned, even when every slice is copied", async () => {
     let reads = 0;
     // The log panel reads every `type` when it renders, and each row reads its time.
     const events = scenarios.recording.log.events.map((event) =>
@@ -170,7 +174,8 @@ describe("cube", () => {
     await waitFor(() => expect(changed.size).toBeGreaterThan(0));
     observer.disconnect();
     const readout = screen.getByTestId("gyro");
-    expect([...changed].filter((element) => !readout.contains(element))).toEqual([]);
+    const cube = document.querySelector(".cube-3d-cube");
+    expect([...changed].filter((element) => !readout.contains(element) && element !== cube)).toEqual([]);
     expect(reads).toBe(0);
   });
 });

@@ -30,8 +30,16 @@ solving the cube. (Handover)
 ### Interface
 - Usable one-handed in portrait, with prompts readable at a glance. (Handover)
 - Colourblind-friendly: prefer blue/orange, and never rely on red versus green alone. Pair colour with text or icons. (Handover)
+- The live cube is a 3D render. (Confirmed)
+  - It looks like a stickerless cube, with top, front and right showing, and its sides turn as they are turned. (Default)
+  - Without a gyro it stands in the saved hold. It can be dragged to see the other sides, and Reset puts it back. (Default)
+  - With a gyro it follows the user's hands, about 1/8 of a second late. Reset puts it in the saved hold, and following can be switched off. (Default)
+  - The gyro only turns the picture. It never changes the cube's state, the hold, a judgement or a recording. The screen says that the position is approximate, and drift is not corrected silently. (Default)
+  - The flat picture, with all six sides at once, is one tap away. The choice is remembered in that browser. (Default)
+- The sticker colours match a production GAN cube, and are not dull. This comes before the largest difference in brightness between them. (Confirmed)
+  - They are the most vivid of the colours measured in product pictures, and the same everywhere in the app. Where there is room, green is kept away from orange and yellow for red-green colour blindness. (Default)
 - The picture of the cube has only colours, without letters on the stickers. (Confirmed)
-  - Screen readers still get a description. The sticker colours also differ in brightness, most of all red from orange and green from blue. (Default)
+  - Screen readers still get a description of all six sides as they are in the hold, the same for the 3D and the flat picture. (Default)
 - The orientation for solving can be set, and the picture shows the cube in it from the start. (Confirmed)
   - It is the same setting as how the cube is held for practice, in the whole app. The Lab can change it too, in two taps. (Default)
   - It is only a way of looking. Tracking, recordings and exports stay as the cube reports them. (Default)
@@ -127,3 +135,4 @@ solving the cube. (Handover)
 - 2026-12-27: Defaults added for confirming the hold, backups, leaving a page, and the cube and screen between pages.
 - 2026-12-27: After trying the Lab with the real cube: only colours on the picture, and an orientation for solving that can be set and is shown from the start. The Lab's picture no longer always has green in front.
 - 2026-12-27: Defaults added for practice, for adding an algorithm, for turns put back before a pair, for offering another hold, and for incomplete backups and sheets with several algorithms for a pair.
+- 2026-12-27: A 3D render of the live cube, and the colours of a production GAN cube, requested. The vivid colours replace the darkened ones that were chosen for their difference in brightness. Defaults added for following the gyro, Reset and the flat picture.

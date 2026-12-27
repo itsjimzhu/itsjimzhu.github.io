@@ -27,5 +27,5 @@ export function draw(state: CubeState): string {
 
 export const drawHeld = (cube: KPuzzle, facelets: string, hold: Hold) => draw(reallyTurned(fromFacelets(cube, facelets), hold));
 
-/** The colours on the screen, in the same order. */
-export const picture = () => [...document.querySelectorAll<HTMLElement>(".cube-picture > span")].map((each) => each.dataset.colour ?? "").join("");
+/** The colours on the screen, in the same order, in the picture that is shown: flat or in 3D. */
+export const picture = () => [...document.querySelectorAll<HTMLElement>(".cube-picture > span, .cube-3d [data-sticker]")].map((each) => each.dataset.colour ?? "").join("");

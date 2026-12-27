@@ -18,6 +18,13 @@ function spoken(colours: readonly string[]): string {
   }).join(". ");
 }
 
+/** For screen readers: every side, as in the hold. The flat and the 3D picture say the same. */
+export function pictureLabel(facelets: string | null, hold: Hold | null): string {
+  if (!hold) return "Blank cube";
+  if (!facelets) return `Blank cube, ${holdText(hold)}`;
+  return `Cube stickers. ${spoken(stickersAsHeld(facelets, hold).map((colour) => COLOURS[colour].toLowerCase()))}`;
+}
+
 interface CubePictureProps {
   /** A state as in cube/facelets.ts, by colour, whatever the hold. Null draws only the centres, which never move. */
   facelets: string | null;
@@ -26,16 +33,13 @@ interface CubePictureProps {
 }
 
 /**
- * The unfolded cube, in colours only, as it looks to someone holding it this way. Every page
- * that shows a cube uses this one. The page says which hold it is.
+ * The unfolded cube, in colours only, as it looks to someone holding it this way: all six sides
+ * at once. `Cube3D` shows the same in 3D. The page says which hold it is.
  */
 export const CubePicture = memo(function CubePicture({ facelets, hold }: CubePictureProps) {
   const stickers = hold && stickersAsHeld(facelets ?? SOLVED_FACELETS, hold);
-  let label = "Blank cube";
-  if (stickers) label += `, ${holdText(hold)}`;
-  if (stickers && facelets) label = `Cube stickers. ${spoken(stickers.map((colour) => COLOURS[colour].toLowerCase()))}`;
   return (
-    <div className="cube-picture" role="img" aria-label={label} data-blank={!facelets || !hold}>
+    <div className="cube-picture" role="img" aria-label={pictureLabel(facelets, hold)} data-blank={!facelets || !hold}>
       {FACES.flatMap((face, i) =>
         Array.from({ length: 9 }, (_, sticker) => {
           const isCentre = sticker === 4;
