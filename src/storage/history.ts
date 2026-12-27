@@ -67,9 +67,10 @@ export async function listSolves(db: IDBDatabase): Promise<SavedSolve[]> {
   return solves.reverse();
 }
 
-export async function deleteSolve(db: IDBDatabase, id: string): Promise<void> {
+/** All of them or none. */
+export async function deleteSolves(db: IDBDatabase, ids: readonly string[]): Promise<void> {
   await transact(db, "readwrite", ["solves"], (tx) => {
-    tx.objectStore("solves").delete(id);
+    for (const id of ids) tx.objectStore("solves").delete(id);
   });
 }
 

@@ -1,10 +1,9 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
-import type { Average, OpenedSolve, PairOrder, PairsView, PieceKind, SolveKind, SolveRow, SolvesView, StatisticsView, WeekView } from "../../app/statisticsTypes";
+import type { Average, OpenedSolve, PairOrder, PairsView, PieceKind, SolveKind, SolveRow, SolvesView, Splits, StatisticsView, Times, WeekView } from "../../app/statisticsTypes";
 import { useDoubleTapGuard } from "../lab/taps";
 import { LeavingProvider, useBack, useGoHome, type LibraryExit } from "../library/leaving";
 import { Choices, KIND_TEXT, many, Question, Screen, Title } from "../library/parts";
 import { HomeButton } from "../practice/parts";
-import { seconds } from "../practice/words";
 import { Pairs, ReviewPoints, timeText } from "../timer/SolveScreens";
 import "../lab/lab.css";
 import "./statistics.css";
@@ -14,10 +13,11 @@ type Part = keyof typeof PARTS;
 const SOLVE_KIND_TEXT: Record<SolveKind, string> = { edges: "Edges", corners: "Corners", full: "Full" };
 const ORDERS: Record<PairOrder, string> = { slowest: "Slowest", missed: "Most missed", weakest: "Weakest" };
 const ORDER_WORDS: Record<PairOrder, string> = {
-  slowest: "The longest middle time first: recall and turning together.",
-  missed: "The most misses in the last 10 tries first.",
-  weakest: "Known pairs, the one you most likely forgot by now first.",
+  slowest: "Longest time first, from the last 10 tries.",
+  missed: "Most misses in the last 10 tries first.",
+  weakest: "Most likely forgotten first.",
 };
+const AVERAGES = ["Single", "ao5", "ao12"];
 
 const WHEN = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const when = (iso: string) => WHEN.format(new Date(iso));
@@ -31,7 +31,8 @@ interface StatisticsScreensProps extends LibraryExit {
   /** The solves to begin with. */
   opensWith: SolveKind;
   openSolve: (id: string) => OpenedSolve;
-  deleteSolve: (id: string) => Promise<void>;
+  /** All of them or none. */
+  deleteSolves: (ids: readonly string[]) => Promise<void>;
   openPair: (name: string, kind: PieceKind) => void;
   goTo: (page: "solve" | "practice") => void;
 }
@@ -45,7 +46,7 @@ export function StatisticsScreens({ leaveAnyway, beforeLeave, ...props }: Statis
   );
 }
 
-function Parts({ statistics, problem, opensWith, openSolve, deleteSolve, openPair, goTo }: Omit<StatisticsScreensProps, keyof LibraryExit>) {
+function Parts({ statistics, problem, opensWith, openSolve, deleteSolves, openPair, goTo }: Omit<StatisticsScreensProps, keyof LibraryExit>) {
   const goHome = useGoHome();
   const guard = useDoubleTapGuard();
   const [part, setPart] = useState<Part>("solves");
@@ -53,6 +54,8 @@ function Parts({ statistics, problem, opensWith, openSolve, deleteSolve, openPai
   const [pairKind, setPairKind] = useState<PieceKind>("corner");
   const [order, setOrder] = useState<PairOrder>("slowest");
   const [open, setOpen] = useState<SolveRow | null>(null);
+  const [resetting, setResetting] = useState(false);
+  useBack(resetting ? () => setResetting(false) : null);
   const tabs = (
     <nav className="lab-tabs" aria-label="Sections">
       {Object.entries(PARTS).map(([name, text]) => (
@@ -63,6 +66,7 @@ function Parts({ statistics, problem, opensWith, openSolve, deleteSolve, openPai
     </nav>
   );
   const solves = statistics.solves[solveKind];
+  const count = solves.rows.length;
   const pairs = statistics.pairs?.[pairKind];
   return (
     <div className="lab statistics" onClickCapture={guard}>
@@ -78,20 +82,29 @@ function Parts({ statistics, problem, opensWith, openSolve, deleteSolve, openPai
           panel={
             <section key={solveKind} className="lab-panel" aria-label={`${SOLVE_KIND_TEXT[solveKind]}, solves`}>
               {problem && <p className="lab-warn" role="alert">! {problem}</p>}
-              {solves.rows.length > 0 ? (
-                <Solves solves={solves} onOpen={setOpen} />
+              {count > 0 ? (
+                <Solves solves={solves} splits={solveKind === "full" ? statistics.splits : null} onOpen={setOpen} onReset={setResetting} />
               ) : (
                 <Empty button="Go to the timer" onGo={() => goTo("solve")}>
-                  No solves of this kind yet. On the timer page, connect your cube, choose {SOLVE_KIND_TEXT[solveKind]} and follow the scramble. Every solve is then listed here.
+                  No solves of this kind yet.
                 </Empty>
               )}
             </section>
           }
           dock={
-            <>
-              <Choices label="Which solves" options={SOLVE_KIND_TEXT} value={solveKind} onChoose={setSolveKind} />
-              {tabs}
-            </>
+            resetting ? (
+              <DeleteQuestion
+                title={`Delete ${count > 1 ? "all " : ""}${many(count, `${solveKind} solve`)}?`}
+                keep={count > 1 ? "Keep them" : "Keep it"}
+                onKeep={() => setResetting(false)}
+                onDelete={() => void deleteSolves(solves.rows.map(({ id }) => id)).then(() => setResetting(false))}
+              />
+            ) : (
+              <>
+                <Choices label="Which solves" options={SOLVE_KIND_TEXT} value={solveKind} onChoose={setSolveKind} />
+                {tabs}
+              </>
+            )
           }
         />
         <Screen
@@ -103,7 +116,7 @@ function Parts({ statistics, problem, opensWith, openSolve, deleteSolve, openPai
               {part === "pairs" && pairs && pairs.tried > 0 && <PairsPart pairs={pairs} order={order} onOrder={setOrder} kind={pairKind} onOpen={openPair} />}
               {pairs?.tried === 0 && (
                 <Empty button="Go to alg training" onGo={() => goTo("practice")}>
-                  No tries with {KIND_TEXT[pairKind].toLowerCase()} yet. Do a round of alg training with your cube. Every pair you try is then listed here.
+                  No tries with {KIND_TEXT[pairKind].toLowerCase()} yet.
                 </Empty>
               )}
             </section>
@@ -115,7 +128,7 @@ function Parts({ statistics, problem, opensWith, openSolve, deleteSolve, openPai
             </>
           }
         />
-        {open && <Solve key={open.id} row={open} kind={solveKind} openSolve={openSolve} onDelete={() => void deleteSolve(open.id).then(() => setOpen(null))} onBack={() => setOpen(null)} />}
+        {open && <Solve key={open.id} row={open} kind={solveKind} openSolve={openSolve} onDelete={() => void deleteSolves([open.id]).then(() => setOpen(null))} onBack={() => setOpen(null)} />}
       </div>
     </div>
   );
@@ -132,50 +145,106 @@ function Empty({ children, button, onGo }: { children: ReactNode; button: string
   );
 }
 
-function Numbers({ of }: { of: readonly (readonly [name: string, value: string])[] }) {
+interface SolvesProps {
+  solves: SolvesView;
+  /** Only for full solves. */
+  splits: StatisticsView["splits"] | null;
+  onOpen: (row: SolveRow) => void;
+  onReset: (resetting: true) => void;
+}
+
+const Solves = memo(function Solves({ solves, splits, onOpen, onReset }: SolvesProps) {
+  const { rows, total, memo, solve, latest, solved } = solves;
   return (
-    <dl className="lab-big">
-      {of.map(([name, value]) => (
-        <div key={name}>
-          <dt>{name}</dt>
-          <dd>{value}</dd>
+    <div className="statistics-sides">
+      <div>
+        <div className="statistics-top">
+          <p>
+            {solved}/{rows.length} solved
+          </p>
+          <button type="button" onClick={() => onReset(true)}>
+            Reset
+          </button>
         </div>
+        <table className="statistics-times">
+          <thead>
+            <tr>
+              <th colSpan={2} />
+              <th>Best</th>
+              <th>Rolling</th>
+            </tr>
+          </thead>
+          <Group name="Total" times={total} />
+          <Group name="Memo" times={memo} />
+          <Group name="Solve" times={solve} />
+          {splits && <SplitGroups splits={splits} />}
+        </table>
+        <p className="lab-small">Averages are rolling.</p>
+        <Line times={latest} />
+      </div>
+      <table className="statistics-rows statistics-solves">
+        <thead>
+          <tr>
+            {["#", "Time", "ao5", "ao12", "Memo", "Solve"].map((name) => (
+              <th key={name}>{name}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => (
+            <tr key={row.id}>
+              <td>{rows.length - i}</td>
+              <td>
+                <button type="button" onClick={() => onOpen(row)}>
+                  {totalText(row.totalMs ?? "DNF")}
+                </button>
+              </td>
+              <td>{totalText(row.averageOf5)}</td>
+              <td>{totalText(row.averageOf12)}</td>
+              <td>{timeText(row.memoMs)}</td>
+              <td>{timeText(row.solveMs)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+});
+
+/** `times` is null while they are worked out. */
+function Group({ name, times }: { name: string; times: Times | null }) {
+  return (
+    <tbody>
+      {AVERAGES.map((average, i) => (
+        <tr key={average}>
+          {i === 0 && (
+            <th rowSpan={3} scope="rowgroup">
+              {name}
+            </th>
+          )}
+          <td>{average}</td>
+          <td>{times ? totalText(times[i].best) : "…"}</td>
+          <td>{times ? totalText(times[i].rolling) : "…"}</td>
+        </tr>
       ))}
-    </dl>
+    </tbody>
   );
 }
 
-const Solves = memo(function Solves({ solves, onOpen }: { solves: SolvesView; onOpen: (row: SolveRow) => void }) {
-  const { rows, bestMs, averageOf5, averageOf12, latest, solved, memoMs, solveMs } = solves;
+function SplitGroups({ splits }: { splits: StatisticsView["splits"] }) {
+  const [found, setFound] = useState<Splits | null>(null);
+  useEffect(() => {
+    const stop = new AbortController();
+    void splits(stop.signal).then((all) => all && setFound(all));
+    return () => stop.abort();
+  }, [splits]);
   return (
     <>
-      <Numbers
-        of={[
-          ["Best", timeText(bestMs)], ["Average of 5", totalText(averageOf5)], ["Average of 12", totalText(averageOf12)],
-          ["Solved", share(solved, latest.length)], ["Middle memo", timeText(memoMs)], ["Middle solve", timeText(solveMs)],
-        ]}
-      />
-      <p className="lab-small">
-        Best is of all {many(rows.length, "solve")}. The averages are of the last ones, without the best and the worst. The second row is about the last {latest.length}: half of the solved ones were faster than the middle.
-      </p>
-      <Line times={latest} />
-      <h2>{many(rows.length, "solve")}</h2>
-      <ul className="statistics-rows">
-        {rows.map((row) => (
-          <li key={row.id}>
-            <button type="button" onClick={() => onOpen(row)}>
-              <strong>{totalText(row.totalMs ?? "DNF")}</strong>
-              <span>
-                Memo {timeText(row.memoMs)}, solve {timeText(row.solveMs)}
-                <small>{when(row.startedAt)}</small>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      <Group name="Edges" times={found && found.edge} />
+      <Group name="Corners" times={found && found.corner} />
     </>
   );
-});
+}
 
 /** The last solves from left to right. Higher is slower. */
 function Line({ times }: { times: SolvesView["latest"] }) {
@@ -196,7 +265,7 @@ function Line({ times }: { times: SolvesView["latest"] }) {
         {points.map(([cx, cy]) => <circle key={cx} cx={cx} cy={cy} r="3" />)}
         {times.map((ms, i) => ms === null && <path key={i} d={`M${x(i) - 4} 138l8 8m0 -8l-8 8`} />)}
       </svg>
-      <figcaption className="lab-small">The last {times.length} solves, the newest on the right. Lower is faster.{solved.length < times.length && " × is a DNF."}</figcaption>
+      <figcaption className="lab-small">Last {times.length}, newest on the right.{solved.length < times.length && " × is a DNF."}</figcaption>
     </figure>
   );
 }
@@ -236,22 +305,7 @@ function Solve({ row, kind, openSolve, onDelete, onBack }: SolveProps) {
       }
       dock={
         deleting ? (
-          <Question
-            id="statistics-delete"
-            title="Delete this solve?"
-            answers={
-              <>
-                <button key="yes" type="button" className="lab-warning" onClick={onDelete}>
-                  Yes, delete
-                </button>
-                <button key="no" type="button" autoFocus onClick={() => setDeleting(false)}>
-                  Keep it
-                </button>
-              </>
-            }
-          >
-            This cannot be undone.
-          </Question>
+          <DeleteQuestion title="Delete this solve?" keep="Keep it" onKeep={() => setDeleting(false)} onDelete={onDelete} />
         ) : (
           <div className="lab-actions">
             <button key="back" type="button" onClick={onBack}>
@@ -264,6 +318,27 @@ function Solve({ row, kind, openSolve, onDelete, onBack }: SolveProps) {
         )
       }
     />
+  );
+}
+
+function DeleteQuestion({ title, keep, onKeep, onDelete }: { title: string; keep: string; onKeep: () => void; onDelete: () => void }) {
+  return (
+    <Question
+      id="statistics-delete"
+      title={title}
+      answers={
+        <>
+          <button key="yes" type="button" className="lab-warning" onClick={onDelete}>
+            Yes, delete
+          </button>
+          <button key="no" type="button" autoFocus onClick={onKeep}>
+            {keep}
+          </button>
+        </>
+      }
+    >
+      This cannot be undone.
+    </Question>
   );
 }
 
@@ -287,14 +362,14 @@ function PairsPart({ pairs, order, onOrder, kind, onOpen }: PairsPartProps) {
   const rows = useMemo(() => (isWorking ? [] : pairs.list(order)), [pairs, order, isWorking]);
   const lines: [string, (week: WeekView) => string][] = [
     [`Known, of ${pairs.all}`, ({ known }) => String(known)],
-    ["Right at the first try", ({ right, firsts }) => share(right, firsts)],
-    ["Middle recall", ({ recallMs }) => seconds(recallMs)],
-    ["Middle turning", ({ turningMs }) => seconds(turningMs)],
+    ["First try right", ({ right, firsts }) => share(right, firsts)],
+    ["Middle recall", ({ recallMs }) => timeText(recallMs)],
+    ["Middle turning", ({ turningMs }) => timeText(turningMs)],
   ];
   return (
-    <>
-      <div className="timer-pairs statistics-weeks">
-        <table>
+    <div className="statistics-sides">
+      <div>
+        <table className="statistics-times statistics-weeks">
           <thead>
             <tr>
               <th />
@@ -313,27 +388,38 @@ function PairsPart({ pairs, order, onOrder, kind, onOpen }: PairsPartProps) {
             ))}
           </tbody>
         </table>
+        <p className="lab-small">First try: after 8 hours without the pair.</p>
+        <Choices label="Order" options={ORDERS} value={order} onChoose={onOrder} />
+        <p className="lab-small">{ORDER_WORDS[order]}</p>
+        {isWorking && <p role="status">One moment…</p>}
+        {!isWorking && rows.length === 0 && <p>No pairs here.</p>}
       </div>
-      <p className="lab-small">Known: right from memory at least once. First try: after 8 hours without that pair. Speed drills count only for turning.</p>
-      <Choices label="Order" options={ORDERS} value={order} onChoose={onOrder} />
-      <p className="lab-small">{ORDER_WORDS[order]} Each pair shows its last 10 tries.</p>
-      {isWorking && <p role="status">One moment…</p>}
-      {!isWorking && rows.length === 0 && <p>No pairs here.</p>}
-      <ul className="statistics-rows">
-        {rows.map(({ case: name, letters, tries, right, recallMs, turningMs, timeMs }) => (
-          <li key={name}>
-            <button type="button" onClick={() => onOpen(name, kind)}>
-              <strong>{letters}</strong>
-              <span>
-                {seconds(timeMs)}, {tries === 0 ? "only drilled" : `${share(right, tries)} right`}
-                <small>
-                  Recall {seconds(recallMs)}, turning {seconds(turningMs)}
-                </small>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </>
+      {rows.length > 0 && (
+        <table className="statistics-rows statistics-pairs">
+          <thead>
+            <tr>
+              {["Pair", "Recall", "Turning", "Time", "Right"].map((name) => (
+                <th key={name}>{name}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ case: name, letters, tries, right, recallMs, turningMs, timeMs }) => (
+              <tr key={name}>
+                <td>
+                  <button type="button" onClick={() => onOpen(name, kind)}>
+                    {letters}
+                  </button>
+                </td>
+                <td>{timeText(recallMs)}</td>
+                <td>{timeText(turningMs)}</td>
+                <td>{timeText(timeMs)}</td>
+                <td>{share(right, tries)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }

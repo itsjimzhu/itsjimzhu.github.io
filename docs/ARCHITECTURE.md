@@ -286,6 +286,7 @@ What the screens take care of. Keep it so:
 `StatisticsPage` in `src/app/statistics/` reads what is saved, and needs no cube. All numbers are worked out in `numbers.ts`, and nothing new is saved. The screens in `src/ui/statistics/` only show them, with the parts of the algorithm screens and the pairs table of the solve's result.
 
 - The solves are read and shown first. Reading the attempts takes long when there are many: with 20,000 about 1.5 seconds on a slow phone.
+- The times of edges and corners in full solves come from `reviewSolve`. So `splits` works them out in short steps, only while Full is shown, and once for each solve per visit.
 - The schedule takes longer still, so it is worked out only when he asks for the weakest pairs.
 - A pair's own page is `LibraryPage` with `only`, over this page. So back leads to the list again, at its place.
 

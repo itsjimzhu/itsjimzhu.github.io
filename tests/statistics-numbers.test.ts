@@ -1,6 +1,6 @@
 // The numbers of the statistics page. All solves and attempts are made up.
 import { expect, test } from "vitest";
-import { averageOf, pairNumbers, solvesView } from "../src/app/statistics/numbers";
+import { averageOf, pairNumbers, solvesView, timesOf } from "../src/app/statistics/numbers";
 import type { Attempt, SavedSolve, Session } from "../src/storage/types";
 import { AB, BA, newAttempt, newSession, newSolve } from "./storage-helpers";
 
@@ -16,13 +16,36 @@ test("averages leave out the best and the worst, and a DNF is the worst", () => 
   expect(averageOf([null, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 12)).toBe(6.5);
 });
 
-test("the solves of one kind: best, success, and middle times of the solved ones", () => {
+test("best and rolling: the single, the average of 5 and of 12", () => {
+  const all = (...times: (number | null)[]) => timesOf(times).map(({ best, rolling }) => [best, rolling]);
+  const none = [null, null];
+  expect(all()).toEqual([none, none, none]);
+  // Too few for an average.
+  expect(all(40, 10, null, 30)).toEqual([[10, 40], none, none]);
+  expect(all(null, null)).toEqual([["DNF", "DNF"], none, none]);
+  // Newest first. By hand: 60 40 20 70 50 is 50, then 40 20 70 50 30 is 40, then 20 70 50 30 10 is 33.3.
+  expect(all(60, 40, 20, 70, 50, 30, 10)).toEqual([[10, 60], [100 / 3, 50], none]);
+  // One DNF is the worst: DNF 40 20 70 50 is 53.3, and 40 20 70 50 30 is 40.
+  expect(all(null, 40, 20, 70, 50, 30)).toEqual([[20, "DNF"], [40, 160 / 3], none]);
+  // Two in the last 5: DNF. The best is 30 20 40 60 50, 40.
+  expect(all(null, null, 30, 20, 40, 60, 50)).toEqual([[20, "DNF"], [40, "DNF"], none]);
+  expect(all(null, null, 1, 2, 3)).toEqual([[1, "DNF"], ["DNF", "DNF"], none]);
+  // The last 12 are 1 to 11 with a DNF, so 2 to 11. Before that 1 to 11 with a 0, so 1 to 10.
+  expect(all(null, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0)[2]).toEqual([5.5, 6.5]);
+});
+
+test("the solves of one kind, where the memo and the solve of a DNF are DNFs too", () => {
   const solve = (i: number, outcome: SavedSolve["outcome"], memoMs: number, solveMs: number): SavedSolve => ({ ...newSolve(), id: String(i), outcome, memoMs, solveMs });
-  const view = solvesView([solve(1, "solved", 30_004, 20_004), solve(2, "given-up", 1000, 1000), solve(3, "solved", 40_000, 30_000), solve(4, "solved", 50_000, 22_000), solve(5, "lost-track", 1000, 1000)]);
-  expect(view.rows.map(({ totalMs }) => totalMs)).toEqual([50_000, null, 70_000, 72_000, null]);
-  expect(view).toMatchObject({ bestMs: 50_000, averageOf5: "DNF", averageOf12: null, solved: 3, memoMs: 40_000, solveMs: 22_000 });
-  expect(view.latest).toEqual([null, 72_000, 70_000, null, 50_000]);
-  expect(solvesView([])).toMatchObject({ bestMs: null, averageOf5: null, solved: 0, memoMs: null });
+  const solves = [solve(6, "solved", 30_004, 20_004), solve(5, "given-up", 1000, 1000), solve(4, "solved", 40_000, 30_000), solve(3, "solved", 50_000, 22_000), solve(2, "solved", 45_000, 25_000), solve(1, "lost-track", 1000, 1000)];
+  const view = solvesView(solves);
+  expect(view.rows.map(({ totalMs, memoMs, averageOf5, averageOf12 }) => [totalMs, memoMs, averageOf5, averageOf12])).toEqual([
+    [50_000, 30_000, (70_000 + 72_000 + 70_000) / 3, null], [null, 1000, "DNF", null], [70_000, 40_000, null, null], [72_000, 50_000, null, null], [70_000, 45_000, null, null], [null, 1000, null, null],
+  ]);
+  expect(view.total.slice(0, 2)).toEqual([{ best: 50_000, rolling: 50_000 }, { best: 212_000 / 3, rolling: 212_000 / 3 }]);
+  expect(view.memo.slice(0, 2)).toEqual([{ best: 30_000, rolling: 30_000 }, { best: 45_000, rolling: 45_000 }]);
+  expect(view.solve.slice(0, 2)).toEqual([{ best: 20_000, rolling: 20_000 }, { best: 77_000 / 3, rolling: 77_000 / 3 }]);
+  expect(view.solved).toBe(4);
+  expect(view.latest).toEqual([null, 70_000, 72_000, 70_000, null, 50_000]);
 });
 
 const usual = newSession();

@@ -170,7 +170,7 @@ export function Pairs({ pairs, onSave }: { pairs: readonly PairTime[]; onSave: (
         <thead>
           <tr>
             <th>Pair</th>
-            <th>Gap before</th>
+            <th>Recog</th>
             <th>Time</th>
           </tr>
         </thead>

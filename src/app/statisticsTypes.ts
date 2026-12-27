@@ -13,25 +13,29 @@ export interface SolveRow {
   totalMs: number | null;
   memoMs: number | null;
   solveMs: number | null;
+  /** Of the solves up to this one. */
+  averageOf5: Average;
+  averageOf12: Average;
 }
 
 /** An average can be a DNF. Null if there are too few solves. */
 export type Average = number | "DNF" | null;
 
+/** Of the single, the average of 5 and that of 12. */
+export type Times = readonly { best: Average; rolling: Average }[];
+export type Splits = Record<PieceKind, Times>;
+
 /** The solves of one kind. */
 export interface SolvesView {
   /** Newest first. */
   rows: readonly SolveRow[];
-  /** Of all of them. */
-  bestMs: number | null;
-  averageOf5: Average;
-  averageOf12: Average;
-  /** The last ones, oldest first, null for a DNF. The rest here is about these. */
+  total: Times;
+  /** For these a DNF is a DNF too. */
+  memo: Times;
+  solve: Times;
+  /** The last ones, oldest first, null for a DNF. */
   latest: readonly (number | null)[];
   solved: number;
-  /** The middle ones, of those that were solved. */
-  memoMs: number | null;
-  solveMs: number | null;
 }
 
 /** One solve, as on its result screen. */
@@ -81,6 +85,8 @@ export interface PairsView {
 
 export interface StatisticsView {
   solves: Record<SolveKind, SolvesView>;
+  /** The edges and the corners of the full solves. It takes long, so it works in short steps. Null if it was stopped. */
+  splits(stop: AbortSignal): Promise<Splits | null>;
   /** Null until they are read. */
   pairs: Record<PieceKind, PairsView> | null;
 }

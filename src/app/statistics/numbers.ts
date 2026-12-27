@@ -3,9 +3,9 @@ import type { SavedSolve, Session, Attempt } from "../../storage/types";
 import { executionOf, isSpeedDrill, middle, recallOf, verdictOf } from "../../training/results";
 import { DAY, RULES } from "../../training/schedule";
 import { hundredths } from "../solving/controller";
-import type { Average, PairStats, SolveRow, SolvesView, WeekView } from "../statisticsTypes";
+import type { Average, PairStats, SolvesView, Times, WeekView } from "../statisticsTypes";
 
-/** How many of the last solves the line and the middle times are about. */
+/** How many of the last solves the line is about. */
 const LATEST_SOLVES = 50;
 /** How many of a pair's last tries and times say how he does now. */
 const LATEST_TRIES = 10;
@@ -18,25 +18,32 @@ export function averageOf(times: readonly (number | null)[], count: number): Ave
   return mean === Infinity ? "DNF" : mean;
 }
 
+/** For each solve the average of those up to it. */
+const averagesOf = (times: readonly (number | null)[], count: number) => times.map((_, i) => averageOf(times.slice(i, i + count), count));
+
+/** `times` are newest first, null for a DNF. */
+export function timesOf(times: readonly (number | null)[]): Times {
+  return [times.map((ms) => ms ?? "DNF"), averagesOf(times, 5), averagesOf(times, 12)].map((all) => {
+    const counted = all.filter((ms) => typeof ms === "number");
+    return { best: counted.length ? Math.min(...counted) : all.includes("DNF") ? "DNF" : null, rolling: all[0] ?? null };
+  });
+}
+
 /** `solves` are of one kind, newest first. */
 export function solvesView(solves: readonly SavedSolve[]): SolvesView {
-  const rows = solves.map(({ id, startedAt, outcome, ...times }): SolveRow => {
+  const timed = solves.map(({ id, startedAt, outcome, ...times }) => {
     const [memoMs, solveMs] = [hundredths(times.memoMs), hundredths(times.solveMs)];
     return { id, startedAt, memoMs, solveMs, totalMs: outcome === "solved" && memoMs !== null && solveMs !== null ? memoMs + solveMs : null };
   });
-  const totals = rows.map(({ totalMs }) => totalMs);
-  const timed = totals.filter((ms) => ms !== null);
-  const latest = rows.slice(0, LATEST_SOLVES);
-  const solved = latest.filter(({ totalMs }) => totalMs !== null);
+  const totals = timed.map(({ totalMs }) => totalMs);
+  const [fives, twelves] = [averagesOf(totals, 5), averagesOf(totals, 12)];
   return {
-    rows,
-    bestMs: timed.length ? Math.min(...timed) : null,
-    averageOf5: averageOf(totals, 5),
-    averageOf12: averageOf(totals, 12),
-    latest: latest.map(({ totalMs }) => totalMs).reverse(),
-    solved: solved.length,
-    memoMs: middle(solved.map(({ memoMs }) => memoMs)),
-    solveMs: middle(solved.map(({ solveMs }) => solveMs)),
+    rows: timed.map((row, i) => ({ ...row, averageOf5: fives[i], averageOf12: twelves[i] })),
+    total: timesOf(totals),
+    memo: timesOf(timed.map(({ totalMs, memoMs }) => (totalMs === null ? null : memoMs))),
+    solve: timesOf(timed.map(({ totalMs, solveMs }) => (totalMs === null ? null : solveMs))),
+    latest: totals.slice(0, LATEST_SOLVES).reverse(),
+    solved: totals.filter((ms) => ms !== null).length,
   };
 }
 
