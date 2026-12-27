@@ -21,6 +21,12 @@ export const speedTime = (record: AttemptRecord) => executionOf({ ...record, hin
 
 const mean = (times: readonly number[]) => (times.length === 0 ? null : times.reduce((sum, ms) => sum + ms, 0) / times.length);
 
+/** As the WCA does it: without the best and the worst of the last five. */
+function averageOf5(times: readonly number[]): number | null {
+  const lastFive = times.slice(-5).sort((a, b) => a - b);
+  return lastFive.length < 5 ? null : mean(lastFive.slice(1, 4));
+}
+
 /** `algorithm` is the one that is shown, or null if it has no notation. */
 export function speedOf(letters: string, records: readonly AttemptRecord[], algorithm: ParsedAlg | null, hold: Hold): SpeedView {
   const done = records.filter(({ outcome }) => outcome === "correct" || outcome === "incorrect");
@@ -32,7 +38,7 @@ export function speedOf(letters: string, records: readonly AttemptRecord[], algo
     tries: done.map((record) => ({ ms: speedTime(record), right: record.outcome === "correct" })),
     lastMs: times.at(-1) ?? null,
     bestMs: times.length === 0 ? null : Math.min(...times),
-    lastFiveMs: times.length < 5 ? null : mean(times.slice(-5)),
+    lastFiveMs: averageOf5(times),
     averageMs: mean(times),
     pause: pauses.at(-1) ?? null,
     usualPause: usualOf(pauses),

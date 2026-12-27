@@ -1,4 +1,4 @@
-import { memo, useMemo, useState, type ReactNode } from "react";
+import { memo, useDeferredValue, useMemo, useState, type ReactNode } from "react";
 import type { Average, OpenedSolve, PairOrder, PairsView, PieceKind, SolveKind, SolveRow, SolvesView, StatisticsView, WeekView } from "../../app/statisticsTypes";
 import { useDoubleTapGuard } from "../lab/taps";
 import { LeavingProvider, useBack, useGoHome, type LibraryExit } from "../library/leaving";
@@ -230,7 +230,7 @@ function Solve({ row, kind, openSolve, onDelete, onBack }: SolveProps) {
           <h3>Scramble</h3>
           <p className="statistics-scramble">{scramble.join(" ")}</p>
           {!fromSolved && <p className="lab-small">The cube was not solved before this scramble, so from a solved cube it leads to something else.</p>}
-          {pairs.length > 0 && <Pairs pairs={pairs} />}
+          {pairs.length > 0 && <Pairs pairs={pairs} onSave={() => {}} />}
         </section>
       }
       dock={
@@ -275,7 +275,10 @@ interface PairsPartProps {
 }
 
 function PairsPart({ pairs, order, onOrder, kind, onOpen }: PairsPartProps) {
-  const rows = useMemo(() => pairs.list(order), [pairs, order]);
+  // "Weakest" can take seconds, so the tap shows first.
+  const listed = useDeferredValue(order);
+  const rows = useMemo(() => pairs.list(listed), [pairs, listed]);
+  const isWorking = listed !== order;
   const lines: [string, (week: WeekView) => string][] = [
     [`Known, of ${pairs.all}`, ({ known }) => String(known)],
     ["Right at the first try", ({ right, firsts }) => share(right, firsts)],
@@ -308,8 +311,9 @@ function PairsPart({ pairs, order, onOrder, kind, onOpen }: PairsPartProps) {
       <p className="lab-small">Known: right from memory at least once. First try: after 8 hours without that pair. Speed drills count only for turning.</p>
       <Choices label="Order" options={ORDERS} value={order} onChoose={onOrder} />
       <p className="lab-small">{ORDER_WORDS[order]} Each pair shows its last 10 tries.</p>
-      {rows.length === 0 && <p>No pairs here.</p>}
-      <ul className="statistics-rows">
+      {isWorking && <p role="status">One moment…</p>}
+      {!isWorking && rows.length === 0 && <p>No pairs here.</p>}
+      <ul className="statistics-rows" hidden={isWorking}>
         {rows.map(({ case: name, letters, tries, right, recallMs, turningMs, timeMs }) => (
           <li key={name}>
             <button type="button" onClick={() => onOpen(name, kind)}>

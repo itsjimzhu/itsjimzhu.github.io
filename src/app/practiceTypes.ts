@@ -187,7 +187,7 @@ export interface SpeedView {
   /** These are of those with a time. */
   lastMs: number | null;
   bestMs: number | null;
-  /** The mean of the last five. Null until there are five. */
+  /** Of the last five, without the best and the worst. Null until there are five. */
   lastFiveMs: number | null;
   averageMs: number | null;
   /** In the last one with a time. Null if he did not pause. */

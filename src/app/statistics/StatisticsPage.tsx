@@ -108,7 +108,9 @@ function openedSolve({ cube, lettering }: Basics, solve: SavedSolve): OpenedSolv
   const start = parseFacelets(cube, startFacelets);
   const pairs = start.ok ? findPairs(cube, { start: start.state, turns: moves, moveMs }, { ...settings, lettering }) : [];
   return {
-    outcome, memoMs: hundredths(memoMs), solveMs: hundredths(solveMs), pairs,
+    outcome, memoMs: hundredths(memoMs), solveMs: hundredths(solveMs),
+    // New algorithms are only offered right after a solve.
+    pairs: pairs.map(({ letters, turningMs, gapMs }) => ({ letters, turningMs, gapMs, fresh: null })),
     scramble: scramble.map((move) => moveAsHeld(move, settings.hold)),
     fromSolved: scrambleStart === SOLVED_FACELETS,
   };
