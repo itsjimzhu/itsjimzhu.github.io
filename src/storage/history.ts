@@ -61,6 +61,18 @@ export async function addSolve(db: IDBDatabase, given: Omit<SavedSolve, "id">): 
   return solve;
 }
 
+/** Newest first. */
+export async function listSolves(db: IDBDatabase): Promise<SavedSolve[]> {
+  const solves = await transact(db, "readonly", ["solves"], (tx) => done<SavedSolve[]>(tx.objectStore("solves").index("startedAt").getAll()));
+  return solves.reverse();
+}
+
+export async function deleteSolve(db: IDBDatabase, id: string): Promise<void> {
+  await transact(db, "readwrite", ["solves"], (tx) => {
+    tx.objectStore("solves").delete(id);
+  });
+}
+
 /** Oldest first. */
 export function listSessions(db: IDBDatabase): Promise<Session[]> {
   return transact(db, "readonly", ["sessions"], (tx) => done(tx.objectStore("sessions").index("startedAt").getAll()));

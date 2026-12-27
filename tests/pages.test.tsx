@@ -7,11 +7,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "../src/app/App";
 import * as browser from "../src/app/browser";
 import { detailHere, usePages } from "../src/app/pages";
-import { Shared } from "../src/app/shared";
+import { Shared, STORAGE_SLOW_MS } from "../src/app/shared";
 import { TAB_KEY } from "../src/app/TimerPage";
 import { loadCube } from "../src/cube/state";
 import { declineBuiltIn } from "../src/storage/builtIn";
-import { DATABASE_NAME, StorageError, openDatabase } from "../src/storage/database";
+import { DATABASE_NAME, STEPS, openDatabase } from "../src/storage/database";
 import { FakeBluetooth } from "./fake-browser";
 import { FAKE_MAC, FakeGanCube } from "./fake-gan-cube";
 import { drawHeld, picture } from "./picture-kit";
@@ -193,7 +193,7 @@ describe("getting to a page and back", () => {
     show();
     await home();
     await ready("practice");
-    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["#", "#algorithms", "#add", "#lab", "#algorithms/settings", "./mollerz.html", "#algorithms"]);
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["#", "#statistics", "#algorithms", "#add", "#lab", "#algorithms/settings", "./mollerz.html", "#algorithms"]);
     const menu = () => screen.getByRole("navigation", { name: "Menu" });
     for (const [name, arrived] of [["Algorithms", () => ready("algorithms")], ["Add an algorithm", () => ready("add")], ["Lab", lab], ["Settings", () => screen.findByRole("heading", { level: 1, name: "Settings" })]] as const) {
       tap("Menu");
@@ -652,6 +652,70 @@ describe("the saved data", () => {
     await waitFor(() => button("Disconnect"));
   });
 
+  test("in use by another tab that does not answer: says what to do on each page, and goes on by itself", async () => {
+    // Made up: the database as the version before this one left it, in a tab that never lets go.
+    globalThis.indexedDB = new IDBFactory();
+    const old = await openDatabase({ steps: STEPS.slice(0, 1) });
+    await declineBuiltIn(old);
+    old.onversionchange = null;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    render(<App />);
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    await pass(STORAGE_SLOW_MS - 100);
+    screen.getByText("Opening your saved data…");
+    expect(screen.queryByText(/still open in another tab/)).toBeNull();
+    await pass(200);
+    expect(screen.getByText(/still open in another tab/).closest("[role=alert]")).not.toBeNull();
+    screen.getByText(/Do not clear the site's data/);
+    tap("Alg training");
+    screen.getByText(/still open in another tab/);
+    vi.useRealTimers();
+    old.close();
+    await ready("practice");
+    expect(screen.queryByText(/still open in another tab/)).toBeNull();
+  });
+
+  test("a problem stays on the screen until he tries again, also on another page", async () => {
+    const open = vi.spyOn(indexedDB, "open").mockImplementationOnce(() => {
+      throw new DOMException("synthetic", "SecurityError");
+    });
+    render(<App />);
+    await screen.findByText(/not letting the app save data/);
+    tap("Alg training");
+    await pause(50);
+    screen.getByText(/not letting the app save data/);
+    expect(open).toHaveBeenCalledTimes(1);
+    tap("Try again");
+    await ready("practice");
+  });
+
+  test("is let go before the browser freezes the tab, and opened again after, but not in a round or with unsaved work", async () => {
+    history.replaceState(null, "", "/#algorithms");
+    render(<App />);
+    await ready("algorithms");
+    const close = vi.spyOn(IDBDatabase.prototype, "close");
+    const tell = (name: string) => act(async () => void document.dispatchEvent(new Event(name)));
+    const unsaved = (event: Event) => event.preventDefault();
+    window.addEventListener("beforeunload", unsaved);
+    await tell("freeze");
+    window.removeEventListener("beforeunload", unsaved);
+    expect(close).not.toHaveBeenCalled();
+    await tell("freeze");
+    expect(close).toHaveBeenCalledTimes(1);
+    await tell("resume");
+    await ready("algorithms");
+
+    const shared = new Shared();
+    const stop = shared.followFreezing();
+    shared.needDatabase();
+    await waitFor(() => expect(shared.getState().db).not.toBeNull());
+    shared.inRound = true;
+    await tell("freeze");
+    expect(shared.getState().db).not.toBeNull();
+    stop();
+    shared.close();
+  });
+
   test("asks for a reload if it belongs to a newer version", async () => {
     await new Promise<void>((resolve) => {
       const request = indexedDB.open(DATABASE_NAME, 99);
@@ -679,7 +743,7 @@ describe("the saved data", () => {
       await new Promise<void>((resolve, reject) => {
         const request = indexedDB.open(DATABASE_NAME, 99);
         request.onsuccess = () => (request.result.close(), resolve());
-        request.onblocked = () => reject(new StorageError("blocked"));
+        request.onblocked = () => reject(new Error("blocked"));
       });
     });
     await screen.findByText(/connection to the saved data was closed/);

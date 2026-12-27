@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 import { loadCube } from "../../cube/state";
 import { askToKeepData } from "../../storage/database";
-import { LibraryScreens } from "../../ui/library/LibraryScreens";
+import { LibraryScreens, type OnlyPair } from "../../ui/library/LibraryScreens";
 import { detailOf } from "../adding/wanted";
 import { detailHere } from "../pages";
 import type { DatabaseParts, PageExit } from "../page";
 import { saveFile } from "../saveFile";
 import { Library } from "./controller";
 
-/** Algorithms, sheet import, settings and backups. It needs no cube. */
-export function LibraryPage({ db, leave, leaveAnyway, goTo, beforeLeave }: DatabaseParts & PageExit) {
+/** Algorithms, sheet import, settings and backups. It needs no cube. With `only` it is the page of one pair, over another page. */
+export function LibraryPage({ db, leave, leaveAnyway, goTo, beforeLeave, only }: DatabaseParts & PageExit & { only?: OnlyPair }) {
   const [library, setLibrary] = useState<Library | null>(null);
   const [failed, setFailed] = useState(false);
   const [opensWith] = useState<"settings" | "algorithms">(() => (detailHere() === "settings" ? "settings" : "algorithms"));
@@ -49,7 +49,7 @@ export function LibraryPage({ db, leave, leaveAnyway, goTo, beforeLeave }: Datab
   if (library) {
     const addOnCube = (name: string | null) => goTo("add", name === null ? undefined : detailOf(name));
     const speedDrill = (name: string) => goTo("practice", `${detailOf(name)}/speed`);
-    return <LibraryScreens library={library} leaveAnyway={leaveAnyway} beforeLeave={beforeLeave} addOnCube={addOnCube} speedDrill={speedDrill} opensWith={opensWith} />;
+    return <LibraryScreens library={library} leaveAnyway={leaveAnyway} beforeLeave={beforeLeave} addOnCube={addOnCube} speedDrill={speedDrill} opensWith={opensWith} only={only} />;
   }
   return (
     <main>

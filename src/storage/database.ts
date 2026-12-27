@@ -35,7 +35,8 @@ export const STEPS: readonly UpgradeStep[] = [
 
 const MESSAGES = {
   unavailable: "This browser is not letting the app save data. Private windows and blocked site data can cause this.",
-  blocked: "Another tab is using an older version of the app. Close the app's other tabs, then try again.",
+  unreadable:
+    "The browser could not open your saved data. Close the browser completely and open it again, or restart the device. Do not clear the site's data: that deletes your history.",
   "newer-version": "The saved data belongs to a newer version of the app. Reload the page to update.",
   "upgrade-failed": "The saved data could not be updated for this version of the app. It has been left as it was.",
   full: "There is no space left to save this. Nothing was changed.",
@@ -76,7 +77,11 @@ export interface OpenOptions {
   onClosed?: () => void;
 }
 
-/** Rejects with a `StorageError`. */
+/**
+ * Rejects with a `StorageError`. While another tab has an older version open it waits, however
+ * long that takes, and goes on by itself. A tab that the browser has frozen does not even
+ * answer, so "blocked" may never come: go by the time instead.
+ */
 export function openDatabase({ name = DATABASE_NAME, steps = STEPS, onClosed }: OpenOptions = {}): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     let request: IDBOpenDBRequest;
@@ -90,7 +95,6 @@ export function openDatabase({ name = DATABASE_NAME, steps = STEPS, onClosed }: 
 
     let upgrading = false;
     let stepError: unknown;
-    let gaveUp = false;
 
     request.onupgradeneeded = ({ oldVersion }) => {
       upgrading = true;
@@ -102,21 +106,13 @@ export function openDatabase({ name = DATABASE_NAME, steps = STEPS, onClosed }: 
         transaction.abort();
       }
     };
-    request.onblocked = () => {
-      gaveUp = true;
-      reject(new StorageError("blocked"));
-    };
     request.onerror = () => {
       const error = stepError ?? request.error;
       if (nameOf(error) === "VersionError") reject(new StorageError("newer-version", error));
-      else reject(toStorageError(error, upgrading ? "upgrade-failed" : "unavailable"));
+      else reject(toStorageError(error, upgrading ? "upgrade-failed" : nameOf(error) === "UnknownError" ? "unreadable" : "unavailable"));
     };
     request.onsuccess = () => {
       const db = request.result;
-      if (gaveUp) {
-        db.close();
-        return;
-      }
       // Otherwise this tab would block the upgrade in another.
       db.onversionchange = () => {
         db.close();

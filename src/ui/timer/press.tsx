@@ -3,7 +3,7 @@ import { DOUBLE_TAP_MS } from "../lab/taps";
 
 const TYPING = "input, textarea, select, [contenteditable]";
 /** What a tap in the middle can be meant for instead. */
-const OTHER = "a, button:not(.timer-press), input, textarea, select, summary, label";
+const OTHER = "a, button:not(.timer-press), input, textarea, select, summary, label, .timer-new";
 
 /** In CSS pixels. Farther is a drag, such as turning the cube, and not a tap. */
 const DRAG = 10;

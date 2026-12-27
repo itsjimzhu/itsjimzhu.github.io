@@ -134,24 +134,47 @@ describe("a solve", () => {
 describe("the pairs of a solve", () => {
   test.each([
     ["edges", 5, 0],
-    ["corners", 0, 5],
-    ["full", 5, 5],
-  ])("%s: each is named and timed, five times", (_, edges, corners) => {
+    ["corners", 0, 3],
+    ["full", 5, 3],
+  ])("%s: each is named and timed, with pauses and without, five times", (_, edges, corners) => {
     const next = random(edges * 10 + corners);
     for (let i = 0; i < 5; i++) {
-      const done = solutionOf([...pick("edge", edges, next), ...pick("corner", corners, next)]);
+      const done = solutionOf([...traced("edge", edges, next), ...traced("corner", corners, next)]);
       expectParts(done, partsOf(done, 90, 700));
+      // Where one ends can then be unclear.
+      expect(partsOf(done, 90, 100).map(({ pair }) => pair)).toEqual(done.algs.map(({ pair }) => pair));
     }
   });
 
   test("an algorithm that begins with another pair is still one pair", () => {
-    const names = ["UFR>UBL>LDB", "UFR>UFL>UBR", "UFR>FDR>LUF"];
+    const names = ["UFR>UBL>LDB", "UFR>UFL>UBR", "UFR>FDR>RDB"];
     const done = solutionOf(names.map((name) => set.find((each) => each.case === name)!));
     expectParts(done, partsOf(done, 90, 700));
   });
 
+  test("two pairs that share a letter are two, not the one cycle that they are together", () => {
+    const done = solutionOf(["UFR>UBL>LDB", "UFR>LDB>RDF"].map((name) => set.find((each) => each.case === name)!));
+    for (const between of [700, 100]) expect(partsOf(done, 90, between).map(({ pair }) => pair)).toEqual(done.algs.map(({ pair }) => pair));
+  });
+
+  test("a hesitation inside an algorithm, where it could be two pairs, and none before it", () => {
+    const done = solutionOf(["UFR>UBL>LDB", "UFR>UFL>UBR"].map((name) => set.find((each) => each.case === name)!));
+    const { algs, target, turns } = done;
+    const second = turns.findIndex(({ alg }) => alg === 1);
+    const moveMs = turns.map((_, i) => i * 90 + (i >= second + 8 ? 400 : 0));
+    const parts = findPairs(cube, { start: target, turns: turns.map(({ turn }) => turn), moveMs }, OPTIONS);
+    expect(parts.map(({ pair, home }) => ({ pair, home }))).toEqual(algs.map(({ pair }) => ({ pair, home: 2 })));
+  });
+
+  test("a wrong pair keeps its name, and so do the others", () => {
+    const [first, wrong, last] = ["UFR>UBL>LDB", "UFR>UBR>FDR", "UFR>RDB>UFL"].map((name) => algOf(set.find((each) => each.case === name)!));
+    const right = solutionOf([first, algOf(set.find((each) => each.case === "UFR>FDR>UBR")!), last]);
+    const did = { ...solutionOf([first, wrong, last]), target: right.target };
+    expect(partsOf(did, 90, 700).map(({ pair }) => pair)).toEqual([first, wrong, last].map(({ pair }) => pair));
+  });
+
   test("a twist between two pairs is Other", () => {
-    const [before, after] = ["UFR>DFR>LDB", "UFR>RDF>BDL"].map((name) => algOf(set.find((each) => each.case === name)!));
+    const [before, after] = ["UFR>DFR>LDB", "UFR>UBL>RDB"].map((name) => algOf(set.find((each) => each.case === name)!));
     // Twists UFR and UFL.
     const twist = { pair: null, text: "[U': [R' D' R D R' D' R, U]]" };
     const done = solutionOf([before, twist, after]);
@@ -180,10 +203,32 @@ const pick = (kind: BuiltIn["kind"], count: number, next: () => number): BuiltIn
   return Array.from({ length: count }, () => some[Math.floor(next() * some.length)]);
 };
 
+/** As in a real solve: no piece twice, so each pair solves two. */
+function traced(kind: BuiltIn["kind"], count: number, next: () => number): BuiltIn[] {
+  const pieces = (name: string) => name.split(">").slice(1).map((s) => [...s].sort().join(""));
+  const used = new Set<string>();
+  return Array.from({ length: count }, () => {
+    const [one] = pick(kind, 1000, next).filter((each) => pieces(each.case).every((piece) => !used.has(piece)));
+    for (const piece of pieces(one.case)) used.add(piece);
+    return one;
+  });
+}
+
+/** Turns that meet and cancel are not done, as in U U', and three of one are one the other way. */
+function asDone(turns: QuarterTurn[]): QuarterTurn[] {
+  const done: QuarterTurn[] = [];
+  for (const turn of turns) {
+    if (done.at(-1) === invertMove(turn)) done.pop();
+    else if (done.at(-1) === turn && done.at(-2) === turn) done.splice(-2, 2, invertMove(turn) as QuarterTurn);
+    else done.push(turn);
+  }
+  return done;
+}
+
 /** The state that these algorithms solve, and their turns as the cube reports them. */
 function solutionOf(items: (BuiltIn | Alg)[]): Solution {
   const algs = items.map((item) => ("case" in item ? algOf(item) : item));
-  const turns = algs.flatMap(({ text }, alg) => turnsOf(text, HOLD).map((turn) => ({ turn, alg })));
+  const turns = algs.flatMap(({ text }, alg) => asDone(turnsOf(text, HOLD)).map((turn) => ({ turn, alg })));
   const target = applyMoves(solvedState(cube), turns.map(({ turn }) => invertMove(turn)).reverse());
   return { algs, target, turns };
 }
@@ -202,7 +247,7 @@ function expectParts({ algs, turns }: Solution, parts: SolvePart[]) {
       const from = turns.findIndex((each) => each.alg === alg);
       const count = turns.filter((each) => each.alg === alg).length;
       return {
-        pair, letters: pair && pairLetters(lettering, pair), from, to: from + count,
+        pair, letters: pair && pairLetters(lettering, pair), home: pair ? 2 : 0, from, to: from + count,
         turningMs: (count - 1) * 90, gapMs: alg === 0 ? null : 700,
       };
     }),

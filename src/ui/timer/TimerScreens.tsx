@@ -7,9 +7,10 @@ import "../lab/lab.css";
 import "./timer.css";
 
 export type Tab = "solve" | "algs";
-type MenuPage = "algorithms" | "add" | "lab";
+type MenuPage = "statistics" | "algorithms" | "add" | "lab";
 
 const LINKS: readonly [text: string, page: MenuPage, detail?: string][] = [
+  ["Statistics", "statistics"],
   ["Algorithms", "algorithms"],
   ["Add an algorithm", "add"],
   ["Lab", "lab"],

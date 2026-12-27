@@ -44,7 +44,7 @@ solving the cube. (Handover)
   - All pages share one set of colours, type and buttons, in `src/look.css`. There is no dark theme. (Default)
 - The timer page is the default page. At the top it has Edges, Corners and Full, and a switch to alg training. Everything else is in the sidebar. (Confirmed)
   - The switch has two tabs, Solve and Alg training. The app opens on Solve the first time, and after that on what was used last in that browser. (Default)
-  - The sidebar has Algorithms, Add an algorithm, Lab, Settings and Mollerz memberships. On a phone a menu button opens it. Statistics is added when it exists. (Default)
+  - The sidebar has Statistics, Algorithms, Add an algorithm, Lab, Settings and Mollerz memberships. On a phone a menu button opens it. (Default)
   - During a round only the round is on the screen: the last result, the cube, the letters, and Show, Skip, Retry and Stop. (Default)
   - The deployment check is at the bottom of the Lab. (Default)
   - The cube on it is static for now, and the user can turn it to the angle they prefer. (Confirmed) It is dragged with a finger or the mouse, the angle is remembered in that browser, and Reset, shown only when it is turned, puts it back. It changes only the picture, and a drag never counts as a tap. (Default)
@@ -137,17 +137,24 @@ solving the cube. (Handover)
 
 ### More ways to practise
 
-Requested by the owner, in the order in which they are built. Spoken pairs, timed solves and the speed drill exist.
+Requested by the owner, in the order in which they are built. Spoken pairs, timed solves, the speed drill and statistics exist.
 - Spoken pairs: the app says the two letters of each new pair, and "DNF" for a mistake, and nothing else. (Confirmed)
   - It is a switch on the practice setup screen, off at first and remembered in that browser. It is hidden if the browser cannot speak. (Default)
   - A new message cuts off the old one. The recall starts when the pair is shown, as without speech. (Default)
 - Speed drill: one pair several times in a row, with each time, the best, and where the user pauses. (Confirmed)
   - It starts from a pair's page and goes on until the user stops it, with a tap, the spacebar or Stop. The algorithm is shown all the time, and nothing is spoken. (Default)
-  - The time is the turning time. The average is the plain mean of the last five. Wrong tries and those with a false start have no time. (Default)
+  - The time is the turning time. The average of 5 is the WCA one: the last five without the best and the worst. Wrong tries and those with a false start have no time. (Default)
   - The longest pause of each try is marked in the algorithm with its length. At the end the app says where it was in most tries. (Default)
   - The tries are saved, but count for nothing in spaced review, right or wrong. Nor do they make a pair missed or slow. (Default)
 - Comparing algorithms: two or more for a pair, and which is faster for the user. (Confirmed)
 - History and statistics. (Confirmed)
+  - One page, Statistics, with two parts: Solves and Pairs. (Default)
+  - Solves, for Edges, Corners or Full: the best, the average of 5 and of 12, and for the last 50 the share solved, the middle memo and solve times, and a line of the times. (Default)
+  - An average leaves out the best and the worst, as the WCA does. A DNF counts as the worst, so with two the average is a DNF. A solve that lost track of the cube is a DNF too. (Default)
+  - All solves are listed, newest first. One opens with its scramble and pairs, and can be deleted after a question. (Default)
+  - Pairs, for corners or edges: how many are known, the share right at the first try, and the middle recall and turning times, for the last 7 days and the 7 before. Known means right from memory at least once. A first try is one after 8 hours without that pair, also of a new pair. (Default)
+  - The pairs that were tried are listed by slowest, most missed or weakest, from the last 10 tries of each. A tap opens the pair's own page. (Default)
+  - Speed drills count only for turning times. (Default)
 - Corners-only and edges-only solves: a scramble to a state with only those unsolved, then the solution is timed. (Confirmed)
   - The scramble starts from the cube's present state, so the cube need not be solved first. There is no parity, but twisted or flipped pieces can come up. (Default)
   - The clock stops when the cube is solved. The memo, each commutator and the gaps between them are timed. (Default)
@@ -156,13 +163,19 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
   - Stop, Escape or back ends it as a DNF, also in the memo. The pairs that were done are shown. So does a lost connection. (Default)
   - Turns that fit no pair are called "Other", such as a twist, a flip, parity or a mistake. (Default)
   - Every solve is saved, also a DNF, and is in the backup. The pairs are worked out again from its turns. (Default)
+  - The pairs are recognised whatever algorithms the user knows, and without pauses. No algorithm sheet is needed. (Confirmed)
+  - If the cube ends solved, pairs that bring pieces home count for more than pauses. After a mistake only the turns and the pauses decide. (Default)
+  - Two pairs in a row that share a letter are together one cycle. A stretch of more than 16 turns that can be cut into two whole pairs is therefore two, and one of more than 30 turns is never a single pair. (Default)
+  - An algorithm that is new for its pair is offered under that pair in the result, with a notation, its time and Save. (Confirmed)
+  - It is saved beside the others and does not become the main one, unless the pair has none. Nothing is saved by itself, and the offers are gone with the next scramble. (Default)
+  - It is not offered if a turn was taken back at once, if the pair brought no piece home, or if no commutator notation is found for it. (Default)
   - Without a cube the page only offers to connect one. (Default)
 - Full blind solve review: memo and execution, the commutators done with their times, and where a failed solve went wrong. (Confirmed)
 - No syncing between devices for now. (Confirmed)
 
 ### Built-in algorithms
 - The owner's 818 checked algorithms are the app's defaults: 378 for corners from UFR and 440 for edges from UF. So practice works at once, without importing anything. (Confirmed)
-- If nothing was ever saved, they are put in by themselves, in one step, when Practice, Algorithms or Add an algorithm is first opened, and the app says so in one line. (Default)
+- If nothing was ever saved, they are put in by themselves, in one step, when Practice, Algorithms or Add an algorithm is first opened, and the app says so in one line. After a first solve they are put in without a message. (Default)
 - They never overwrite, repeat or bring back anything. What was edited stays, and what was deleted stays deleted, also after an update of the app. (Confirmed)
 - If there are algorithms or attempts already, the set is only offered. It fills pairs that have none, or adds alternatives beside the user's own, which stay the main ones. (Default)
 - They are only for the buffers UF and UFR. With another buffer the app says so and does not add that kind. Other letters make no difference. (Default)
@@ -233,3 +246,6 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
 - 2026-12-27: Confirmed: the look is inspired by csTimer, design B in light, with words plus orange and blue. The timer page is the default page, with Edges, Corners and Full, a switch to alg training, and everything else in the sidebar. The spacebar or a tap starts, and the cube does the timing. Defaults added for the tabs until solves exist, the round, and the cube on that page.
 - 2026-12-27: Timed solves exist for Edges, Corners and Full, and the app opens on Solve. Defaults added for the scramble, giving up, saving and the page without a cube. Backups have a new version, and older ones still load. Confirmed: the cube on the timer page is static for now, and can be turned by the user.
 - 2026-12-27: The speed drill exists. Defaults added for its start and stop, its times, the pauses, and that it counts for nothing in spaced review.
+- 2026-12-27: Statistics exist. Defaults added for the two parts, the averages, the two weeks and the order of the pairs.
+- 2026-12-27: Confirmed: pairs in a solve are recognised without an algorithm sheet, and new algorithms are offered after it. Defaults added for how pairs are told apart, and for when an algorithm is offered and how it is saved.
+- 2026-12-27: Defaults added: two pairs that share a letter are told apart, and an algorithm without a commutator notation is not offered. The speed drill's average of 5 is now the WCA one.

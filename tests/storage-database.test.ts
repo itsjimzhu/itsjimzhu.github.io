@@ -81,16 +81,18 @@ describe("upgrades", () => {
     expect(await codeOf(listAttempts(old))).toBe("closed");
   });
 
-  test("say when another tab is in the way, and do not stay open afterwards", async () => {
+  test("wait for another tab that is in the way, and go on by themselves", async () => {
+    const attempt = await withOneAttempt();
     const old = await open();
     old.onversionchange = null;
-    expect(await codeOf(open("test", { steps: [...STEPS, addNote] }))).toBe("blocked");
+    const opened = vi.fn();
+    const opening = open("test", { steps: [...STEPS, addNote] }).then((db) => (opened(), db));
+    await new Promise((done) => setTimeout(done, 50));
+    expect(opened).not.toHaveBeenCalled();
     old.close();
-    const db = await open("test", { steps: [...STEPS, addNote] });
+    const db = await opening;
     expect(db.version).toBe(3);
-    db.close();
-    // The attempt that gave up still finished in the end. Had it stayed open, it would block this.
-    expect((await open("test", { steps: [...STEPS, addNote, () => {}] })).version).toBe(4);
+    expect(await listAttempts(db)).toEqual([{ ...attempt, madeUp: 1 }]);
   });
 
   test("say so when the user clears the site's data", async () => {
@@ -116,6 +118,10 @@ describe("clear errors", () => {
       },
     });
     expect(await codeOf(openDatabase())).toBe("unavailable");
+    // As Chrome does when it cannot open the files on the disk.
+    const request = { error: new DOMException("made up", "UnknownError"), onerror: () => {} };
+    vi.stubGlobal("indexedDB", { open: () => (queueMicrotask(() => request.onerror()), request) });
+    expect(await codeOf(openDatabase())).toBe("unreadable");
     vi.unstubAllGlobals();
   });
 

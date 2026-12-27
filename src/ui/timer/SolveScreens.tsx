@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { isRunning, type PairTime, type ResultView, type SolveKind, type SolvingController, type SolvingState } from "../../app/solvingTypes";
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { isRunning, type NewAlgorithm, type PairTime, type ResultView, type SolveKind, type SolvingController, type SolvingState } from "../../app/solvingTypes";
 import type { LabController } from "../../app/types";
 import { useDoubleTapGuard } from "../lab/taps";
 import { useLab } from "../lab/useLab";
@@ -51,7 +51,7 @@ export function SolveScreens({ solving, lab, blocked, onConnect }: SolveScreensP
       )}
       {!needsCube && (
         <main className={`timer-stage ${result ? "timer-result" : "timer-solve"}`} data-running={isRunning(state)} data-press={canPress || undefined} data-pressed={canPress && pressed}>
-          {result ? <Result result={result} pressed={pressed} /> : <Solve state={state} lab={lab} pressed={pressed} giveUp={actions.giveUp} />}
+          {result ? <Result result={result} pressed={pressed} onSave={actions.saveNew} /> : <Solve state={state} lab={lab} pressed={pressed} giveUp={actions.giveUp} />}
         </main>
       )}
     </div>
@@ -110,7 +110,7 @@ function Solve({ state, lab, pressed, giveUp }: { state: SolvingState; lab: LabC
   );
 }
 
-function Result({ result, pressed }: { result: ResultView; pressed: boolean }) {
+function Result({ result, pressed, onSave }: { result: ResultView; pressed: boolean; onSave: (index: number) => void }) {
   const { outcome, memoMs, solveMs, pairs } = result;
   return (
     <>
@@ -122,12 +122,12 @@ function Result({ result, pressed }: { result: ResultView; pressed: boolean }) {
         {outcome === "lost-track" && <p>! Some turns did not arrive, so the pairs are not known.</p>}
         <PressHint pressed={pressed} text="Tap or press space: next scramble" />
       </div>
-      {pairs.length > 0 && <Pairs pairs={pairs} />}
+      {pairs.length > 0 && <Pairs pairs={pairs} onSave={onSave} />}
     </>
   );
 }
 
-function Pairs({ pairs }: { pairs: readonly PairTime[] }) {
+export function Pairs({ pairs, onSave }: { pairs: readonly PairTime[]; onSave: (index: number) => void }) {
   return (
     <div className="timer-pairs">
       <table>
@@ -139,16 +139,40 @@ function Pairs({ pairs }: { pairs: readonly PairTime[] }) {
           </tr>
         </thead>
         <tbody>
-          {pairs.map(({ letters, gapMs, turningMs }, i) => (
-            <tr key={i}>
-              <td>{letters ?? "Other"}</td>
-              <td>{timeText(gapMs)}</td>
-              <td>{timeText(turningMs)}</td>
-            </tr>
+          {pairs.map(({ letters, gapMs, turningMs, fresh }, i) => (
+            <Fragment key={i}>
+              <tr>
+                <td>{letters ?? "Other"}</td>
+                <td>{timeText(gapMs)}</td>
+                <td>{timeText(turningMs)}</td>
+              </tr>
+              {fresh && <New letters={letters!} turningMs={turningMs} fresh={fresh} onSave={() => onSave(i)} />}
+            </Fragment>
           ))}
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** Offers an algorithm that he has not saved for this pair. */
+function New({ letters, turningMs, fresh: { text, status }, onSave }: { letters: string; turningMs: number | null; fresh: NewAlgorithm; onSave: () => void }) {
+  return (
+    <tr className="timer-new">
+      <td colSpan={3}>
+        <div>
+          <p role="status">
+            <b>{status === "saved" ? `✓ Saved for ${letters}` : `New for ${letters}`}</b>, {timeText(turningMs)}
+            <span>{text ?? "One moment…"}</span>
+          </p>
+          {status !== "saved" && (
+            <button type="button" aria-label={`Save for ${letters}`} disabled={!text || status === "saving"} onClick={onSave}>
+              Save
+            </button>
+          )}
+        </div>
+      </td>
+    </tr>
   );
 }
 
@@ -176,7 +200,7 @@ function Time({ ms }: { ms: number }) {
 }
 
 /** 83450 becomes "1:23.45". */
-function timeText(ms: number | null): string {
+export function timeText(ms: number | null): string {
   if (ms === null) return "–";
   const all = Math.round(ms / 10);
   const [minutes, rest] = [Math.floor(all / 6000), ((all % 6000) / 100).toFixed(2)];

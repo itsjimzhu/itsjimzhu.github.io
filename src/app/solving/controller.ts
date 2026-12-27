@@ -1,12 +1,16 @@
 /** Timed solves behind their screen: joins src/solves/ to the cube, the solver and the saved data. */
 import type { Lettering } from "../../algs/lettering";
 import { turnAsHeld } from "../../algs/view";
-import type { OuterMove, QuarterTurn } from "../../cube/moves";
-import { toFacelets, type CubeState, type KPuzzle } from "../../cube/state";
+import { invertMove, type OuterMove, type QuarterTurn } from "../../cube/moves";
+import { applyMoves, toFacelets, type CubeState, type KPuzzle } from "../../cube/state";
 import type { Tracking } from "../../device/tracker";
-import { findPairs } from "../../solves/pairs";
+import { reviewTake, toSave, type Offer } from "../../learn/review";
+import { suggestNotation } from "../../learn/suggest";
+import { findPairs, type SolvePart } from "../../solves/pairs";
 import { makeScramble, randomTarget } from "../../solves/scramble";
 import { createSolve, step, type Solve, type SolveInput } from "../../solves/solve";
+import { addAlgorithm, listAlgorithms } from "../../storage/algorithms";
+import { firstUse } from "../../storage/builtIn";
 import { StorageError, askToKeepData } from "../../storage/database";
 import { addSolve } from "../../storage/history";
 import { readSettings } from "../../storage/settings";
@@ -14,7 +18,7 @@ import { SOLVE_KINDS, type SavedSolve, type Settings } from "../../storage/types
 import type { CubeNews, Following, SmartCubeLab } from "../lab";
 import { letteringOf } from "../practice/controller";
 import { recall, remember } from "../remembered";
-import { isRunning, type ResultView, type SolveKind, type SolvingActions, type SolvingController, type SolvingState } from "../solvingTypes";
+import { isRunning, type NewAlgorithm, type ResultView, type SolveKind, type SolvingActions, type SolvingController, type SolvingState } from "../solvingTypes";
 
 export const KIND_KEY = "smart-cube-trainer:solve";
 /** How often to ask the cube to confirm the last turns before giving up on them. */
@@ -36,6 +40,9 @@ interface Run {
   startedAt: string;
   simulated: boolean;
   result: ResultView | null;
+  parts: SolvePart[];
+  /** The new algorithms, by the place of their pair in the result. */
+  offers: Map<number, Offer>;
 }
 
 export class Solving implements SolvingController {
@@ -73,6 +80,7 @@ export class Solving implements SolvingController {
       giveUp: () => {
         if (isRunning(this.#state)) this.#input(this.#run!, { type: "give-up", nowMs: options.now() });
       },
+      saveNew: (index) => void this.#saveNew(this.#run!, index),
     };
     void this.#open();
   }
@@ -111,7 +119,7 @@ export class Solving implements SolvingController {
     if (!this.#saved) return this.#set({ kind });
     const { cube } = this.#options;
     const solve = createSolve({ cube, kind, target: randomTarget(cube, kind), tracking: this.#tracking });
-    const run: Run = { solve, startedAt: "", simulated: false, result: null };
+    const run: Run = { solve, startedAt: "", simulated: false, result: null, parts: [], offers: new Map() };
     this.#run = run;
     this.#set({ problem: null });
     this.#show();
@@ -162,18 +170,19 @@ export class Solving implements SolvingController {
   }
 
   async #end(run: Run): Promise<void> {
-    run.result = this.#resultOf(run.solve);
+    run.result = this.#resultOf(run);
     this.#ending.add(run);
     const isOpen = () => run.solve.result!.outcome !== "lost-track" && !run.solve.result!.confirmed;
     for (let i = 0; i < ASK_TIMES && isOpen(); i++) await this.#options.lab.confirmNow();
     if (isOpen()) {
       const none = { outcome: "lost-track", moves: [], moveMs: [], moveTiming: null, spanMs: null } as const;
       run.solve = { ...run.solve, phase: "given-up", result: { ...run.solve.result!, ...none, moves: [], moveMs: [] } };
-      run.result = this.#resultOf(run.solve);
+      run.result = this.#resultOf(run);
       this.#show();
     }
     this.#ending.delete(run);
     this.#letGo();
+    void this.#findNew(run);
     try {
       await addSolve(this.#options.db, this.#recordOf(run));
     } catch (error) {
@@ -201,11 +210,66 @@ export class Solving implements SolvingController {
     };
   }
 
-  #resultOf({ target, result }: Solve): ResultView {
+  #resultOf(run: Run): ResultView {
+    const { target, result } = run.solve;
     const { outcome, memoMs, spanMs, moves, moveMs } = result!;
     const { settings, lettering } = this.#saved!;
-    const parts = findPairs(this.#options.cube, { start: target, turns: moves.map(({ move }) => move), moveMs }, { ...settings, lettering });
-    return { outcome, memoMs: hundredths(memoMs), solveMs: hundredths(spanMs), pairs: parts.map(({ letters, turningMs, gapMs }) => ({ letters, turningMs, gapMs })) };
+    run.parts = findPairs(this.#options.cube, { start: target, turns: moves.map(({ move }) => move), moveMs }, { ...settings, lettering });
+    return { outcome, memoMs: hundredths(memoMs), solveMs: hundredths(spanMs), pairs: run.parts.map(({ letters, turningMs, gapMs }) => ({ letters, turningMs, gapMs, fresh: null })) };
+  }
+
+  /** Offers the algorithms that he has not saved for their pair, each with a notation. */
+  async #findNew(run: Run): Promise<void> {
+    const { db, cube } = this.#options;
+    const { target, result } = run.solve;
+    const { settings } = this.#saved!;
+    try {
+      // Before he saves one, because the built-in ones only go into an empty list.
+      await firstUse(db);
+      const saved = await listAlgorithms(db);
+      const turns = result!.moves.map(({ move }) => move);
+      run.parts.forEach(({ home, from, to }, index) => {
+        const isUndone = turns.slice(from + 1, to).some((turn, i) => turn === invertMove(turns[from + i]));
+        if (home === 0 || isUndone) return;
+        const start = applyMoves(target, turns.slice(0, from));
+        const take = { moves: result!.moves.slice(from, to), start, end: applyMoves(start, turns.slice(from, to)), hold: settings.hold };
+        const { offer } = reviewTake(cube, take, settings, saved);
+        if (!offer || offer.sameTurns.length > 0) return;
+        run.offers.set(index, offer);
+        this.#setNew(run, index, { text: null, status: "new" });
+      });
+      for (const [index, offer] of run.offers) {
+        if (this.#closed || run !== this.#run) return;
+        const found = await suggestNotation(cube, offer);
+        const [best] = found!.list;
+        // Plain turns mean that it is no commutator, so it is hardly one algorithm.
+        this.#setNew(run, index, best.source === "turns" ? null : { text: best.text, status: "new" });
+      }
+    } catch (error) {
+      if (run === this.#run) this.#set({ problem: wordsFor(error) });
+    }
+  }
+
+  #setNew(run: Run, index: number, fresh: NewAlgorithm | null): void {
+    run.result = { ...run.result!, pairs: run.result!.pairs.map((pair, i) => (i === index ? { ...pair, fresh } : pair)) };
+    this.#show();
+  }
+
+  async #saveNew(run: Run, index: number): Promise<void> {
+    const { db, cube } = this.#options;
+    const fresh = run.result?.pairs[index].fresh;
+    if (!fresh?.text || fresh.status !== "new") return;
+    this.#set({ problem: null });
+    this.#setNew(run, index, { ...fresh, status: "saving" });
+    let problem: string | null = null;
+    try {
+      const added = await addAlgorithm(db, cube, toSave(cube, run.offers.get(index)!, fresh.text));
+      if (!added.ok) problem = added.message;
+    } catch (error) {
+      problem = wordsFor(error);
+    }
+    this.#setNew(run, index, { ...fresh, status: problem ? "new" : "saved" });
+    if (problem) this.#set({ problem: `This algorithm is not saved. ${problem}` });
   }
 
   #show(): void {
@@ -235,9 +299,9 @@ export class Solving implements SolvingController {
   }
 }
 
-const hundredths = (ms: number | null) => (ms === null ? null : Math.round(ms / 10) * 10);
+export const hundredths = (ms: number | null) => (ms === null ? null : Math.round(ms / 10) * 10);
 
-const moveAsHeld = (move: OuterMove, hold: Settings["hold"]): string =>
+export const moveAsHeld = (move: OuterMove, hold: Settings["hold"]): string =>
   move.endsWith("2") ? `${turnAsHeld(move[0] as QuarterTurn, hold)}2` : turnAsHeld(move as QuarterTurn, hold);
 
 const wordsFor = (error: unknown) => (error instanceof StorageError ? error : new StorageError("failed")).message;

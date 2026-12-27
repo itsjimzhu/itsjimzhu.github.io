@@ -13,6 +13,7 @@ import { TAB_KEY } from "../src/app/TimerPage";
 import { invertMove, type QuarterTurn } from "../src/cube/moves";
 import { applyMoves, loadCube, solvedState, toFacelets } from "../src/cube/state";
 import * as scrambles from "../src/solves/scramble";
+import { listAlgorithms } from "../src/storage/algorithms";
 import { loadBuiltIn } from "../src/storage/builtIn";
 import { openDatabase, transact, done } from "../src/storage/database";
 import type { SavedSolve } from "../src/storage/types";
@@ -27,7 +28,7 @@ vi.setConfig({ testTimeout: 30_000 });
 const HIS: Hold = { top: "U", front: "L" };
 const puzzle = await loadCube();
 const set = await loadBuiltIn();
-const PAIRS = [["UFR>DFR>LDB", "VT"], ["UFR>RDF>BDL", "LO"]] as const;
+const PAIRS = [["UFR>DFR>LDB", "VT"], ["UFR>UBR>DFL", "BU"]] as const;
 const algs = PAIRS.map(([name]) => turnsOf(set.find((each) => each.case === name)!.text, HIS));
 const target = applyMoves(solvedState(puzzle), algs.flat().map(invertMove).reverse());
 
@@ -151,6 +152,37 @@ test.each([
   giveUp();
   await waitFor(() => expect(number()).toBe("DNF"));
   await waitFor(async () => expect((await saved()).filter(({ moves }) => moves.length === 0)).toMatchObject([{ outcome: "given-up", solveMs: null }]));
+});
+
+test("a new algorithm is offered, and saved once beside the others; a known one is not offered", async () => {
+  await connected();
+  await scrambled();
+  await space();
+  await pause(300);
+  // The second pair with the opposite pair's algorithm backwards, which nobody has saved.
+  const opposite = turnsOf(set.find((each) => each.case === "UFR>DFL>UBR")!.text, HIS);
+  for (const move of [...algs[0], ...opposite.map(invertMove).reverse()]) await turn(move as QuarterTurn);
+  const save = await screen.findByRole("button", { name: "Save for BU" });
+  await waitFor(() => expect(save).toHaveProperty("disabled", false));
+  expect(screen.queryByRole("button", { name: "Save for VT" })).toBeNull();
+  const offer = save.closest("tr")!;
+  expect(offer.textContent).toMatch(/^New for BU, \d\.\d\d\[.+\]Save$/);
+  const notation = offer.querySelector("span")!.textContent;
+  await pause(550);
+  // Beside the button is not a tap for the next scramble.
+  fireEvent.click(offer);
+  fireEvent.click(save);
+  fireEvent.click(save);
+  await waitFor(() => expect(offer.textContent).toMatch(/^✓ Saved for BU/));
+  expect(screen.queryByRole("button", { name: "Save for BU" })).toBeNull();
+  const db = await openDatabase();
+  const all = await listAlgorithms(db);
+  db.close();
+  expect(all).toHaveLength(set.length + 1);
+  expect(all.filter((each) => each.case === "UFR>UBR>DFL").map(({ source, isMain, text }) => ({ source, isMain, text })).sort((a, b) => Number(b.isMain) - Number(a.isMain))).toEqual([
+    { source: "built-in", isMain: true, text: set.find((each) => each.case === "UFR>UBR>DFL")!.text },
+    { source: "cube", isMain: false, text: notation },
+  ]);
 });
 
 test("with the cube connection open, space presses the button that has the focus, and starts nothing behind it on either tab", async () => {

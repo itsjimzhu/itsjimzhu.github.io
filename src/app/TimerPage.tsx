@@ -22,6 +22,10 @@ export function TimerPage({ shared, pages, tab, onTab }: TimerPageProps) {
   const { page, open, leaveAnyway, arrivedHomeAt } = pages;
   const { cube } = useSyncExternalStore(shared.subscribe, shared.getState);
   const [inRound, setInRound] = useState(false);
+  useEffect(() => {
+    shared.inRound = inRound;
+    return () => void (shared.inRound = false);
+  }, [shared, inRound]);
   const isAlgs = tab === "algs" || page === "practice";
   const menuOpen = page === "menu";
   const cubeOpen = page === "cube";
