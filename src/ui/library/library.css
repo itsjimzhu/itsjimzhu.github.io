@@ -54,6 +54,9 @@
 .library .library-card { display: grid; gap: 0.5rem; padding: 0.75rem; overflow-wrap: anywhere; background: var(--page); border: 1px solid var(--line); border-radius: var(--corner); }
 .library .library-card[data-main="true"] { border: 3px solid var(--go); }
 .library-card > button { justify-self: start; padding-inline: 1rem; }
+.library .lab-panel > .library-pick { align-self: stretch; padding-block: 0.6rem; font-weight: 400; text-align: left; }
+.library-pick[aria-pressed="true"] { color: var(--on-go); background: var(--go); border-color: var(--go); }
+.library-pick[aria-pressed="true"]::before { content: "✓ "; }
 .library-cells p { margin-bottom: 0.5rem; }
 .library-cells .library-card { content-visibility: auto; contain-intrinsic-size: auto 110px; }
 .library-cells .library-card p { margin: 0; }

@@ -148,7 +148,7 @@ solving the cube. (Handover)
 
 ### More ways to practise
 
-Requested by the owner, in the order in which they are built. Spoken pairs, timed solves, the speed drill and statistics exist.
+Requested by the owner, in the order in which they are built. Spoken pairs, timed solves, the speed drill, statistics and comparing algorithms exist.
 - Spoken pairs: the app says the two letters of each new pair, and "DNF" for a mistake, and nothing else. (Confirmed)
   - It is a switch on the practice setup screen, off at first and remembered in that browser. It is hidden if the browser cannot speak. (Default)
   - A new message cuts off the old one. The recall starts when the pair is shown, as without speech. (Default)
@@ -158,6 +158,11 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
   - The longest pause of each try is marked in the algorithm with its length. At the end the app says where it was in most tries. (Default)
   - The tries are saved, but count for nothing in spaced review, right or wrong. Nor do they make a pair missed or slow. (Default)
 - Comparing algorithms: two or more for a pair, and which is faster for the user. (Confirmed)
+  - It starts from the page of a pair with two or more algorithms. Of more than two, the user picks two. (Default)
+  - It is a speed drill with the two, called A and B, in turn. After a try without a time the same one comes again. A try counts for the one whose turns were done, and for neither if they are other turns. (Default)
+  - For each it shows the tries with a time, the best, the average without the best and the worst, and the longest pause. (Default)
+  - It says which is faster, and by how much, from 5 tries of each. If the difference is smaller than the spread of the times, which is the larger of the two standard deviations, it is "Too close to tell yet". (Default)
+  - At the end the faster one can be made the main one. Nothing changes by itself. The tries count for nothing in spaced review, but a new main algorithm starts its pair again, as always. (Default)
 - History and statistics. (Confirmed)
   - One page, Statistics, with two parts: Solves and Pairs. (Default)
   - Solves, for Edges, Corners or Full: the best, the average of 5 and of 12, and for the last 50 the share solved, the middle memo and solve times, and a line of the times. (Default)
@@ -262,3 +267,4 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
 - 2026-12-27: Defaults added: two pairs that share a letter are told apart, and an algorithm without a commutator notation is not offered. The speed drill's average of 5 is now the WCA one.
 - 2026-12-28: Confirmed: the solving orientation can be changed on the home page, for example by turning a cube, before the app is shared with others. Scrambles are done in it, not in the WCA orientation. Defaults added for the line above the scramble, the chooser, the question on a first visit and the angle of the picture after a change.
 - 2026-12-28: Confirmed: a choice between the owner's letters, Speffz and sticker names. Defaults added for the choices in Settings, finding pairs, sheets and speech.
+- 2026-12-28: Comparing algorithms exists. Defaults added for taking turns, which one a try counts for, when one is called faster, and making it the main one.

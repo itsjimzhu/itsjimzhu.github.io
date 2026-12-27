@@ -60,7 +60,7 @@ export function PracticeScreens({ practice, lab, asking, stay, leaveAnyway }: Pr
         )}
         {status === "ready" && stage === "setup" && <SetupScreen state={state} actions={practice.actions} lab={lab} start={start} pressed={pressed} />}
         {stage === "drill" && <DrillScreen drill={state.drill} problem={state.problem} saving={state.saving} actions={practice.actions} lab={lab} pressed={pressed} />}
-        {stage === "end" && <EndScreen end={state.end} saving={state.saving} actions={practice.actions} />}
+        {stage === "end" && <EndScreen end={state.end} mainId={state.mainId} problem={state.problem} saving={state.saving} actions={practice.actions} />}
       </div>
       {asking && (
         <div className="lab-backdrop practice-bottom" onKeyDown={(event) => event.key === "Escape" && stay()}>

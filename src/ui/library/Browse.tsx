@@ -18,7 +18,7 @@ interface BrowseProps {
   bar: ReactNode;
   tabs: ReactNode;
   addOnCube: (name: string | null) => void;
-  speedDrill: (name: string) => void;
+  speedDrill: (name: string, compare?: readonly string[]) => void;
   only?: OnlyPair;
 }
 

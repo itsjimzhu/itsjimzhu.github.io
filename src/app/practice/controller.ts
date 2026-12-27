@@ -5,7 +5,7 @@
 import { readLettering, type Lettering } from "../../algs/lettering";
 import type { KPuzzle } from "../../cube/state";
 import type { Clock } from "../../device/simulated";
-import { listAlgorithms } from "../../storage/algorithms";
+import { listAlgorithms, setMainAlgorithm } from "../../storage/algorithms";
 import { BUILT_IN_BUFFERS, firstUse, type FirstUse } from "../../storage/builtIn";
 import { StorageError } from "../../storage/database";
 import { listAttempts, listSessions } from "../../storage/history";
@@ -39,6 +39,8 @@ export interface PracticeOptions {
   only?: string | null;
   /** Whether he came for a speed drill with it. It starts by itself if a cube is connected. */
   speed?: boolean;
+  /** The ids of two of its algorithms, if that drill compares them. */
+  compare?: readonly string[] | null;
   /** Whether to put in the built-in algorithms if nothing was ever saved. Off in most tests. */
   builtIn: boolean;
 }
@@ -89,7 +91,7 @@ export class Practice implements PracticeController {
     this.#only = options.only ?? null;
     this.#lettering = letteringOf(this.#read);
     this.#state = {
-      status: "loading", trouble: null, stage: "setup", setup: this.#setup(false), drill: NO_DRILL, end: NO_END, saving: ALL_SAVED, problem: null,
+      status: "loading", trouble: null, stage: "setup", setup: this.#setup(false), drill: NO_DRILL, end: NO_END, saving: ALL_SAVED, problem: null, mainId: null,
     };
     this.actions = {
       refresh: () => void this.#refresh(),
@@ -123,9 +125,12 @@ export class Practice implements PracticeController {
       },
       practiseAgain: (which) => {
         const { again } = this.#state.end;
+        // Chosen again, because another algorithm may be the main one by now.
+        if (this.#drill?.round === "speed") return this.#start(this.#pick().chosen, "speed");
         const cases = this.#drill?.cases ?? [];
-        this.#start(which === "same" ? cases : cases.filter((each) => again.some((missed) => missed.case === each.case)), this.#drill?.round === "speed" ? "speed" : "free");
+        this.#start(which === "same" ? cases : cases.filter((each) => again.some((missed) => missed.case === each.case)));
       },
+      makeMain: (id) => void this.#makeMain(id),
       resume: () => {
         this.#connect();
         this.#drill?.resume();
@@ -230,12 +235,24 @@ export class Practice implements PracticeController {
     return this.#candidates[kind].find((each) => each.case === this.#only) ?? null;
   }
 
+  /** He came for a speed drill, and has not chosen anything else since. */
+  #isSpeed(kind: Choice["kind"]): boolean {
+    return this.#options.speed === true && this.#onlyIn(kind) !== null;
+  }
+
+  /** The two to compare, or null if he came for something else or one of them is gone. */
+  #compared(): Algorithm[] | null {
+    const two = (this.#options.compare ?? []).flatMap((id) => this.#algorithms.find((each) => each.id === id && each.case === this.#only) ?? []);
+    return two.length === 2 ? two : null;
+  }
+
   #pick(choice = this.#choice()): Picked {
     if (choice.which === "today") {
       const chosen = roundOf(this.#today(choice.kind));
       return { chosen, matching: chosen.length };
     }
-    const { besideInverse } = this.#remembered.options;
+    // A speed drill is one pair. With two it would count in the schedule.
+    const besideInverse = this.#remembered.options.besideInverse && !this.#isSpeed(choice.kind);
     return pick(this.#candidates[choice.kind], this.#past ?? new Map(), choice, besideInverse, this.#weakest(choice.kind));
   }
 
@@ -304,7 +321,8 @@ export class Practice implements PracticeController {
       timed: count(({ timeMs }) => timeMs !== null),
       chosen,
       only: this.#onlyIn(choice.kind),
-      speed: this.#options.speed === true && this.#onlyIn(choice.kind) !== null,
+      speed: this.#isSpeed(choice.kind),
+      compare: this.#compared() !== null,
       matching,
       fresh: past ? chosen.filter((each) => !past.get(each.case)?.everRight).length : 0,
       turned: chosen.filter((each) => this.#isTurned(each)).map(({ letters }) => letters),
@@ -373,6 +391,17 @@ export class Practice implements PracticeController {
     if (this.#state.stage === "setup") await this.#refresh();
   }
 
+  async #makeMain(id: string): Promise<void> {
+    this.#set({ problem: null });
+    try {
+      await setMainAlgorithm(this.#options.db, id);
+    } catch (error) {
+      if (!this.#closed) this.#set({ problem: error instanceof StorageError ? error.message : new StorageError("failed").message });
+      return;
+    }
+    if (!this.#closed) await this.#refresh();
+  }
+
   // Drilling
 
   /** Must run inside the click. */
@@ -396,6 +425,7 @@ export class Practice implements PracticeController {
     this.#drill = null;
     const drill = new Drill({
       db, cube, lab, clock, wallClock, app, seed, cases, round,
+      compare: round === "speed" ? this.#compared() : null,
       settings: this.#read.settings,
       training: this.#training(round),
       lettering: this.#lettering,
@@ -459,6 +489,7 @@ export class Practice implements PracticeController {
     this.#set({
       stage,
       drill: drill.view,
+      mainId: drill.round === "speed" ? (this.#algorithms.find((each) => each.isMain && each.case === drill.cases[0].case)?.id ?? null) : null,
       saving: keep(this.#state.saving, saving),
       ...(stage === "end" && { end: keep(end, { ...drill.end, again: sameChips(end.again, drill.end.again), after: this.#after }) }),
     });

@@ -4,8 +4,8 @@ import type { LabController } from "../../app/types";
 import { CubeConnection } from "../lab/CubeConnection";
 import { LiveCube } from "../timer/LiveCube";
 import { PressHint } from "../timer/press";
-import { Pause, Unsaved } from "./parts";
-import { aboutWords, feedbackWords, holdWords, many, seconds } from "./words";
+import { Compared, Pause, Unsaved } from "./parts";
+import { aboutWords, feedbackWords, holdWords, many, seconds, SIDES } from "./words";
 
 interface DrillScreenProps {
   drill: DrillView;
@@ -55,7 +55,7 @@ export function DrillScreen({ drill, problem, saving, actions, lab, pressed }: D
           <main className="practice-pair" data-press={prompt ? true : undefined} data-pressed={pressed}>
             <LiveCube lab={lab} hold={hold} />
             {speed ? (
-              prompt && <Times speed={speed} />
+              prompt && (speed.compare ? <DoNow side={SIDES[speed.compare.now]} text={prompt.algorithm!} /> : <Times speed={speed} />)
             ) : (
               <p className="practice-letters" data-long={isLong(prompt?.letters)} style={{ "--length": prompt?.letters.length } as CSSProperties} aria-live="polite">
                 {prompt?.letters}
@@ -80,6 +80,18 @@ export function DrillScreen({ drill, problem, saving, actions, lab, pressed }: D
       </footer>
       <h1 className="lab-hidden">Alg training, {holdWords(hold)}</h1>
     </>
+  );
+}
+
+/** The algorithm to do now, of the two that are compared. */
+function DoNow({ side, text }: { side: string; text: string }) {
+  return (
+    <div className="practice-speed practice-now" aria-live="polite">
+      <p>
+        Now <strong>{side}</strong>
+      </p>
+      <p className="practice-alg">{text}</p>
+    </div>
   );
 }
 
@@ -149,14 +161,14 @@ function About({ drill, saving }: { drill: DrillView; saving: SavingView }) {
       {words && <p>{words}</p>}
       {prompt?.shown && (
         <>
-          <p className="practice-alg">
+          {speed?.compare ? <Compared compare={speed.compare} /> : <p className="practice-alg">
             {speed && <strong className="practice-mark">{speed.letters}</strong>}
             {speed && " "}
             {prompt.algorithm ?? "There is nothing to show for this pair."}
-          </p>
+          </p>}
           {prompt.isTurns && <p>These are the turns that the cube reported.</p>}
           {prompt.turned && <p>! This leaves the whole cube turned. Turn it back afterwards.</p>}
-          {speed?.pause && <Pause {...speed.pause} title="Longest pause" />}
+          {speed?.pause && !speed.compare && <Pause {...speed.pause} title="Longest pause" />}
         </>
       )}
     </div>

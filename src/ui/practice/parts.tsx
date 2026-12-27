@@ -1,6 +1,6 @@
 import { Fragment } from "react";
-import type { PairChip, PauseView, PracticeActions, SavingView } from "../../app/practiceTypes";
-import { many, seconds } from "./words";
+import type { CompareView, PairChip, PauseView, PracticeActions, SavingView } from "../../app/practiceTypes";
+import { fasterWords, many, seconds, SIDES } from "./words";
 
 interface ChoiceButtonsProps<T extends string | number | boolean | null> {
   label: string;
@@ -43,6 +43,37 @@ export function Pause({ before, after, ms, isTurns, title }: PauseView & { title
       {title}: {before} <strong className="practice-mark">· {seconds(ms)} ·</strong> {after}
       {isTurns && " (as the cube reported it)"}
     </p>
+  );
+}
+
+/** The two algorithms beside each other, and which is faster. */
+export function Compared({ compare }: { compare: CompareView }) {
+  return (
+    <>
+      <p className="practice-hold">{fasterWords(compare)}</p>
+      <table className="lab-moves practice-compared">
+        <thead>
+          <tr>
+            <th scope="col"><span className="lab-hidden">Algorithm</span></th>
+            <th scope="col">Tries</th>
+            <th scope="col">Best</th>
+            <th scope="col">Average</th>
+            <th scope="col">Pause</th>
+          </tr>
+        </thead>
+        <tbody>
+          {compare.sides.map(({ id, tries, bestMs, averageMs, usualPause }, i) => (
+            <tr key={id}>
+              <th scope="row">{SIDES[i]}</th>
+              <td>{tries}</td>
+              <td>{seconds(bestMs)}</td>
+              <td>{seconds(averageMs)}</td>
+              <td>{seconds(usualPause?.ms ?? null)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   );
 }
 
