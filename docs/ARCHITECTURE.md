@@ -71,7 +71,8 @@ A cube's state and turns are by colour, whatever way it is held. Only the screen
 - `src/algs/view.ts` works out the stickers and the names of turns for a hold. Use it last, for showing. What it gives must never reach the tracker, a recording or saved data.
 - In the code and in JSON files the solving orientation is called `hold`. Every text for the user, and the CSV export, says "solving orientation" or "orientation".
 - The hold is the setting `hold`, for the whole app. A page that needs the database reads it there. The Lab takes `Shared.hold` (`src/app/hold.ts`), which also works without a database: then it gives the default and a `problem` to show. It gives no hold until the saved one is read, so that nothing is drawn in a wrong one.
-- `LiveCube` is the cube of the home page. It never follows the gyro. How far it was dragged is in `localStorage` too, and is only for its `CubeMotion`.
+- `LiveCube` is the cube of the home page. It never follows the gyro. How far it was dragged is in `localStorage` too, with the hold it was dragged in, and is only for its `CubeMotion`. With another hold it does not count.
+- `ChoosingMotion` in `motion.ts` is for choosing a hold: there a drag turns the cube itself, and it settles in the nearest hold. `src/ui/timer/Orientation.tsx` uses it on the home page.
 - Which picture was chosen, and whether it follows the gyro, is in `localStorage` (`look.ts`), because it is about this browser.
 - The sticker colours are in `src/ui/cube/cube.css` as `--sticker-U` and so on, one set for the whole app. They are matched to a GAN stickerless cube. `tests/cube-picture.test.tsx` has the least difference that they must keep, also for red-green colour blindness.
 

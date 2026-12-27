@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 // Timed solves on the home page, in the whole app with the real solver. The cube, its address and the solves are made up.
-import { act, cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { IDBFactory } from "fake-indexeddb";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Hold } from "../src/algs/hold";
-import { turnAsReported } from "../src/algs/view";
+import { stickersAsHeld, turnAsHeld, turnAsReported } from "../src/algs/view";
 import { App } from "../src/app/App";
 import { KIND_KEY } from "../src/app/solving/controller";
 import { TAB_KEY } from "../src/app/TimerPage";
@@ -16,6 +16,7 @@ import * as scrambles from "../src/solves/scramble";
 import { listAlgorithms } from "../src/storage/algorithms";
 import { loadBuiltIn } from "../src/storage/builtIn";
 import { openDatabase, transact, done } from "../src/storage/database";
+import { DEFAULT_SETTINGS, readSettings, saveSettings } from "../src/storage/settings";
 import type { SavedSolve } from "../src/storage/types";
 import { ANGLE_KEY } from "../src/ui/timer/LiveCube";
 import { FakeBluetooth } from "./fake-browser";
@@ -32,12 +33,23 @@ const PAIRS = [["UFR>DFR>LDB", "VT"], ["UFR>UBR>DFL", "BU"]] as const;
 const algs = PAIRS.map(([name]) => turnsOf(set.find((each) => each.case === name)!.text, HIS));
 const target = applyMoves(solvedState(puzzle), algs.flat().map(invertMove).reverse());
 
+const withData = async <T,>(use: (db: IDBDatabase) => Promise<T>): Promise<T> => {
+  const db = await openDatabase();
+  try {
+    return await use(db);
+  } finally {
+    db.close();
+  }
+};
+
 let cube: FakeGanCube;
-beforeEach(() => {
+beforeEach(async () => {
   history.pushState(null, "", "/");
   localStorage.clear();
   localStorage.setItem(KIND_KEY, "corners");
   globalThis.indexedDB = new IDBFactory();
+  // He has said that it is right, so he is not asked.
+  await withData((db) => saveSettings(db, { hold: HIS }, DEFAULT_SETTINGS));
   cube = new FakeGanCube(4, puzzle, { canListen: false });
   cube.connectMs = 5;
   cube.now = () => performance.now();
@@ -73,13 +85,13 @@ const turn = async (move: QuarterTurn, gap = 10) => {
 /** What the screen says to turn next. */
 const next = () => turnAsReported(number()[0] + (number().endsWith("'") ? "'" : "") as QuarterTurn, HIS);
 
-async function connected() {
+async function connected(then = "Next turn") {
   render(<StrictMode><App /></StrictMode>);
-  await waitFor(() => expect(words()).toBe("Connect cube"));
+  await waitFor(() => expect(words()).toMatch(/^Connect cube.*orange in front/));
   fireEvent.click(screen.getAllByRole("button", { name: "Connect cube" })[0]);
   fireEvent.change(await screen.findByRole("textbox", { name: "MAC address" }), { target: { value: FAKE_MAC } });
   fireEvent.click(screen.getByRole("button", { name: "Connect" }));
-  await waitFor(() => expect(words()).toContain("Next turn"));
+  await waitFor(() => expect(words()).toContain(then));
 }
 async function scrambled() {
   while (!words().includes("Tap or press space")) await turn(next());
@@ -220,6 +232,78 @@ test("with the cube connection open, space presses the button that has the focus
   expect(screen.getByText("Tap or press space")).toBeTruthy();
 });
 
+const GREEN: Hold = { top: "U", front: "F" };
+const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const change = () => press("Change the solving orientation");
+const scramble = () => [...document.querySelectorAll(".timer-turns > li")].map((each) => each.textContent!);
+const dragBy = (x: number, y: number) => {
+  const stage = document.querySelector(".cube-3d-stage")!;
+  fireEvent.pointerDown(stage, { clientX: 200, clientY: 200, buttons: 1, pointerId: 1 });
+  for (let i = 1; i <= 4; i++) fireEvent.pointerMove(stage, { clientX: 200 + (x * i) / 4, clientY: 200 + (y * i) / 4, buttons: 1, pointerId: 1 });
+  fireEvent.pointerUp(stage, { pointerId: 1 });
+};
+const chosen = () => withData(async (db) => { const { saved, settings } = await readSettings(db); return saved.includes("hold") ? settings.hold : null; });
+
+test("a first visit: the question comes before the scramble, once, and Cancel saves nothing", async () => {
+  globalThis.indexedDB = new IDBFactory();
+  await connected("Is this your solving orientation?");
+  expect(words()).toContain("White on top, orange in front");
+  expect(scramble()).toEqual([]);
+  await space();
+  press("Change");
+  // To the left, so that green comes from the right to the front.
+  dragBy(-100, 0);
+  expect(words()).toContain("White on top, green in front");
+  press("Cancel");
+  expect(words()).toContain("White on top, orange in front");
+  expect(await chosen()).toBeNull();
+  press("Yes");
+  await waitFor(() => expect(words()).toMatch(/^Scramble with White on top, orange in front.*Next turn$/));
+  expect(await chosen()).toEqual(HIS);
+  // Not in alg training either, and not after a reload.
+  press("Alg training");
+  await screen.findByRole("group", { name: "Corners or edges" });
+  expect(screen.queryByText(/Is this right/)).toBeNull();
+  press("Solve");
+  await waitFor(() => expect(words()).toContain("Next turn"));
+  cleanup();
+  render(<StrictMode><App /></StrictMode>);
+  await waitFor(() => expect(words()).toMatch(/^Connect cubeSolving orientation White on top/));
+});
+
+test("a change rewrites the same scramble, leaves the cube alone and forgets the picture's angle", async () => {
+  localStorage.setItem(ANGLE_KEY, JSON.stringify({ sideways: 80, down: 0 }));
+  await connected();
+  expect(screen.getByRole("button", { name: "Reset the cube's picture" })).toBeTruthy();
+  const [before, state] = [scramble(), cube.facelets];
+  change();
+  dragBy(-100, 0);
+  press("Cancel");
+  expect(scramble()).toEqual(before);
+  expect(await chosen()).toEqual(HIS);
+
+  change();
+  dragBy(-100, 0);
+  press("Use this");
+  await waitFor(() => expect(words()).toContain("Scramble with White on top, green in front"));
+  const rename = (turn: string) => turnAsHeld(turnAsReported(turn.replace("2", "") as QuarterTurn, HIS), GREEN) + (turn.endsWith("2") ? "2" : "");
+  expect(scramble()).toEqual(before.map(rename));
+  expect(scramble()).not.toEqual(before);
+  expect(cube.facelets).toBe(state);
+  expect(await chosen()).toEqual(GREEN);
+  expect(screen.queryByRole("button", { name: "Reset the cube's picture" })).toBeNull();
+  // The picture is of the same cube, now with green in front.
+  expect([...document.querySelectorAll<HTMLElement>("[data-sticker]")].map((each) => each.dataset.colour)).toEqual(stickersAsHeld(state, GREEN));
+
+  // By the colours. What was on top comes to the front if the front goes to the top.
+  change();
+  const onTop = (name: string) => fireEvent.click(within(screen.getByRole("group", { name: "On top" })).getByRole("button", { name }));
+  onTop("Yellow");
+  expect(words()).toContain("Yellow on top, green in front");
+  onTop("Green");
+  expect(words()).toContain("Green on top, yellow in front");
+});
+
 test("the cube is turned by dragging, which starts nothing and is remembered, and Reset puts it back", async () => {
   await connected();
   await scrambled();
@@ -238,7 +322,7 @@ test("the cube is turned by dragging, which starts nothing and is remembered, an
   expect(words()).toContain("Tap or press space");
   const turned = angle();
   expect(turned).not.toBe(usual);
-  expect(JSON.parse(localStorage.getItem(ANGLE_KEY)!)).toEqual({ sideways: 80, down: 0 });
+  expect(JSON.parse(localStorage.getItem(ANGLE_KEY)!)).toEqual({ sideways: 80, down: 0, ...HIS });
   // It is the same cube on the other tab.
   fireEvent.click(screen.getByRole("button", { name: "Alg training" }));
   await screen.findByRole("group", { name: "Corners or edges" });

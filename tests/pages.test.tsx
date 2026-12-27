@@ -179,7 +179,7 @@ describe("getting to a page and back", () => {
     show();
     await home();
     expect(button("Solve").getAttribute("aria-pressed")).toBe("true");
-    await waitFor(() => expect(document.querySelector("main")!.textContent).toBe("Connect cube"));
+    await waitFor(() => expect(document.querySelector("main")!.textContent).toMatch(/^Connect cube/));
     expect(screen.queryByRole("button", { name: "Edges" })).toBeNull();
     tap("Alg training");
     await ready("practice");

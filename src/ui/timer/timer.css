@@ -40,7 +40,12 @@
 .timer-solving { display: flex; flex-direction: column; }
 .timer-solving > .lab-warn { margin: var(--gap) var(--edge) 0; }
 .timer .timer-connect > button { min-height: 4rem; padding: 0 2rem; font-size: var(--title); }
-.timer .timer-turns { flex: none; display: flex; flex-wrap: wrap; justify-content: center; min-height: 5.6rem; align-content: center; font-size: 1.25rem; font-weight: 600; }
+/* The solving orientation, in one box with the scramble that is done in it. */
+.timer-scramble { flex: none; width: 100%; max-width: 44rem; }
+.timer-orientation { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); width: 100%; max-width: 30rem; margin: 0 auto; text-align: left; }
+.timer-orientation span { display: block; font-size: var(--small); color: var(--quiet); }
+.lab .timer-orientation > button { flex: none; min-height: 3rem; padding: 0 0.8rem; color: var(--go); }
+.timer .timer-turns { display: flex; flex-wrap: wrap; justify-content: center; min-height: 5.6rem; align-content: center; font-size: 1.25rem; font-weight: 600; }
 .timer .timer-turns > li { padding: 0.05rem 0.35rem; border: 2px solid transparent; border-radius: var(--corner); }
 .timer .timer-turns > [data-done="true"] { font-weight: 400; color: var(--quiet); }
 .timer .timer-turns > [aria-current] { color: var(--on-go); background: var(--go); border-color: var(--go); }
@@ -53,6 +58,17 @@
 .timer .timer-word { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
 .lab .timer-under > .timer-stop { min-height: 3rem; padding: 0 1.5rem; }
 .lab.timer-solving button.timer-press { font-size: var(--title); font-weight: 700; color: var(--ink); }
+
+/* The question and the chooser. The buttons stay on the screen while the rest scrolls. */
+.timer-orient { flex: 1; justify-content: safe center; gap: var(--gap); overflow-y: auto; }
+.timer-orient > * { flex: none; }
+/* While it is dragged, a corner can reach a little out of its place. */
+.timer .timer-orient .cube-3d-stage { font-size: clamp(34px, min(15cqw, 6.2cqh), 74px); overflow: visible; }
+.timer-orient[data-ask="true"] .cube-3d { pointer-events: none; }
+.timer .timer-orient[data-ask="true"] .cube-3d-stage { font-size: clamp(34px, min(17cqw, 9cqh), 90px); }
+.timer-orient > :is(.timer-colours, .lab-actions) { width: 100%; max-width: 30rem; }
+.timer-colours { display: grid; gap: var(--gap); text-align: left; }
+.timer-orient > .lab-actions { position: sticky; z-index: 1; bottom: calc(-1 * var(--gap)); padding: var(--gap) 0; background: var(--page); }
 
 /* How it went: the total, and the pairs under it, or beside it on a wide screen. */
 .timer-result { flex: 1; }
@@ -97,6 +113,8 @@
   .timer .lab-screen[data-stage="setup"] { display: flex; }
   .timer-setup > .lab-panel { border: 0; }
   .timer .timer-turns { min-height: 0; }
+  .timer-scramble { display: flex; align-items: center; gap: 1rem; max-width: none; }
+  .timer-scramble > .timer-orientation { flex: none; width: auto; }
   .timer-result { flex-direction: row; gap: 1rem; }
   .practice-pair > .timer-reset { display: none; }
 }
@@ -110,7 +128,7 @@
   /* The cube on the left, the time on the right, on one line. */
   .timer-solve { display: grid; grid-template: auto minmax(0, 1fr) auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); justify-items: center; }
   .timer-connect { display: flex; }
-  .timer-solve > .timer-turns { grid-area: 1 / 1 / 2 / 3; }
+  .timer-solve > .timer-scramble { grid-area: 1 / 1 / 2 / 3; }
   .timer-solve > .cube-3d { grid-area: 2 / 1 / 5 / 2; align-self: center; }
   .timer .timer-solve[data-running] > .cube-3d > .cube-3d-stage { font-size: min(17cqw, 14cqh); }
   .timer .timer-solve[data-running] > .timer-number { grid-area: 3 / 2; font-size: min(14cqw, 30cqh); }

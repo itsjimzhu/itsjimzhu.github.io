@@ -1,4 +1,5 @@
 /** Timed solves behind their screen: joins src/solves/ to the cube, the solver and the saved data. */
+import type { Hold } from "../../algs/hold";
 import type { Lettering } from "../../algs/lettering";
 import { turnAsHeld } from "../../algs/view";
 import { invertMove, type OuterMove, type QuarterTurn } from "../../cube/moves";
@@ -13,7 +14,7 @@ import { addAlgorithm, listAlgorithms } from "../../storage/algorithms";
 import { firstUse } from "../../storage/builtIn";
 import { StorageError, askToKeepData } from "../../storage/database";
 import { addSolve } from "../../storage/history";
-import { readSettings } from "../../storage/settings";
+import { readSettings, saveSettings } from "../../storage/settings";
 import { SOLVE_KINDS, type SavedSolve, type Settings } from "../../storage/types";
 import type { CubeNews, Following, SmartCubeLab } from "../lab";
 import { letteringOf } from "../practice/controller";
@@ -63,7 +64,7 @@ export class Solving implements SolvingController {
     this.#following = options.lab.followCube((news) => this.#hear(news));
     this.#tracking = this.#following.tracking;
     this.#state = {
-      phase: "waiting", kind: recall(KIND_KEY, SOLVE_KINDS, "edges"), hold: null, turns: [], at: 0, next: null, isFix: false,
+      phase: "waiting", kind: recall(KIND_KEY, SOLVE_KINDS, "edges"), hold: null, holdChosen: false, turns: [], at: 0, next: null, isFix: false,
       startedMs: null, result: null, problem: null,
     };
     this.actions = {
@@ -77,6 +78,7 @@ export class Solving implements SolvingController {
         if (phase === "ended") this.#begin(kind);
         if (phase === "ready") this.#startMemo();
       },
+      saveHold: (hold) => this.#saveHold(hold),
       giveUp: () => {
         if (isRunning(this.#state)) this.#input(this.#run!, { type: "give-up", nowMs: options.now() });
       },
@@ -109,9 +111,24 @@ export class Solving implements SolvingController {
       const read = await readSettings(this.#options.db);
       if (this.#closed) return;
       this.#saved = { settings: read.settings, lettering: letteringOf(read) };
+      this.#set({ holdChosen: read.saved.includes("hold") });
       this.#begin(this.#state.kind);
     } catch (error) {
       this.#set({ problem: wordsFor(error) });
+    }
+  }
+
+  /** Only what is shown changes: the scramble and the cube are by colour. */
+  async #saveHold(hold: Hold): Promise<void> {
+    if (isRunning(this.#state) || !this.#saved) return;
+    try {
+      const result = await saveSettings(this.#options.db, { hold }, this.#saved.settings);
+      if (!result.ok) return this.#set({ problem: result.message });
+      this.#saved = { ...this.#saved, settings: result.value };
+      this.#set({ holdChosen: true, problem: null });
+      this.#show();
+    } catch (error) {
+      this.#set({ problem: `The solving orientation is not saved. ${wordsFor(error)}` });
     }
   }
 
