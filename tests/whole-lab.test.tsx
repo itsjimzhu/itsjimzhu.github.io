@@ -28,6 +28,8 @@ let printed: unknown[][];
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
+  // Drawing hundreds of turns frame by frame is slow in jsdom. tests/cube-3d.test.tsx looks at that.
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
   saved = [];
   printed = [];
   for (const method of ["log", "info", "warn", "error", "debug", "trace"] as const) {
@@ -45,6 +47,7 @@ afterEach(() => {
   open.close();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "bluetooth");
 });
 

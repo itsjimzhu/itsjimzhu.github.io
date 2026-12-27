@@ -2,10 +2,15 @@ import { memo, useEffect, useState } from "react";
 import { turnAsHeld, turnAsReported } from "../../algs/view";
 import type { HoldController } from "../../app/holdTypes";
 import type { LabController, LabState } from "../../app/types";
-import type { DeviceKind, GyroEvent } from "../../device/types";
+import type { DeviceKind } from "../../device/types";
 import { SOLVED_FACELETS } from "../../cube/facelets";
 import { FACES } from "../../cube/moves";
+import { Cube3D } from "../cube/Cube3D";
 import { CubePicture } from "../cube/CubePicture";
+import { readLook, writeLook, type Look } from "../cube/look";
+import { CubeMotion } from "../cube/motion";
+import { holdText } from "../library/colours";
+import { feedGyro, useGyroStatus, useLiveText } from "./gyro";
 import { HoldLine, HoldPart, useHold } from "./HoldPart";
 import { MacHelp } from "./MacPrompt";
 import { useLab } from "./useLab";
@@ -56,14 +61,50 @@ function Picture({ lab, holding }: HeldProps) {
   let caption = "No cube state yet";
   if (facelets) caption = trusted ? PICTURE_OF[kind ?? "bluetooth"] : "! Last known state. It may be wrong.";
   if (trusted && facelets === SOLVED_FACELETS) caption += ": solved";
+
+  const [look, setLook] = useState(readLook);
+  // It stays while the flat picture is shown, so that the cube is not lost by a look at that.
+  const [motion] = useState(() => new CubeMotion());
+  const gyro = useGyroStatus(lab);
+  useEffect(() => feedGyro(lab, motion), [lab, motion]);
+  useEffect(() => motion.setFollowing(look.follow), [motion, look.follow]);
+  const change = (changes: Partial<Look>) => {
+    const next = { ...look, ...changes };
+    setLook(next);
+    writeLook(next);
+  };
+  const flat = look.view === "flat";
+  const follows = !flat && look.follow && gyro !== "none";
   return (
-    <figure className="lab-picture" data-trusted={trusted}>
-      <CubePicture facelets={facelets} hold={hold} />
-      <figcaption>
-        {caption}
-        {hold && <HoldLine hold={hold} compare={facelets !== null && kind === "bluetooth"} />}
-      </figcaption>
-    </figure>
+    <>
+      <figure className="lab-picture" data-trusted={trusted}>
+        {flat ? <CubePicture facelets={facelets} hold={hold} /> : <Cube3D facelets={facelets} hold={hold} motion={motion} />}
+        <figcaption>
+          {caption}
+          {hold && !follows && <HoldLine hold={hold} compare={facelets !== null && kind === "bluetooth"} />}
+          {hold && follows && (
+            <span className="lab-small">
+              {gyro === "stopped" ? "The gyro has stopped, so the picture stands still." : "Its position is approximate."} Wrong? Put {holdText(hold)}, then tap Reset.
+            </span>
+          )}
+        </figcaption>
+      </figure>
+      <div className="lab-look" role="group" aria-label="Picture of the cube">
+        <button type="button" onClick={() => change({ view: flat ? "3d" : "flat" })}>
+          {flat ? "3D cube" : "Flat picture"}
+        </button>
+        {!flat && gyro !== "none" && (
+          <button type="button" aria-pressed={look.follow} onClick={() => change({ follow: !look.follow })}>
+            Follow my hands
+          </button>
+        )}
+        {!flat && (
+          <button type="button" onClick={() => motion.reset()}>
+            Reset
+          </button>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -162,25 +203,11 @@ function gyroRate({ log }: LabState): number | null {
   return span > 0 ? Math.round(((times.length - 1) * 1000) / span) : null;
 }
 
-/** Samples normally come many times a second. */
-const GYRO_STOPPED_MS = 1000;
-
-function useStopped(gyro: GyroEvent | null): boolean {
-  const [last, setLast] = useState<GyroEvent | null>(null);
-  useEffect(() => {
-    const timer = setTimeout(() => setLast(gyro), GYRO_STOPPED_MS);
-    return () => clearTimeout(timer);
-  }, [gyro]);
-  return gyro !== null && last === gyro;
-}
-
-/** The only part of this panel that gyro samples render again. */
+/** Gyro samples change the numbers here, but nothing is rendered again for them. */
 function Gyro({ lab }: { lab: LabController }) {
-  const gyro = useLab(lab, (state) => state.gyro);
-  const rate = useLab(lab, gyroRate);
-  const stopped = useStopped(gyro);
+  const status = useGyroStatus(lab);
   const supported = useLab(lab, (state) => state.connection.info?.capabilities.gyro ?? null);
-  if (!gyro) {
+  if (status === "none") {
     return (
       <>
         <h3>Gyro</h3>
@@ -188,26 +215,37 @@ function Gyro({ lab }: { lab: LabController }) {
       </>
     );
   }
-  const { quaternion, angularVelocity } = gyro;
   return (
     <>
       <h3>Gyro</h3>
       <div data-testid="gyro">
         <dl className="lab-axes">
           {(["x", "y", "z", "w"] as const).map((axis) => (
-            <Fact key={axis} name={axis} value={quaternion[axis].toFixed(2)} />
+            <div key={axis}>
+              <dt>{axis}</dt>
+              <LiveNumber lab={lab} axis={axis} />
+            </div>
           ))}
         </dl>
-        <p>
-          Speed{" "}
-          {angularVelocity
-            ? (["x", "y", "z"] as const).map((axis) => `${axis} ${angularVelocity[axis].toFixed(1)}`).join(", ")
-            : "not reported"}
-          {stopped ? ". No new samples now" : rate !== null && `. About ${rate} samples a second`}
-        </p>
+        <GyroSpeed lab={lab} stopped={status === "stopped"} />
       </div>
     </>
   );
+}
+
+function LiveNumber({ lab, axis }: { lab: LabController; axis: "x" | "y" | "z" | "w" }) {
+  return <dd ref={useLiveText(lab, () => lab.getState().gyro?.quaternion[axis].toFixed(2) ?? "")} />;
+}
+
+function GyroSpeed({ lab, stopped }: { lab: LabController; stopped: boolean }) {
+  const line = useLiveText<HTMLParagraphElement>(lab, () => {
+    const state = lab.getState();
+    const velocity = state.gyro?.angularVelocity;
+    const rate = gyroRate(state);
+    const speed = velocity ? (["x", "y", "z"] as const).map((axis) => `${axis} ${velocity[axis].toFixed(1)}`).join(", ") : "not reported";
+    return `Speed ${speed}${stopped ? ". No new samples now" : rate !== null ? `. About ${rate} samples a second` : ""}`;
+  });
+  return <p ref={line} />;
 }
 
 function Details({ lab }: { lab: LabController }) {

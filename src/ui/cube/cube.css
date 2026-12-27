@@ -1,20 +1,24 @@
 /*
- * The sticker colours, by face letter. They differ in brightness as well as hue, most of all
- * red from orange and green from blue, because red and green can look alike. Before changing
- * one, see the limits in tests/cube-picture.test.tsx.
+ * The sticker colours, by face letter: one set for the whole app. They are those of a GAN
+ * stickerless cube as measured in product pictures, at their most vivid. They differ less in
+ * brightness than they could, because the owner prefers vivid ones. Before changing one, see the
+ * limits in tests/cube-picture.test.tsx: green and orange come closest in red-green colour blindness.
  */
 :root {
   --sticker-U: #ffffff;
-  --sticker-R: #99001a;
-  --sticker-F: #008c50;
-  --sticker-D: #ffdd00;
-  --sticker-L: #ff8c00;
-  --sticker-B: #002e99;
+  --sticker-R: #e00f18;
+  --sticker-F: #45e664;
+  --sticker-D: #f7ec00;
+  --sticker-L: #ff7d0a;
+  --sticker-B: #0a5cf0;
+  /* Not known, and the inside of the cube. */
+  --sticker-none: #eceef1;
+  --cube-inside: #15171b;
 }
 
 .cube-picture { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2px; }
 .cube-picture, .cube-picture span { box-sizing: border-box; }
-.cube-picture span { aspect-ratio: 1; background: #eceef1; border: 1px solid #333; border-radius: 3px; }
+.cube-picture span { aspect-ratio: 1; background: var(--sticker-none); border: 1px solid #333; border-radius: 3px; }
 .cube-picture [data-centre] { border-width: 3px; }
 .cube-picture [data-colour="U"] { background: var(--sticker-U); }
 .cube-picture [data-colour="R"] { background: var(--sticker-R); }
@@ -22,3 +26,43 @@
 .cube-picture [data-colour="D"] { background: var(--sticker-D); }
 .cube-picture [data-colour="L"] { background: var(--sticker-L); }
 .cube-picture [data-colour="B"] { background: var(--sticker-B); }
+
+/*
+ * The cube in 3D. 1em is the width of a piece, so everything grows with the room there is: the
+ * width of its place, and the height of the part that scrolls, or else of the screen.
+ * Cube3D.tsx turns the cube and its sides.
+ */
+.cube-3d { container-type: inline-size; }
+.cube-3d-stage {
+  display: grid;
+  place-items: center;
+  height: 5.2em;
+  font-size: clamp(34px, min(17.6cqi, 12cqb), 74px);
+  perspective: 16em;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.cube-3d-stage:active { cursor: grabbing; }
+.cube-3d-stage[data-follows] { touch-action: auto; cursor: auto; }
+.cube-3d-cube { position: relative; width: 0; height: 0; transform-style: preserve-3d; }
+/* A piece's side: the dark inside with the coloured cap on it. The seam between two is about 1/16 of a piece. */
+.cube-3d-cube > :is(span, i) { position: absolute; box-sizing: border-box; background: var(--cube-inside); backface-visibility: hidden; }
+.cube-3d-cube > span { width: 1em; height: 1em; margin: -0.5em; padding: 0.03em; border-radius: 0.08em; }
+.cube-3d-cube > i { width: 3em; height: 3em; margin: -1.5em; }
+/* The edge of a cap is a little lighter above and darker below, as if rounded. The middle keeps its colour. */
+.cube-3d-cube > span::before {
+  content: "";
+  display: block;
+  height: 100%;
+  background: var(--sticker-none);
+  border-radius: 0.17em;
+  box-shadow: inset 0 0.035em 0.03em rgb(255 255 255 / 45%), inset 0 -0.035em 0.03em rgb(0 0 0 / 16%);
+}
+.cube-3d-cube > [data-colour="U"]::before { background: var(--sticker-U); }
+.cube-3d-cube > [data-colour="R"]::before { background: var(--sticker-R); }
+.cube-3d-cube > [data-colour="F"]::before { background: var(--sticker-F); }
+.cube-3d-cube > [data-colour="D"]::before { background: var(--sticker-D); }
+.cube-3d-cube > [data-colour="L"]::before { background: var(--sticker-L); }
+.cube-3d-cube > [data-colour="B"]::before { background: var(--sticker-B); }

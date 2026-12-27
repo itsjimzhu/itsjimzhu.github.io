@@ -37,6 +37,7 @@ const tab = (name: string) => fireEvent.click(document.querySelector(`[data-for=
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.useRealTimers();
   vi.restoreAllMocks();
   Reflect.deleteProperty(navigator, "bluetooth");
@@ -53,8 +54,10 @@ describe("the screens", () => {
 
   test("the words name the hold that is shown", () => {
     const { holding } = show("connected", HIS);
-    expect(caption()).toBe("Live cubeTo compare, use this orientation: white on top and orange in front.");
+    expect(caption()).toBe("Live cubeIts position is approximate. Wrong? Put white on top and orange in front, then tap Reset.");
     act(() => holding.choose(OTHER));
+    expect(caption()).toContain("Put red on top and yellow in front");
+    tap("Flat picture");
     expect(caption()).toBe("Live cubeTo compare, use this orientation: red on top and yellow in front.");
     expect(document.body.textContent).not.toContain("green in front");
   });

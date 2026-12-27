@@ -55,11 +55,16 @@ Read the comments in these files before building against them. Changing one affe
 
 A cube's state and turns are by colour, whatever way it is held. Only the screen changes that.
 
-- `CubePicture` in `src/ui/cube/` draws the cube. Use it on every page that shows one, and give it the state as it is and the hold. Another way of drawing, such as in 3D, can take the same two.
+- `CubePicture` in `src/ui/cube/` draws the cube flat, and `Cube3D` in 3D. Use them on every page that shows one, and give them the state as it is and the hold. Both give a screen reader the same words, about all six sides.
+- `Cube3D` is plain CSS 3D. React renders only the colours, and those are always the state as it is. A turn is drawn by putting its side back and letting it come, so the picture ends up right whatever happens to the drawing. It finds the turn by comparing two states. If one or two turns do not explain the change, it just shows the new state.
+- `motion.ts` there works out how the whole cube is turned: in the hold, dragged, or following the gyro. It draws 125 ms late, to have the next sample to move towards, and the turns wait as long. `geometry.ts` has the places of the stickers.
+- What the gyro says is a guess, and goes only into `CubeMotion`. Nothing may read it back from there for the state, the hold, a judgement or a recording. The first sample after connecting counts as the hold, and after that only Reset, or another hold, changes what does.
+- Gyro samples come many times a second, so nothing may render for them. `feedGyro` in `src/ui/lab/gyro.ts` hands them on, and `useLiveText` writes the numbers. Nothing is drawn while the cube is still, or not on the screen.
 - `src/algs/view.ts` works out the stickers and the names of turns for a hold. Use it last, for showing. What it gives must never reach the tracker, a recording or saved data.
 - In the code and in JSON files the solving orientation is called `hold`. Every text for the user, and the CSV export, says "solving orientation" or "orientation".
 - The hold is the setting `hold`, for the whole app. A page that needs the database reads it there. The Lab takes `Shared.hold` (`src/app/hold.ts`), which also works without a database: then it gives the default and a `problem` to show. It gives no hold until the saved one is read, so that nothing is drawn in a wrong one.
-- The sticker colours are in `src/ui/cube/cube.css` as `--sticker-U` and so on. `tests/cube-picture.test.tsx` has the least contrast that they must keep, also for red-green colour blindness.
+- Which picture was chosen, and whether it follows the gyro, is in `localStorage` (`look.ts`), because it is about this browser.
+- The sticker colours are in `src/ui/cube/cube.css` as `--sticker-U` and so on, one set for the whole app. They are matched to a GAN stickerless cube. `tests/cube-picture.test.tsx` has the least difference that they must keep, also for red-green colour blindness.
 
 ## Data flow
 

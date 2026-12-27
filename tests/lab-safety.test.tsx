@@ -24,6 +24,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.useRealTimers();
   vi.restoreAllMocks();
   document.head.replaceChildren();
@@ -75,11 +76,11 @@ describe("cube picture", () => {
     ...RDD......`;
   const COLOURS: Record<string, string> = {
     U: "rgb(255, 255, 255)", // white
-    R: "rgb(153, 0, 26)", // red
-    F: "rgb(0, 140, 80)", // green
-    D: "rgb(255, 221, 0)", // yellow
-    L: "rgb(255, 140, 0)", // orange
-    B: "rgb(0, 46, 153)", // blue
+    R: "rgb(224, 15, 24)", // red
+    F: "rgb(69, 230, 100)", // green
+    D: "rgb(247, 236, 0)", // yellow
+    L: "rgb(255, 125, 10)", // orange
+    B: "rgb(10, 92, 240)", // blue
   };
 
   function expectNet(drawing: string) {
@@ -98,20 +99,24 @@ describe("cube picture", () => {
 
   test("shows the right colour in each place after R", () => {
     show("simulated");
+    click("Flat picture");
     click("R, right face clockwise");
     expectNet(AFTER_R);
   });
 
   test("shows the right colour in each place after a scramble", () => {
     show("connected");
+    click("Flat picture");
     expectNet(AFTER_SCRAMBLE);
   });
 
-  test("a picture that may be wrong has a dashed border, and a right one does not", () => {
+  test("a picture that may be wrong has a dashed border, and a right one does not, in both views", () => {
     const lab = show("connected");
-    const border = () => getComputedStyle(document.querySelector(".cube-picture")!).borderTopStyle;
+    const border = () => getComputedStyle(document.querySelector(".cube-3d, .cube-picture")!).borderTopStyle;
     expect(border()).not.toBe("dashed");
     withCube(lab, { sync: "lost", syncReason: "missing-moves" });
+    expect(border()).toBe("dashed");
+    click("Flat picture");
     expect(border()).toBe("dashed");
   });
 
