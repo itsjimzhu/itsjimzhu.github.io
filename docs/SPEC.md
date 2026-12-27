@@ -34,6 +34,9 @@ solving the cube. (Handover)
 - Windows Chrome is also supported. (Confirmed)
 - Target cube: GAN 12 UI. (Handover)
 - Runs entirely in the browser, with no backend or accounts. (Handover)
+- After one visit with internet, the whole app and the Mollerz page work without it. (Default)
+  - With internet, the newest version is always used on the next load. An update never waits, and two versions never mix. (Default)
+  - It can be put on the home screen as "Smart Cube Trainer", and then opens without browser bars. (Default)
 
 ### Interface
 - Having to reset the cube after a disconnect is fine. It needs no special handling. (Confirmed)
@@ -268,3 +271,4 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
 - 2026-12-28: Confirmed: the solving orientation can be changed on the home page, for example by turning a cube, before the app is shared with others. Scrambles are done in it, not in the WCA orientation. Defaults added for the line above the scramble, the chooser, the question on a first visit and the angle of the picture after a change.
 - 2026-12-28: Confirmed: a choice between the owner's letters, Speffz and sticker names. Defaults added for the choices in Settings, finding pairs, sheets and speech.
 - 2026-12-28: Comparing algorithms exists. Defaults added for taking turns, which one a try counts for, when one is called faster, and making it the main one.
+- 2026-12-28: Offline use exists, and the app can be put on the home screen. Defaults added for both.
