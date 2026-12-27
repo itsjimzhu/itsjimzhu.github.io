@@ -235,9 +235,9 @@ export class Solving implements SolvingController {
   }
 }
 
-const hundredths = (ms: number | null) => (ms === null ? null : Math.round(ms / 10) * 10);
+export const hundredths = (ms: number | null) => (ms === null ? null : Math.round(ms / 10) * 10);
 
-const moveAsHeld = (move: OuterMove, hold: Settings["hold"]): string =>
+export const moveAsHeld = (move: OuterMove, hold: Settings["hold"]): string =>
   move.endsWith("2") ? `${turnAsHeld(move[0] as QuarterTurn, hold)}2` : turnAsHeld(move as QuarterTurn, hold);
 
 const wordsFor = (error: unknown) => (error instanceof StorageError ? error : new StorageError("failed")).message;

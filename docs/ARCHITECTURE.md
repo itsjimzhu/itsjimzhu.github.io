@@ -40,6 +40,7 @@ Read the comments in these files before building against them. Changing one affe
 | `src/app/practiceTypes.ts` | `PracticeState`, `PracticeActions` and `PracticeController`: the same for the practice screens |
 | `src/app/addingTypes.ts` | `AddingState`, `AddingActions` and `AddingController`: the same for adding an algorithm |
 | `src/app/solvingTypes.ts` | `SolvingState`, `SolvingActions` and `SolvingController`: the same for timed solves |
+| `src/app/statisticsTypes.ts` | `StatisticsView`: what the statistics screens show |
 
 ## The app and its pages
 
@@ -49,7 +50,7 @@ Read the comments in these files before building against them. Changing one affe
 - `#practice`, `#solve`, `#menu` and `#cube` are the home page too: alg training with something open, a running solve, the menu, and the connection. Opening one is not leaving the page, so a round goes on. They are addresses only so that back closes them, and not the app. `isTimer` in `pages.ts` knows them.
 - Space and a tap on the middle are `usePress` in `src/ui/timer/press.tsx`. It takes what they do now, or null. Put `data-press` on the middle. A drag there, such as turning the cube, does nothing.
 - `src/look.css` has the colours and sizes of every page. Use its variables, not new colours.
-- `src/app/pages.ts` decides which page is shown: home, `#lab`, `#algorithms`, `#add`, or one of the four above. Home is always the history entry before a page, also for a bookmark or an address typed while the app is open, so that the back gesture leads there and can be stopped. Do not call `history` anywhere else.
+- `src/app/pages.ts` decides which page is shown: home, `#lab`, `#algorithms`, `#statistics`, `#add`, or one of the four above. Home is always the history entry before a page, also for a bookmark or an address typed while the app is open, so that the back gesture leads there and can be stopped. Do not call `history` anywhere else.
 - To go from one page to another, use `goTo`. It replaces the page's history entry, so back still leads home. It can put a detail in the address, such as `#add/UFR-UBL-FDR` or `#practice/UFR-UBL-FDR`.
 - To ask before a page is left, or to close what is open first, give `beforeLeave` a check. It gets the page that he goes to. The app closes the address prompt by itself.
 - `NeedsCube` and `NeedsDatabase` give a page its parts, or say why it cannot have them. If the browser closes the database, `NeedsDatabase` replaces the page with a request to reload. The Lab does not use it, because it must work without saved data.
@@ -276,6 +277,14 @@ What the screens take care of. Keep it so:
 - `pairs.ts` works out the pairs afterwards, from a start state and turns with times, so also from a saved solve. A pair is not always the first 3-cycle that the turns pass through: its top says why.
 - Turns are by colour. Show them with `src/algs/view.ts`.
 - A solve is saved once the cube has confirmed its last turns, also if he is scrambling again or has left the page by then. If it never does, or turns were lost, it is saved as "lost-track", without turns.
+
+## Statistics
+
+`StatisticsPage` in `src/app/statistics/` reads what is saved, and needs no cube. All numbers are worked out in `numbers.ts`, and nothing new is saved. The screens in `src/ui/statistics/` only show them, with the parts of the algorithm screens and the pairs table of the solve's result.
+
+- The solves are read and shown first. Reading the attempts takes long when there are many: with 20,000 about 1.5 seconds on a slow phone.
+- The schedule takes longer still, so it is worked out only when he asks for the weakest pairs.
+- A pair's own page is `LibraryPage` with `only`, over this page. So back leads to the list again, at its place.
 
 ## Dependencies
 

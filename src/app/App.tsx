@@ -7,6 +7,7 @@ import { NeedsCube, NeedsDatabase } from "./Needs";
 import { isTimer, usePages } from "./pages";
 import { recall, remember } from "./remembered";
 import { Shared } from "./shared";
+import { StatisticsPage } from "./statistics/StatisticsPage";
 import { TAB_KEY, TimerPage } from "./TimerPage";
 
 /** The home page and the others. It owns what they share, so the cube stays connected between them. */
@@ -38,7 +39,7 @@ export function App() {
   // Opening something on the home page does not leave it.
   const place = isTimer(page) ? "home" : page;
   useEffect(() => {
-    shared.setCubeUsed(place !== "algorithms");
+    shared.setCubeUsed(place !== "algorithms" && place !== "statistics");
     return () => shared.leavePage();
   }, [shared, place]);
   useEffect(() => () => shared.close(), [shared]);
@@ -54,6 +55,12 @@ export function App() {
       return (
         <NeedsDatabase shared={shared} title="Algorithms" leave={leave}>
           {(db) => <LibraryPage db={db} {...exit} />}
+        </NeedsDatabase>
+      );
+    case "statistics":
+      return (
+        <NeedsDatabase shared={shared} title="Statistics" leave={leave}>
+          {(db) => <StatisticsPage db={db} {...exit} />}
         </NeedsDatabase>
       );
     case "add": {

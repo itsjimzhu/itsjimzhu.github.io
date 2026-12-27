@@ -127,7 +127,7 @@ function Result({ result, pressed }: { result: ResultView; pressed: boolean }) {
   );
 }
 
-function Pairs({ pairs }: { pairs: readonly PairTime[] }) {
+export function Pairs({ pairs }: { pairs: readonly PairTime[] }) {
   return (
     <div className="timer-pairs">
       <table>
@@ -176,7 +176,7 @@ function Time({ ms }: { ms: number }) {
 }
 
 /** 83450 becomes "1:23.45". */
-function timeText(ms: number | null): string {
+export function timeText(ms: number | null): string {
   if (ms === null) return "–";
   const all = Math.round(ms / 10);
   const [minutes, rest] = [Math.floor(all / 6000), ((all % 6000) / 100).toFixed(2)];

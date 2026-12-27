@@ -15,6 +15,13 @@ import "./library.css";
 const TABS = { algorithms: "Algorithms", sheet: "Import", settings: "Settings", backup: "Backup" } as const;
 export type Tab = keyof typeof TABS;
 
+/** To show just one pair. `onBack` is for back and "Back to the list". */
+export interface OnlyPair {
+  case: string;
+  kind: PieceKind;
+  onBack: () => void;
+}
+
 interface LibraryScreensProps extends LibraryExit {
   library: LibraryController;
   /** Goes to the page for adding one by doing it, for this case or for any. */
@@ -22,25 +29,26 @@ interface LibraryScreensProps extends LibraryExit {
   /** Goes to a speed drill of this case. */
   speedDrill: (name: string) => void;
   opensWith?: Tab;
+  only?: OnlyPair;
 }
 
 /**
  * Algorithms, sheet import, settings and backups. It fills the height of the screen, so
  * give it the whole page. What is tapped often is at the bottom, within reach of a thumb.
  */
-export function LibraryScreens({ library, leaveAnyway, beforeLeave, addOnCube, speedDrill, opensWith }: LibraryScreensProps) {
+export function LibraryScreens({ library, leaveAnyway, beforeLeave, addOnCube, speedDrill, opensWith, only }: LibraryScreensProps) {
   const { status } = useLibrary(library);
   return (
     <LeavingProvider leaveAnyway={leaveAnyway} beforeLeave={beforeLeave} active={status !== "closed"}>
-      <Sections library={library} addOnCube={addOnCube} speedDrill={speedDrill} opensWith={opensWith} />
+      <Sections library={library} addOnCube={addOnCube} speedDrill={speedDrill} opensWith={opensWith} only={only} />
     </LeavingProvider>
   );
 }
 
-function Sections({ library, addOnCube, speedDrill, opensWith = "algorithms" }: Pick<LibraryScreensProps, "library" | "addOnCube" | "speedDrill" | "opensWith">) {
+function Sections({ library, addOnCube, speedDrill, opensWith = "algorithms", only }: Pick<LibraryScreensProps, "library" | "addOnCube" | "speedDrill" | "opensWith" | "only">) {
   const goHome = useGoHome();
   const [tab, setTab] = useState<Tab>(opensWith);
-  const [kind, setKind] = useState<PieceKind>("corner");
+  const [kind, setKind] = useState<PieceKind>(only?.kind ?? "corner");
   const { status, trouble, message, busy, pairs, backup } = useLibrary(library);
   const page = useRef<HTMLDivElement>(null);
   useVisibleHeight(page);
@@ -94,7 +102,7 @@ function Sections({ library, addOnCube, speedDrill, opensWith = "algorithms" }: 
         )}
         {(status === "ready" || status === "closed") && (
           <>
-            <Browse library={library} hidden={tab !== "algorithms"} kind={kind} onKind={setKind} onGo={go} bar={bar} tabs={dock} addOnCube={addOnCube} speedDrill={speedDrill} />
+            <Browse library={library} hidden={tab !== "algorithms"} kind={kind} onKind={setKind} onGo={go} bar={bar} tabs={dock} addOnCube={addOnCube} speedDrill={speedDrill} only={only} />
             {tab === "sheet" && (
               <ImportScreen
                 library={library}

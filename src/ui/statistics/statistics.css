@@ -1,0 +1,39 @@
+/* Added to the Lab's styles, which this page uses too. Everything is under .statistics. */
+.statistics [hidden] { display: none !important; }
+.statistics h1 { margin: 0; font-size: 1.25rem; }
+.statistics h2:focus { outline: none; }
+.statistics .lab-panel { display: flex; }
+.statistics .lab-header { border-color: var(--go); }
+.statistics .lab-panel > button { align-self: flex-start; padding-inline: 1rem; }
+.statistics .lab-big { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.statistics .lab-big > div { padding: 0.4rem 0.1rem; }
+.statistics .lab-big dt { font-size: var(--small); }
+.statistics .lab-big dd { font-size: min(1.5rem, 6.4vw); font-variant-numeric: tabular-nums; }
+.statistics .statistics-total { font-size: 3.5rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.statistics-scramble { font-size: 1.25rem; font-weight: 600; word-spacing: 0.3em; }
+
+.statistics-line { width: 100%; max-width: 40rem; }
+.statistics-line polyline { fill: none; stroke: var(--go); stroke-width: 2.5; stroke-linejoin: round; }
+.statistics-line circle { fill: var(--go); }
+.statistics-line path { fill: none; stroke: var(--wait); stroke-width: 2.5; }
+.statistics-line line { stroke: var(--line); stroke-width: 0.5; }
+.statistics-line text { font-size: 14px; fill: var(--quiet); }
+
+/* Rows off the screen are not laid out or drawn. */
+.statistics-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 0.4rem 0.75rem; }
+.statistics-rows li { min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 60px; }
+.statistics .statistics-rows button { display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; width: 100%; min-height: 60px; text-align: left; border: 1px solid var(--line); }
+.statistics .statistics-rows button:focus-visible { outline-offset: -3px; }
+.statistics-rows strong { flex: none; min-width: 2.2em; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.statistics-rows span { min-width: 0; font-weight: 400; text-align: right; font-variant-numeric: tabular-nums; }
+.statistics-rows small { display: block; font-size: 0.875rem; color: var(--quiet); }
+
+/* The tables of the result screen, which here scroll with the page. */
+.statistics .timer-pairs { flex: none; max-width: 40rem; max-height: none; overflow: visible; }
+.statistics-weeks td:not(:first-child) { white-space: nowrap; }
+
+@media (min-width: 900px) and (min-height: 481px) {
+  .statistics .lab-panel > :not(.statistics-rows) { max-width: 44rem; }
+  .statistics .lab-dock { justify-items: center; }
+  .statistics .lab-dock > * { width: 100%; max-width: 44rem; }
+}

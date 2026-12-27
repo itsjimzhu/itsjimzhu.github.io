@@ -193,7 +193,7 @@ describe("getting to a page and back", () => {
     show();
     await home();
     await ready("practice");
-    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["#", "#algorithms", "#add", "#lab", "#algorithms/settings", "./mollerz.html", "#algorithms"]);
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["#", "#statistics", "#algorithms", "#add", "#lab", "#algorithms/settings", "./mollerz.html", "#algorithms"]);
     const menu = () => screen.getByRole("navigation", { name: "Menu" });
     for (const [name, arrived] of [["Algorithms", () => ready("algorithms")], ["Add an algorithm", () => ready("add")], ["Lab", lab], ["Settings", () => screen.findByRole("heading", { level: 1, name: "Settings" })]] as const) {
       tap("Menu");

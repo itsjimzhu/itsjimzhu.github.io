@@ -6,7 +6,7 @@ import { PairScreen } from "./PairScreen";
 import { Choices, KIND_TEXT, Screen, many, useLibrary } from "./parts";
 import { findPairs } from "./search";
 import { holdText } from "./colours";
-import type { Tab } from "./LibraryScreens";
+import type { OnlyPair, Tab } from "./LibraryScreens";
 
 interface BrowseProps {
   library: LibraryController;
@@ -18,14 +18,15 @@ interface BrowseProps {
   tabs: ReactNode;
   addOnCube: (name: string | null) => void;
   speedDrill: (name: string) => void;
+  only?: OnlyPair;
 }
 
 /** The list of pairs, and one pair when it is open. The list stays in the page, so it keeps its place. */
-export function Browse({ library, hidden, kind, onKind, onGo, bar, tabs, addOnCube, speedDrill }: BrowseProps) {
+export function Browse({ library, hidden, kind, onKind, onGo, bar, tabs, addOnCube, speedDrill, only }: BrowseProps) {
   const state = useLibrary(library);
   const [typed, setTyped] = useState("");
   const [onlyWithout, setOnlyWithout] = useState(false);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(only?.case ?? null);
   const list = state.pairs[kind];
   const { lettering } = state.settings.values;
   // The box keeps up with the typing, even if the list needs a moment.
@@ -38,6 +39,7 @@ export function Browse({ library, hidden, kind, onKind, onGo, bar, tabs, addOnCu
   const row = open === null ? undefined : list.rows.find((each) => each.case === open);
 
   const closePair = () => {
+    if (only) return only.onBack();
     library.actions.dismissMessage();
     setOpen(null);
   };

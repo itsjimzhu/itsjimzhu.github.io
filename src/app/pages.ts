@@ -1,6 +1,6 @@
 /**
  * Which page is shown, and the way in and out. The address says which: nothing for the home
- * page, and #lab, #practice, #algorithms or #add. A page can have a detail after a slash, such
+ * page, and #lab, #practice, #algorithms, #statistics or #add. A page can have a detail after a slash, such
  * as the pair to add in #add/UFR-UBL-FDR. The page reads it once, when it opens.
  *
  * #practice, #solve, #menu and #cube are the home page too, with a round, a solve, the menu or the connection
@@ -14,7 +14,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PageExit } from "./page";
 
-const PAGES = ["lab", "practice", "solve", "algorithms", "add", "menu", "cube"] as const;
+const PAGES = ["lab", "practice", "solve", "algorithms", "statistics", "add", "menu", "cube"] as const;
 export type PageName = "home" | (typeof PAGES)[number];
 
 export interface Pages extends PageExit {
