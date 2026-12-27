@@ -161,8 +161,8 @@ test("with his own already: offered, and No thanks ends that", async () => {
 });
 
 test("another corner buffer: both pages say whose buffer the built-in ones are for", async () => {
-  await saveSettings(db, { cornerBuffer: "UBL" }, DEFAULT_SETTINGS);
   await answerQuestions(db);
+  await saveSettings(db, { cornerBuffer: "UBL" }, DEFAULT_SETTINGS);
   await show("practice");
   await seen(/built-in ones are for the buffer UFR, and yours is UBL/);
   cleanup();

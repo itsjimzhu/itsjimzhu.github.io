@@ -14,18 +14,6 @@
 .library-file { overflow-wrap: anywhere; }
 .library-alg { font-size: 1.15rem; font-weight: 600; overflow-wrap: anywhere; }
 .library-value { font-size: 1.1rem; font-weight: 700; }
-.library .lab-field select {
-  width: 100%;
-  min-height: 52px;
-  padding: 0.5rem 0.6rem;
-  font: inherit;
-  font-weight: 400;
-  color: var(--ink);
-  background: var(--field);
-  border: 2px solid var(--line);
-  border-radius: var(--corner);
-}
-.library select:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .library .library-points { display: grid; gap: 0.4rem; padding-left: 1.2rem; list-style: disc; }
 .library-check { font-weight: 600; overflow-wrap: anywhere; }
 .library-check:empty { display: none; }

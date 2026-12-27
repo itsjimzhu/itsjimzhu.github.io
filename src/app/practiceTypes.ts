@@ -8,6 +8,7 @@
 import type { PieceKind } from "../algs/stickers";
 import type { Hold } from "../algs/hold";
 import type { LetteringScheme } from "../algs/lettering";
+import type { Answers } from "./solvingTypes";
 
 export type { Hold, PieceKind };
 
@@ -111,6 +112,9 @@ export interface SetupView {
   holdChosen: boolean;
   /** He never chose letters, and never solved or practised with the default ones. Then ask before a round, after the orientation. */
   askLetters: boolean;
+  /** The same for the buffers, after the letters. Until then no built-in algorithms are put in. */
+  askBuffers: boolean;
+  lettering: LetteringScheme;
   changingHold: boolean;
   builtIn: BuiltInHere;
 }
@@ -336,8 +340,8 @@ export interface PracticeActions {
   chooseOwn(): void;
   setOptions(options: Partial<Options>): void;
   changeHold(open: boolean): void;
-  /** On a first visit together with the letters. */
-  saveHold(hold: Hold, letters?: LetteringScheme): void;
+  /** On a first visit together with the other answers. */
+  saveHold(hold: Hold, answers?: Answers): void;
   /** Call these in a click: they connect the cube if there is none, which opens the browser's chooser. */
   start(): void;
   startSorting(): void;

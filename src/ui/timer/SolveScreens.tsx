@@ -28,10 +28,10 @@ export function SolveScreens({ solving, lab, blocked, onConnect }: SolveScreensP
   const connected = useLab(lab, ({ connection }) => connection.status === "connected");
   const around = useRef<HTMLDivElement>(null);
   const guard = useDoubleTapGuard();
-  const { phase, kind, hold, holdChosen, askLetters, result, problem } = state;
+  const { phase, kind, hold, holdChosen, askLetters, askBuffers, result, problem } = state;
   const [changing, setChanging] = useState(false);
   const needsCube = !connected && phase !== "ended";
-  const asking = changing || (!needsCube && hold !== null && (!holdChosen || askLetters));
+  const asking = changing || (!needsCube && hold !== null && (!holdChosen || askLetters || askBuffers));
   // Also while there is nothing to do, or Space would press the button that was used last.
   const { pressed, handlers } = usePress(around, blocked || needsCube || asking ? null : actions.press);
   const canPress = phase === "ready" || phase === "ended";
@@ -43,7 +43,7 @@ export function SolveScreens({ solving, lab, blocked, onConnect }: SolveScreensP
           ! {problem}
         </p>
       )}
-      {asking && <Questions hold={hold!} holdChosen={holdChosen} askLetters={askLetters} changing={changing} save={actions.saveHold} onDone={() => setChanging(false)} />}
+      {asking && <Questions {...state} hold={hold!} changing={changing} save={actions.saveHold} onDone={() => setChanging(false)} />}
       {needsCube && !asking && <Connect lab={lab} hold={hold} onConnect={onConnect} onChange={() => setChanging(true)} />}
       {!needsCube && !asking && !isRunning(state) && (
         <div className="timer-kinds" role="group" aria-label="What to solve">

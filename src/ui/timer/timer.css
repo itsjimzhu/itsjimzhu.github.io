@@ -66,8 +66,8 @@
 .timer .timer-orient .cube-3d-stage { font-size: clamp(34px, min(15cqw, 6.2cqh), 74px); overflow: visible; }
 .timer-orient[data-ask="true"] .cube-3d { pointer-events: none; }
 .timer .timer-orient[data-ask="true"] .cube-3d-stage { font-size: clamp(34px, min(17cqw, 9cqh), 90px); }
-.timer-orient > :is(.timer-colours, .letters-choice, .lab-actions) { width: 100%; max-width: 30rem; }
-.timer-colours { display: grid; gap: var(--gap); text-align: left; }
+.timer-orient > :is(.timer-colours, .letters-choice, .timer-buffers, .lab-actions) { width: 100%; max-width: 30rem; }
+.timer-colours, .timer-buffers { display: grid; gap: var(--gap); text-align: left; }
 .timer-orient > .lab-actions { position: sticky; z-index: 1; bottom: calc(-1 * var(--gap)); padding: var(--gap) 0; background: var(--page); }
 
 /* How it went: the total, and the pairs under it, or beside it on a wide screen. */

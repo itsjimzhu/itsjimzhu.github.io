@@ -28,10 +28,9 @@ export function freshBrowser(): void {
 
 export const open = (name = "test", options: OpenOptions = {}) => openDatabase({ name, ...options });
 
-/** As if he had answered both questions of a first visit with the default. */
+/** As if he had answered the questions of a first visit with the default. */
 export async function answerQuestions(db: IDBDatabase): Promise<void> {
-  const { hold, lettering } = DEFAULT_SETTINGS;
-  await saveSettings(db, { hold, lettering }, (await readSettings(db)).settings);
+  await saveSettings(db, DEFAULT_SETTINGS, (await readSettings(db)).settings);
 }
 
 export const typed = (name: string, text: string): NewAlgorithm => ({ source: "typed", case: name, text });

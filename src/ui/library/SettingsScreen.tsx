@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { LibraryController, LetteringScheme, PieceKind, SettingName, Settings } from "../../app/libraryTypes";
 import { schemeName } from "../../algs/lettering";
 import { FACES, type Face } from "../../cube/moves";
+import { BufferField, withLetter } from "../BufferField";
 import { LettersChoice } from "../LettersChoice";
 import { COLOURS, canBeInFront, holdText } from "./colours";
 import { useForm } from "./leaving";
@@ -107,9 +108,6 @@ export function SettingsScreen({ library, bar, tabs }: SettingsScreenProps) {
     />
   );
 }
-
-/** "UF (C)", or only "UF" with sticker names. */
-const withLetter = (lettering: LetteringScheme, kind: PieceKind, name: string) => (schemeName(lettering) === "names" ? name : `${name} (${lettering[kind][name]})`);
 
 const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
@@ -222,16 +220,7 @@ function BufferEditor(props: EditorProps) {
     const count = pairs[kind].rows.reduce((sum, { algorithms }) => sum + algorithms.length, 0);
     return (
       <>
-        <label className="lab-field">
-          {kind === "edge" ? "Edge buffer" : "Corner buffer"}
-          <select value={draft[name]} onChange={({ target }) => setDraft({ ...draft, [name]: target.value })}>
-            {settings.stickers[kind].map((sticker) => (
-              <option key={sticker} value={sticker}>
-                {withLetter(seen.lettering, kind, sticker)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <BufferField kind={kind} value={draft[name]} lettering={seen.lettering} onChoose={(sticker) => setDraft({ ...draft, [name]: sticker })} />
         {draft[name] !== seen[name] && count > 0 && (
           <p className="lab-warn">
             ! What you have for {seen[name]} stays saved ({many(count, "algorithm")}), but only pairs from {draft[name]} are shown. Change

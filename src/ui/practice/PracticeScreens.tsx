@@ -34,7 +34,7 @@ export function PracticeScreens({ practice, lab, asking, stay, leaveAnyway }: Pr
   const state = useSyncExternalStore(practice.subscribe, practice.getState);
   const guard = useDoubleTapGuard();
   const { status, stage, trouble, setup, problem } = state;
-  const isNew = status === "ready" && stage === "setup" && (!setup.holdChosen || setup.askLetters);
+  const isNew = status === "ready" && stage === "setup" && (!setup.holdChosen || setup.askLetters || setup.askBuffers);
   const page = useRef<HTMLDivElement>(null);
   const start = useStart(state, practice.actions, lab);
   const { pressed, handlers } = usePress(page, asking || isNew ? null : whatPressDoes(state, start.act, practice.actions));

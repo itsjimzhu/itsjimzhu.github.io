@@ -2,7 +2,7 @@
  * The practice page behind its screens: reads what is saved, remembers what he chose, and
  * runs one drill at a time. The drill itself is in drill.ts.
  */
-import { readLettering, type Lettering, type LetteringScheme } from "../../algs/lettering";
+import { readLettering, type Lettering } from "../../algs/lettering";
 import type { KPuzzle } from "../../cube/state";
 import type { Clock } from "../../device/simulated";
 import { listAlgorithms, setMainAlgorithm } from "../../storage/algorithms";
@@ -17,6 +17,7 @@ import { learnedSince, sortingOf, todayOf, weakestOf, type Today } from "../../t
 import { dayAround } from "../day";
 import type { SmartCubeLab } from "../lab";
 import type { AfterView, Choice, DrillView, EndView, Hold, Options, PairChip, PracticeActions, PracticeController, PracticeState, Round, SavingView, SetupView } from "../practiceTypes";
+import type { Answers } from "../solvingTypes";
 import { Drill, keep, leavesTurned } from "./drill";
 import { candidatesFor, pastOf, pick, type Candidate, type Past, type Picked } from "./pick";
 import { readRemembered, writeRemembered, type Remembered } from "./remember";
@@ -107,7 +108,7 @@ export class Practice implements PracticeController {
       chooseOwn: () => this.#choose({}),
       setOptions: (changes) => this.#remember({ options: { ...this.#remembered.options, ...changes } }),
       changeHold: (open) => void (this.#changingHold || this.#set({ setup: this.#setup(open), problem: null })),
-      saveHold: (hold, letters) => void this.#saveHold(hold, letters),
+      saveHold: (hold, answers) => void this.#saveHold(hold, answers),
       start: () => {
         // Not while a hold is being chosen: he may think that it is used already.
         const { changingHold, speed } = this.#state.setup;
@@ -187,10 +188,12 @@ export class Practice implements PracticeController {
     const { db, cube, wallClock, builtIn } = this.#options;
     const reading = (this.#reading = {});
     try {
-      const first = builtIn ? await firstUse(db) : this.#firstUse;
+      const [read, used] = await Promise.all([readSettings(db), hasHistory(db)]);
+      // Which ones are put in depends on his buffers.
+      const first = builtIn && !openQuestions(read, used).askBuffers ? await firstUse(db) : this.#firstUse;
       if (reading !== this.#reading) return;
       this.#firstUse = first;
-      const [read, algorithms, used] = await Promise.all([readSettings(db), listAlgorithms(db), hasHistory(db)]);
+      const algorithms = await listAlgorithms(db);
       if (reading !== this.#reading) return;
       this.#read = read;
       this.#used = used;
@@ -200,8 +203,8 @@ export class Practice implements PracticeController {
       const isFirst = this.#state.status === "loading";
       this.#set({ status: "ready", trouble: null, setup: this.#setup() });
       // Otherwise he taps Start, because the browser only lets a tap connect one.
-      const { speed, holdChosen, askLetters } = this.#state.setup;
-      if (isFirst && speed && holdChosen && !askLetters && this.#options.lab.getState().connection.status === "connected") this.actions.start();
+      const { speed, holdChosen, askLetters, askBuffers } = this.#state.setup;
+      if (isFirst && speed && holdChosen && !askLetters && !askBuffers && this.#options.lab.getState().connection.status === "connected") this.actions.start();
       // Not worth waiting for: it can be long. What was just done has to be in it.
       await Promise.all(this.#drills().map((drill) => drill.saveAgain()));
       const [sessions, attempts] = await Promise.all([listSessions(db), listAttempts(db)]);
@@ -332,7 +335,8 @@ export class Practice implements PracticeController {
       turned: chosen.filter((each) => this.#isTurned(each)).map(({ letters }) => letters),
       hold: this.#read.settings.hold,
       holdChosen: this.#read.saved.includes("hold"),
-      askLetters: !this.#read.saved.includes("lettering") && !this.#used,
+      ...openQuestions(this.#read, this.#used),
+      lettering: this.#read.settings.lettering,
       changingHold,
       builtIn: this.#builtIn(choice.kind),
     };
@@ -373,16 +377,12 @@ export class Practice implements PracticeController {
   }
 
   /** Says what went wrong, if anything. The next round uses it at once, not only once everything was read again. */
-  async #storeHold(hold: Hold, lettering?: LetteringScheme): Promise<string | null> {
+  async #storeHold(hold: Hold, answers: Answers = {}): Promise<string | null> {
     this.#changingHold = true;
     try {
-      const result = await saveSettings(this.#options.db, { hold, lettering }, this.#read.settings);
+      const result = await saveSettings(this.#options.db, { hold, ...answers }, this.#read.settings);
       if (!result.ok) return result.message;
-      this.#read = { ...this.#read, settings: result.value, saved: [...new Set([...this.#read.saved, "hold" as const, ...(lettering ? ["lettering" as const] : [])])] };
-      if (lettering) {
-        this.#lettering = letteringOf(this.#read);
-        this.#findCandidates();
-      }
+      this.#read = { ...this.#read, settings: result.value, saved: [...new Set([...this.#read.saved, "hold" as const, ...(Object.keys(answers) as (keyof Answers)[])])] };
       return null;
     } catch (error) {
       return error instanceof StorageError ? error.message : new StorageError("failed").message;
@@ -391,11 +391,12 @@ export class Practice implements PracticeController {
     }
   }
 
-  async #saveHold(hold: Hold, letters?: LetteringScheme): Promise<void> {
+  async #saveHold(hold: Hold, answers?: Answers): Promise<void> {
     if (this.#changingHold) return;
-    const problem = await this.#storeHold(hold, letters);
+    const problem = await this.#storeHold(hold, answers);
     if (this.#closed) return;
-    this.#set({ problem, ...(problem === null && { setup: this.#setup(false) }) });
+    // After the first questions the pairs and letters are read first, so the questions stay until then.
+    this.#set({ problem, ...(problem === null && !answers && { setup: this.#setup(false) }) });
     // Also after a refusal, to show what it is now.
     if (this.#state.stage === "setup") await this.#refresh();
   }
@@ -520,6 +521,12 @@ const roundOf = (today: Today<Candidate> | null): Candidate[] => (today ? [...to
 
 const sameChips = (old: readonly PairChip[], now: readonly PairChip[]) =>
   old.length === now.length && old.every((each, i) => each === now[i]) ? old : now;
+
+/** What the first questions still have to ask. Whoever solved or practised here before keeps what he has. */
+export const openQuestions = ({ saved }: SettingsRead, used: boolean) => ({
+  askLetters: !used && !saved.includes("lettering"),
+  askBuffers: !used && !saved.includes("edgeBuffer") && !saved.includes("cornerBuffer"),
+});
 
 /** A damaged or missing lettering is read as the usual one, so this always works. */
 export function letteringOf({ settings }: Pick<SettingsRead, "settings">): Lettering {

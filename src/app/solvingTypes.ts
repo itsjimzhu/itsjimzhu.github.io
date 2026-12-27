@@ -1,9 +1,13 @@
 /** The contract between the screens for timed solves and the code behind them. */
 import type { Hold } from "../algs/hold";
 import type { LetteringScheme } from "../algs/lettering";
-import type { SOLVE_OUTCOMES, SolveKind } from "../storage/types";
+import type { SOLVE_OUTCOMES, Settings, SolveKind } from "../storage/types";
 
+export { BUILT_IN_BUFFERS } from "../storage/builtIn";
 export type { SolveKind };
+
+/** What the first questions ask besides the solving orientation. */
+export type Answers = Partial<Pick<Settings, "lettering" | "edgeBuffer" | "cornerBuffer">>;
 
 /**
  * - "waiting": for the cube's state, a scramble or the saved settings.
@@ -56,6 +60,9 @@ export interface SolvingState {
   holdChosen: boolean;
   /** He never chose letters, and never solved or practised with the default ones. Then ask before the scramble, after the orientation. */
   askLetters: boolean;
+  /** The same for the buffers, after the letters. */
+  askBuffers: boolean;
+  lettering: LetteringScheme;
   /** The scramble, as he sees the turns. `at` of them are done. */
   turns: readonly string[];
   at: number;
@@ -76,9 +83,9 @@ export interface SolvingActions {
   press(): void;
   /**
    * Saves the solving orientation, also to confirm it as it is, and shows the same scramble in it. Not while the clock runs. Never rejects.
-   * On a first visit together with the letters, so that whoever leaves halfway is asked both again.
+   * On a first visit together with the other answers, so that whoever leaves halfway is asked all of them again.
    */
-  saveHold(hold: Hold, letters?: LetteringScheme): Promise<void>;
+  saveHold(hold: Hold, answers?: Answers): Promise<void>;
   /** Ends a memo or solve as a DNF. Otherwise it does nothing. */
   giveUp(): void;
   /** Saves the new algorithm of the pair at this place in the result, beside his others. */

@@ -72,6 +72,7 @@ test("the first visit: practice with the built-in algorithms, then the Lab with 
   await tap("Alg training");
   await tap("Yes");
   await tap(/^U F R B L D/);
+  await tap("Continue");
   await seen("The app put in its 818 built-in algorithms, so you can start at once.");
   noOldWords();
   await tap("All");

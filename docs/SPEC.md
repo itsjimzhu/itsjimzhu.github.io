@@ -71,8 +71,8 @@ solving the cube. (Handover)
   - It is the same setting as for practice, in the whole app. The Lab can change it too, in two taps. (Default)
   - It can be seen and changed on the home page before the first scramble, for example by turning a cube, so that the app can be shared with cubers who solve in another orientation. Scrambles are done in the solving orientation, not in the WCA one. (Confirmed)
   - It is written above the scramble, and under Connect cube while no cube is connected. Change opens a 3D cube that is turned by dragging and settles in the nearest of the 24 orientations. The colours can be tapped too. Nothing changes before "Use this". (Default)
-  - Before the first scramble or round, Solve and alg training ask what is still open: "Is this your solving orientation?", and then "Which letters do you use?". Both are saved together, so whoever leaves in between is asked both again. An answer counts on both tabs. (Default)
-  - The orientation is asked until it is chosen, there, in Settings or in the Lab. The letters are asked if none are saved and there is no saved solve and no saved attempt. So whoever already used the app keeps the letters without a question. Settings and the Lab ask nothing. (Default)
+  - Before the first scramble or round, Solve and alg training ask what is still open: "Is this your solving orientation?", then "Which letters do you use?", and then "Which buffers do you use?". All are saved together, so whoever leaves in between is asked all of them again. An answer counts on both tabs. (Default)
+  - The orientation is asked until it is chosen, there, in Settings or in the Lab. The letters are asked if none are saved and there is no saved solve and no saved attempt. The same goes for the buffers. So whoever already used the app keeps both without a question. Settings and the Lab ask nothing. (Default)
   - After a change the same scramble is written in the new orientation. It cannot be changed while the clock runs. (Default)
   - It is only a way of looking. Tracking, recordings and exports stay as the cube reports them. (Default)
   - The Lab names turns in that orientation, and gives the cube's own names in the details. Files keep the cube's own names. (Default)
@@ -110,6 +110,7 @@ solving the cube. (Handover)
   - A pair that was just added can be practised at once, and the user's own choice of pairs is kept. (Default)
   - A commutator that the app suggests may be worded differently from how the owner would write it. (Confirmed)
 - Buffers and lettering are settings, with the values above as defaults. (Default)
+  - The question about the buffers has the same choices as Settings, one for corners and one for edges. UFR and UF are marked, and Continue confirms them. With another one it says that the built-in algorithms are for UFR and UF, that timed solves work with any buffer, and that alg training needs the user's own algorithms. (Default)
 - The owner's solving orientation is white on top and orange in front. (Confirmed)
   - The solving orientation is a setting, and that is its starting value. The cube reports turns by colour, so pairs can only be judged in a known orientation. (Default)
   - The app asks the user to confirm the solving orientation, and says which one it assumes until then. (Default)
@@ -202,7 +203,7 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
 
 ### Built-in algorithms
 - The owner's 818 checked algorithms are the app's defaults: 378 for corners from UFR and 440 for edges from UF. So practice works at once, without importing anything. (Confirmed)
-- If nothing was ever saved, they are put in by themselves, in one step, when Practice, Algorithms or Add an algorithm is first opened, and the app says so in one line. After a first solve they are put in without a message. (Default)
+- If nothing was ever saved, they are put in by themselves, in one step, when Practice, Algorithms or Add an algorithm is first opened, and the app says so in one line. Alg training first asks for the buffers. After a first solve they are put in without a message. (Default)
 - They never overwrite, repeat or bring back anything. What was edited stays, and what was deleted stays deleted, also after an update of the app. (Confirmed)
 - If there are algorithms or attempts already, the set is only offered. It fills pairs that have none, or adds alternatives beside the user's own, which stay the main ones. (Default)
 - They are only for the buffers UF and UFR. With another buffer the app says so and does not add that kind. Other letters make no difference. (Default)
@@ -222,6 +223,7 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
 - Before a backup is loaded, the app says what will be added, kept or deleted. (Default)
 - The app reminds about backups at most once a week, and only if something changed. (Default)
 - The MAC address is entered in the app, stored only in that browser, and left out of exports. (Default)
+  - Where to find it is explained under the field, and is open as long as no address is saved. (Default)
 - Short cube recordings may be committed as test data in `tests/fixtures/recorded/`, with the MAC address and device name removed. The owner approves each one before it is added. (Confirmed) The hardware name is removed too, because it can contain part of the MAC address. (Default)
 
 ### Side page: Mollerz memberships
@@ -284,3 +286,4 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
 - 2026-12-28: Default changed: alg training asks the first question too, and the letters are asked of everyone who never chose any and has no saved solve or attempt, also if the orientation is already chosen.
 - 2026-12-28: The review of a solve exists. Defaults added for the names of parity, twists and flips, for the time of edges and of corners, and for the sentence after a DNF.
 - 2026-12-28: The review of a solve is joined with the features above. Its sentences use the chosen letters or sticker names, and the solving orientation. Default changed: a twist or a flip starts no heading of its own.
+- 2026-12-28: Defaults added: the first questions ask for the buffers too, with UFR and UF marked, and say what the built-in algorithms are for. The help for the MAC address is open until an address is saved.
