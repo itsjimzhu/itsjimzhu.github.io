@@ -19,10 +19,10 @@ export interface Said {
 const NOT_COUNTED: Record<InvalidWhy, string> = {
   paused: "You paused part-way.",
   hidden: "The page was hidden.",
-  "not-answering": "The cube stopped answering.",
+  "not-answering": "The cube did not answer.",
   connection: "Connection lost.",
   moves: "Some turns did not arrive.",
-  unconfirmed: "The cube did not confirm it.",
+  unconfirmed: "The cube did not confirm.",
   "too-long": "That was too many turns.",
 };
 
@@ -33,7 +33,7 @@ export function feedbackWords(feedback: Feedback): Said {
       // After turns that were put back, what came before the pair was not only recall.
       const before = putBack ? ", without what you put back" : recallMs === null ? "" : `, after ${seconds(recallMs)}`;
       const time = executionMs === null ? "No time" : seconds(executionMs) + before;
-      const notes = [recovered && "After a false start.", hinted && "With help."].filter(Boolean);
+      const notes = [recovered && hinted ? "False start and help." : recovered ? "After a false start." : hinted ? "With help." : ""].filter(Boolean);
       return { tone: "good", sign: recovered ? "↷" : "✓", title: `${letters} correct`, detail: [...notes, time].join(" ") };
     }
     case "incorrect": {

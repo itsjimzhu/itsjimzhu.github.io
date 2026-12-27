@@ -30,18 +30,18 @@
 .practice-swatch[data-colour="B"] { background: var(--sticker-B); }
 
 /* Drilling. The strips above and below the pair have a fixed height, so that it never moves. */
-.practice-last { flex: none; display: flex; gap: min(0.75rem, 16px); align-items: center; height: min(6.2rem, 24dvh); padding: 0.4rem 0.75rem; overflow-y: auto; border-bottom: 0.3rem solid var(--line); background: #f3f4f6; }
+.practice-last { flex: none; display: flex; gap: min(0.75rem, 16px); align-items: center; height: min(6.2rem, 24dvh); padding: 0.2rem 0.75rem; overflow-y: auto; border-bottom: 0.3rem solid var(--line); background: #f3f4f6; }
 .practice-last[data-tone="good"] { border-color: var(--blue); background: var(--blue-pale); }
 .practice-last[data-tone="wrong"] { border-color: var(--orange); background: var(--orange-pale); }
-.practice-last > [role="status"] { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.practice-last strong { display: block; font-size: min(1.35rem, 32px); line-height: 1.15; }
+.practice-last > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.practice-last strong { display: block; font-size: min(1.35rem, 32px, 7vw); line-height: 1.15; }
 /* Read at arm's length, so larger than the usual text. */
-.practice :is(.practice-last, .practice-about) p { font-size: min(1.25rem, 26px); line-height: 1.2; }
+.practice :is(.practice-last, .practice-about) p { font-size: min(1.25rem, 24px, 6vw); line-height: 1.2; }
 .practice-sign { flex: none; width: min(3rem, 56px); height: min(3rem, 56px); font-size: min(2rem, 38px); font-weight: 700; line-height: min(3rem, 56px); text-align: center; color: #fff; }
 [data-tone="good"] > .practice-sign { background: var(--blue); border-radius: 50%; }
 [data-tone="wrong"] > .practice-sign { background: var(--orange-dark); border-radius: 0.3rem; }
 [data-tone="neutral"] > .practice-sign { color: var(--ink); border: 3px solid var(--grey); border-radius: 0.3rem; line-height: calc(min(3rem, 56px) - 6px); }
-.practice .practice-last > .practice-tally { flex: none; align-self: flex-start; font-size: min(1rem, 22px); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.practice .practice-last .practice-tally { float: right; margin-left: 0.5rem; font-size: min(1rem, 20px); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 
 .practice-pair { flex: 1 1 0; display: grid; place-items: center; max-width: none; min-height: 0; margin: 0; padding: 0; overflow: hidden; container-type: size; }
 .practice-pair > * { grid-area: 1 / 1; }

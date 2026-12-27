@@ -76,23 +76,26 @@ function Last({ drill }: { drill: DrillView }) {
       <span className="practice-sign" aria-hidden="true">
         {said?.sign}
       </span>
-      <div role="status" aria-label="Last pair">
-        {said && (
-          <div key={feedback.id}>
-            <strong>{said.title}</strong>
-            <p>{said.detail}</p>
-          </div>
-        )}
+      <div>
+        {/* First, because the words flow around it. */}
+        <p className="practice-tally" aria-label={`${right} right of ${done}`}>
+          {done > 0 && (
+            <>
+              {right} of {done}
+              <br />
+              right
+            </>
+          )}
+        </p>
+        <div role="status" aria-label="Last pair">
+          {said && (
+            <div key={feedback.id}>
+              <strong>{said.title}</strong>
+              <p>{said.detail}</p>
+            </div>
+          )}
+        </div>
       </div>
-      <p className="practice-tally" aria-label={`${right} right of ${done}`}>
-        {done > 0 && (
-          <>
-            {right} of {done}
-            <br />
-            right
-          </>
-        )}
-      </p>
     </header>
   );
 }
