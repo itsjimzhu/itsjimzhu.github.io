@@ -14,10 +14,16 @@ interface HoldPartProps {
   otherwise: string;
   actions: { changeHold(open: boolean): void; saveHold(hold: Hold): void };
   problem: string | null;
+  /** It cannot be changed now, because something is about to start with it. */
+  locked?: boolean;
 }
 
-/** How the cube is held, and the way to change it. Give it a new key when `changingHold` changes. Needs .practice around it. */
-export function HoldPart({ hold, holdChosen, changingHold, otherwise, actions, problem }: HoldPartProps) {
+/**
+ * How the cube is held, and the way to change it. The colour in front comes last and is used at
+ * once, so none is ever shown as chosen without being used. Until then nothing may start.
+ * Give it a new key when `changingHold` changes. Needs .practice around it.
+ */
+export function HoldPart({ hold, holdChosen, changingHold, otherwise, actions, problem, locked = false }: HoldPartProps) {
   const [top, setTop] = useState<Face>(hold.top);
   const [front, setFront] = useState<Face | null>(hold.front);
   const trouble = problem && (
@@ -33,7 +39,7 @@ export function HoldPart({ hold, holdChosen, changingHold, otherwise, actions, p
         <p>{holdChosen ? `If this is wrong, ${otherwise}.` : `Is this right? If not, ${otherwise}.`}</p>
         {trouble}
         <div className="lab-actions">
-          <button key="change" type="button" onClick={() => actions.changeHold(true)}>
+          <button key="change" type="button" disabled={locked} onClick={() => actions.changeHold(true)}>
             Change
           </button>
           {!holdChosen && (
@@ -45,7 +51,6 @@ export function HoldPart({ hold, holdChosen, changingHold, otherwise, actions, p
       </div>
     );
   }
-  const chosen: Hold | null = front && { top, front };
   return (
     <div className="practice-box">
       <h2>How you hold the cube</h2>
@@ -55,17 +60,23 @@ export function HoldPart({ hold, holdChosen, changingHold, otherwise, actions, p
         faces={FACES}
         onChoose={(face) => {
           setTop(face);
-          if (front && !canBeInFront(face, front)) setFront(null);
+          setFront(null);
         }}
       />
-      <Colours label="In front" value={front} faces={FACES.filter((face) => canBeInFront(top, face))} onChoose={setFront} />
+      <Colours
+        label="In front"
+        value={front}
+        faces={FACES.filter((face) => canBeInFront(top, face))}
+        onChoose={(face) => {
+          setFront(face);
+          actions.saveHold({ top, front: face });
+        }}
+      />
+      <p>Tap the colour in front, also if it stays the same. It is then used at once.</p>
       {trouble}
       <div className="lab-actions">
         <button key="cancel" type="button" onClick={() => actions.changeHold(false)}>
           Cancel
-        </button>
-        <button key="save" type="button" disabled={!chosen} onClick={() => chosen && actions.saveHold(chosen)}>
-          {chosen ? `Use ${holdWords(chosen).toLowerCase()}` : "Choose the front"}
         </button>
       </div>
     </div>

@@ -62,6 +62,7 @@ export class Practice implements PracticeController {
   /** Those before it that may still have something to save. */
   #older: Drill[] = [];
   #reading: object | null = null;
+  /** A new hold is being saved. */
   #changingHold = false;
   #hidden = false;
   #closed = false;
@@ -85,9 +86,12 @@ export class Practice implements PracticeController {
       clearPicked: () => this.#choose({ picked: { ...this.#remembered.choice.picked, [this.#remembered.choice.kind]: [] } }),
       chooseOwn: () => this.#choose({}),
       setOptions: (changes) => this.#remember({ options: { ...this.#remembered.options, ...changes } }),
-      changeHold: (open) => this.#set({ setup: this.#setup(open), problem: null }),
+      changeHold: (open) => void (this.#changingHold || this.#set({ setup: this.#setup(open), problem: null })),
       saveHold: (hold) => void this.#saveHold(hold),
-      start: () => this.#start(this.#pick().chosen),
+      start: () => {
+        // Not while a hold is being chosen: he may think that it is used already.
+        if (!this.#state.setup.changingHold) this.#start(this.#pick().chosen);
+      },
       practiseAgain: (which) => {
         const { again } = this.#state.end;
         const cases = this.#drill?.cases ?? [];
@@ -243,14 +247,24 @@ export class Practice implements PracticeController {
     this.#set({ setup: this.#setup() });
   }
 
-  async #saveHold(hold: Hold): Promise<void> {
-    let problem: string | null = null;
+  /** Says what went wrong, if anything. The next round uses it at once, not only once everything was read again. */
+  async #storeHold(hold: Hold): Promise<string | null> {
+    this.#changingHold = true;
     try {
       const result = await saveSettings(this.#options.db, { hold }, this.#read.settings);
-      if (!result.ok) problem = result.message;
+      if (!result.ok) return result.message;
+      this.#read = { ...this.#read, settings: result.value, saved: [...new Set([...this.#read.saved, "hold" as const])] };
+      return null;
     } catch (error) {
-      problem = error instanceof StorageError ? error.message : new StorageError("failed").message;
+      return error instanceof StorageError ? error.message : new StorageError("failed").message;
+    } finally {
+      this.#changingHold = false;
     }
+  }
+
+  async #saveHold(hold: Hold): Promise<void> {
+    if (this.#changingHold) return;
+    const problem = await this.#storeHold(hold);
     if (this.#closed) return;
     this.#set({ problem, ...(problem === null && { setup: this.#setup(false) }) });
     // Also after a refusal, to show what it is now.
@@ -297,16 +311,7 @@ export class Practice implements PracticeController {
     const hold = drill?.view.otherHold;
     if (!drill || !hold || this.#state.stage !== "drill" || this.#changingHold) return;
     this.#connect();
-    this.#changingHold = true;
-    let problem: string | null = null;
-    try {
-      const result = await saveSettings(this.#options.db, { hold }, this.#read.settings);
-      if (result.ok) this.#read = { ...this.#read, settings: result.value, saved: [...new Set([...this.#read.saved, "hold" as const])] };
-      else problem = result.message;
-    } catch (error) {
-      problem = error instanceof StorageError ? error.message : new StorageError("failed").message;
-    }
-    this.#changingHold = false;
+    const problem = await this.#storeHold(hold);
     // He may have finished meanwhile.
     if (this.#closed || drill !== this.#drill || this.#state.stage !== "drill") return;
     if (problem !== null) return this.#set({ problem });

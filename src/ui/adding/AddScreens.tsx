@@ -129,12 +129,12 @@ function Wanted({ wanted }: { wanted: AddPair }) {
 }
 
 /** The button that starts, which also connects. */
-function StartButton({ lab, text, actions }: { lab: LabController; text: string; actions: AddingActions }) {
+function StartButton({ lab, text, actions, changingHold = false }: { lab: LabController; text: string; actions: AddingActions; changingHold?: boolean }) {
   const connected = useLab(lab, ({ connection }) => connection.status !== "disconnected");
   const supported = useLab(lab, ({ bluetoothSupported }) => bluetoothSupported);
   return (
-    <button key="start" type="button" className="lab-primary" disabled={!connected && !supported} onClick={() => actions.start()}>
-      {connected || !supported ? text : `Connect and ${text.toLowerCase()}`}
+    <button key="start" type="button" className="lab-primary" disabled={changingHold || (!connected && !supported)} onClick={() => actions.start()}>
+      {changingHold ? "Choose the hold first" : connected || !supported ? text : `Connect and ${text.toLowerCase()}`}
     </button>
   );
 }
@@ -158,7 +158,7 @@ function Ready({ state, actions, lab, leave, waiting }: PartProps & { waiting: b
               </button>
             </>
           ) : (
-            <StartButton lab={lab} text="Start" actions={actions} />
+            <StartButton lab={lab} text="Start" actions={actions} changingHold={changingHold} />
           )}
         </div>
       }
@@ -177,6 +177,7 @@ function Ready({ state, actions, lab, leave, waiting }: PartProps & { waiting: b
         otherwise="the app names the wrong pair"
         actions={actions}
         problem={problem}
+        locked={waiting}
       />
       <CubeConnection lab={lab} />
     </Frame>
