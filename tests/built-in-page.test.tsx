@@ -62,7 +62,7 @@ test("first visit to Practice: it says so in one line, and pairs are ready", asy
   await seen("The app put in its 818 built-in algorithms, so you can start at once.");
   expect(screen.getByRole("heading", { level: 1 }).parentElement!.textContent).toContain("378 corner pairs with an algorithm");
   expect(words()).not.toMatch(/import/i);
-  await waitFor(() => expect(words()).toContain("15 pairs"));
+  await waitFor(() => expect(words()).toContain("Nothing to review, 8 new. About 8 minutes."));
   expect(await listAlgorithms(db)).toHaveLength(818);
 });
 

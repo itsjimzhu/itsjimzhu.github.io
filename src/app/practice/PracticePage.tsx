@@ -34,10 +34,9 @@ export function PracticePage(props: PageProps) {
     look();
     document.addEventListener("visibilitychange", look);
     opened.actions.refresh();
-    const stopSaying = "speechSynthesis" in window ? sayPairs(opened, window.speechSynthesis) : null;
+    if ("speechSynthesis" in window) sayPairs(opened, window.speechSynthesis);
     setPractice(opened);
     return () => {
-      stopSaying?.();
       document.removeEventListener("visibilitychange", look);
       opened.close();
     };

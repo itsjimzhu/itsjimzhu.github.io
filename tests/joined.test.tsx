@@ -72,6 +72,7 @@ test("the first visit: practice with the built-in algorithms, then the Lab with 
   await link("Practise 3-style");
   await seen("The app put in its 818 built-in algorithms, so you can start at once.");
   noOldWords();
+  await tap("All");
   await tap(/^Connect and start: 15 pairs/);
   fireEvent.change(await screen.findByRole("textbox", { name: "MAC address" }), { target: { value: FAKE_MAC } });
   await tap("Connect");
@@ -137,6 +138,8 @@ test("importing a sheet and removing the built-in ones leave the solving orienta
   noOldWords();
   await tap("See them");
   tab("Import");
+  // It is off while the page is still busy with the sheet.
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "Remove the built-in ones…" }).disabled).toBe(false));
   await tap("Remove the built-in ones…");
   noOldWords();
   await tap("Yes, remove");

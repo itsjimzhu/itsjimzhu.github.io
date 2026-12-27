@@ -12,7 +12,7 @@ const algorithm = (name: string, more: Partial<Algorithm> = {}): Algorithm => ({
 const NAMES = ["UFR>UBL>UBR", "UFR>UBL>UFL", "UFR>UBR>UBL", "UFR>UBR>UFL", "UFR>UFL>UBL"];
 const all = candidatesFor("UFR", defaultLettering(), NAMES.map((name) => algorithm(name)));
 const choice = (more: Partial<Choice> = {}): Choice => ({
-  kind: "corner", which: "all", letters: { corner: [], edge: [] }, picked: { corner: [], edge: [] }, size: null, ...more,
+  kind: "corner", which: "all", letters: { corner: [], edge: [] }, picked: { corner: [], edge: [] }, size: null, minutes: 10, ...more,
 });
 const letters = (chosen: readonly Candidate[]) => chosen.map((each) => each.letters);
 const past = (more: Partial<Past> = {}): Past => ({ everRight: true, lastAt: "2026-02-01T00:00:00.000Z", misses: 0, timeMs: 2000, ...more });

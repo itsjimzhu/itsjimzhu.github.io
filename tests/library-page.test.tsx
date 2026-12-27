@@ -440,6 +440,25 @@ describe("backup", () => {
   });
 });
 
+test("a pair's page says when it is reviewed next", async () => {
+  await add(Aa);
+  await show();
+  await openPair("AB");
+  await seen("New");
+  const { id } = await startSession(db, { ...newSession(), cube: "bluetooth" });
+  const doneAgo = async (days: number, number: number) => {
+    const at = new Date(Date.now() - days * 86_400_000).toISOString();
+    await addAttempt(db, { ...newAttempt(id), number, promptedAt: at, endedAt: at });
+    cleanup();
+    await show();
+    await openPair("AB");
+  };
+  await doneAgo(100, 1);
+  await seen("Due");
+  await doneAgo(0, 2);
+  await seen(/^Next review: \d+ [A-Z][a-z]+$/);
+});
+
 test("the second tap of a double tap does not press what has appeared there", async () => {
   await add(Aa);
   await show();

@@ -14,6 +14,8 @@ export { executionOf, isRight, middle, recallOf };
 export interface Candidate extends PairChip {
   /** The one to show: the main one, or the oldest if none is chosen. */
   algorithm: Algorithm;
+  /** Its id, only if it is the main one. */
+  algorithmId: string | null;
 }
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -31,7 +33,7 @@ export function candidatesFor(buffer: string, lettering: Lettering, algorithms: 
       const algorithm = best.get(name);
       if (!algorithm) return [];
       const [firstLetter, secondLetter] = [lettering.letterOf(pair.first), lettering.letterOf(pair.second)];
-      return [{ case: name, letters: pairLetters(lettering, pair), first: pair.first, firstLetter, secondLetter, algorithm }];
+      return [{ case: name, letters: pairLetters(lettering, pair), first: pair.first, firstLetter, secondLetter, algorithm, algorithmId: algorithm.isMain ? algorithm.id : null }];
     })
     .sort((a, b) => compare(a.letters, b.letters));
 }
@@ -91,15 +93,18 @@ export interface Picked {
 /**
  * With a limit, those he has never got right come first, in the order of their letters, so
  * that a new list stays the same until he knows it. Then those he last did longest ago.
+ * `weakest` has the learned ones, weakest first. "today" is not chosen here.
  */
-export function pick(all: readonly Candidate[], past: ReadonlyMap<string, Past>, choice: Choice, besideInverse: boolean): Picked {
+export function pick(all: readonly Candidate[], past: ReadonlyMap<string, Past>, choice: Choice, besideInverse: boolean, weakest: readonly Candidate[] = []): Picked {
   const { which, kind } = choice;
   const [letters, picked] = [new Set(choice.letters[kind]), new Set(choice.picked[kind])];
   const misses = (c: Candidate) => past.get(c.case)?.misses ?? 0;
   const time = (c: Candidate) => past.get(c.case)?.timeMs ?? null;
   const knownAt = (c: Candidate) => (past.get(c.case)?.everRight ? past.get(c.case)!.lastAt : "");
   // Sorting keeps the order of the letters for equal ones.
-  const matching = {
+  const matching: readonly Candidate[] = {
+    today: () => [],
+    weakest: () => weakest,
     all: () => [...all].sort((a, b) => compare(knownAt(a), knownAt(b))),
     letters: () => all.filter((c) => letters.has(c.first)).sort((a, b) => compare(knownAt(a), knownAt(b))),
     picked: () => all.filter((c) => picked.has(c.case)),

@@ -127,7 +127,7 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 
 ## The schedule
 
-When each pair comes back is worked out from the saved sessions and attempts, and never saved. So a merge or a restored backup needs nothing more, two devices with the same attempts and algorithms agree, and a changed rule applies to everything at once. None of it is connected to the practice page yet.
+When each pair comes back is worked out from the saved sessions and attempts, and never saved. So a merge or a restored backup needs nothing more, two devices with the same attempts and algorithms agree, and a changed rule applies to everything at once. The practice page uses it for its rounds, and a pair's page for the date of the next review.
 
 ```text
 listSessions, listAttempts,
@@ -151,16 +151,16 @@ listAlgorithms, the time   --> scheduleOf --> todayOf, sortingOf or weakestOf --
 - New pairs: half of the places are for those tried last, and half for those never tried or tried longest ago. They count with his own time after ten of them.
 - `tests/review-person.ts` is a made-up person who practises with all of this. `VITE_REVIEW_DAYS=365 npx vitest run tests/training-year.test.ts --disable-console-intercept` shows a year. Run it after changing a number in `RULES` or `LIST_RULES`.
 
-What the screens must take care of, once they use this:
+What the screens take care of. Keep it so:
 
-1. After a change of orientation or a replaced cube, start again with only the pairs that are left. `useOtherHold` in `controller.ts` and `#hear` in `drill.ts` now start with all of them.
-2. End the saved session when the round stops by itself. The drill now does that only when he finishes.
-3. The limit for new pairs is for the day. Pass `newToday: learnedSince(schedule, startOfDayMs)` with all sessions of both kinds, and a `mostNew` that goes with the minutes for the day if a round has fewer.
+1. After a change of orientation or a replaced cube, the round goes on with only the pairs that are left: `left` in `drill.ts`.
+2. The drill ends its saved session when the round stops by itself: `isOver`.
+3. The limit for new pairs is for the day, so `newToday` is given, with both kinds.
 4. Always show Stop. It is the only way out if the cube never confirms the last pair, or if he skips the last pair, which then returns at once.
 5. A time limit with nobody there pauses the round, even when nothing is left. It ends only after Resume.
-6. Work the schedule out again after every round, import, change or deletion of an algorithm, and new day. Read the algorithms and the time again for it. Take 4 in the morning from the local calendar, not by adding 24 hours.
-7. Pass an algorithm's id only if it is the main one.
-8. Give Skip its own words while sorting: "It comes back later" and "Skipped pairs are not in the total" are wrong there. Offer Retry after it, as after any other miss.
+6. The schedule is worked out again in `#refresh` of `controller.ts`: when the page opens or is shown again, and after every round, once all of its attempts are saved. It is null meanwhile. A day starts at 4 in the morning by the local calendar: `src/app/day.ts`.
+7. An algorithm's id is passed only if it is the main one.
+8. While sorting, Skip is "Don't know" and has its own words.
 
 ## Practice
 
@@ -179,7 +179,7 @@ What the screens must take care of, once they use this:
 - Turns put back before a pair go to the attempt's `leadIn`, so `moves` and both times begin with the pair. A `leadIn` that is not empty marks such an attempt, and keeps its recall out of the middle.
 - `src/training/holds.ts` looks for another hold in which the latest wrong attempts are right. The drill only shows it. Taking it saves the setting and starts a new round, because a session has one hold.
 - The parts of the drill screen have fixed heights, so that the letters never move. Keep it so: a message that needs more room belongs on another screen.
-- `speech.ts` says the pairs and results. It listens to the controller's state, and tells it with `said` when the letters were heard: the recall starts there, or at the first turn if that is earlier.
+- `speech.ts` says each new pair, and "DNF" for a mistake. It only listens to the controller's state.
 - The simulated cube never reaches this page: see `leavePage`. If development uses one here, its session is saved as "simulated".
 
 ## Saved data
