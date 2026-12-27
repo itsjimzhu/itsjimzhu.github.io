@@ -142,7 +142,7 @@ test("settings: back closes the editor, and asks first about typed letters", asy
   tab("Settings");
   await tap("Change: buffers");
   await back();
-  await tap("See or change: letters");
+  await tap("Edit single letters: letters");
   fireEvent.change(screen.getByLabelText("UBL"), { target: { value: "Z" } });
   expect(reloadAsks()).toBe(true);
   await back();
