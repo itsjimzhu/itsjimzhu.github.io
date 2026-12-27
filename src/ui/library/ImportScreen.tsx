@@ -169,6 +169,7 @@ function Report({ report }: { report: SheetReportView }) {
     ["New, will be saved", report.additions],
     ["Need a look, not saved", refused],
     ["Already saved", report.alreadySaved.length],
+    ...(report.repeated.length ? ([["Twice in this sheet, saved once", report.repeated.length]] as [string, number][]) : []),
     ["Pairs left blank", report.blank],
   ];
   return (
@@ -210,6 +211,12 @@ function Report({ report }: { report: SheetReportView }) {
       <Cells title="Pairs that already have another one" cells={report.beside}>
         These are saved next to it. The main algorithm stays the same until you change it.
       </Cells>
+      <Cells title="Several new ones for a pair" cells={report.several} plain>
+        All are saved. The first in the sheet becomes the main one, which practice shows. You can choose another later.
+      </Cells>
+      <Cells title="Twice in this sheet" cells={report.repeated} plain closed>
+        Each is saved once.
+      </Cells>
       <Cells title="Already saved" cells={report.alreadySaved} closed>
         Nothing happens to these.
       </Cells>
@@ -220,7 +227,7 @@ function Report({ report }: { report: SheetReportView }) {
 /** More than this fills the screen many times over, so it starts closed. */
 const MOST_OPEN = 20;
 
-function Cells({ title, cells, closed, children }: { title: string; cells: readonly CellNote[]; closed?: boolean; children: ReactNode }) {
+function Cells({ title, cells, closed, plain, children }: { title: string; cells: readonly CellNote[]; closed?: boolean; /** The notes are no warnings. */ plain?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(!closed && cells.length <= MOST_OPEN);
   if (!cells.length) return null;
   return (
@@ -238,7 +245,7 @@ function Cells({ title, cells, closed, children }: { title: string; cells: reado
                   <strong>{letters ?? "Unknown pair"}</strong>, cell {cell}
                 </p>
                 <p className="library-alg">{text}</p>
-                {note && <p>! {note}</p>}
+                {note && <p>{plain ? note : `! ${note}`}</p>}
               </li>
             ))}
           </ul>

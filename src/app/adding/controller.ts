@@ -29,7 +29,6 @@ import type {
 import { hasLiveCube, type CubeNews, type Following, type PausedChecks, type SmartCubeLab } from "../lab";
 import { letteringOf } from "../practice/controller";
 import { algorithmText, keep } from "../practice/drill";
-import { readRemembered, writeRemembered } from "../practice/remember";
 
 export interface AddingOptions {
   db: IDBDatabase;
@@ -39,7 +38,6 @@ export interface AddingOptions {
   clock: Clock;
   /** The case he came for, if any. */
   wanted: string | null;
-  storage: () => Pick<Storage, "getItem" | "setItem">;
   /** Asks the browser not to throw the saved data away. */
   askToKeepData: () => Promise<boolean>;
 }
@@ -162,13 +160,6 @@ export class Adding implements AddingController {
     else if (this.isUnsaved) this.#set({ question: "leave" });
     else return true;
     return false;
-  }
-
-  /** Makes this pair the one that practice offers next. */
-  practiseNext({ kind, case: name }: AddPair): void {
-    const { storage } = this.#options;
-    const { choice, options } = readRemembered(storage);
-    writeRemembered(storage, { choice: { ...choice, kind, which: "picked", picked: { ...choice.picked, [kind]: [name] } }, options });
   }
 
   /** The page is gone. A save that he confirmed is still finished. */
@@ -440,7 +431,7 @@ export class Adding implements AddingController {
   }
 
   #savedView = (algorithm: Algorithm): SavedView => {
-    const { text, isTurns } = algorithmText(algorithm, algorithm.hold ?? this.#hold) ?? { text: "", isTurns: true };
+    const { text, isTurns } = algorithmText(algorithm) ?? { text: "", isTurns: true };
     return { id: algorithm.id, text, isTurns, isMain: algorithm.isMain };
   };
 
@@ -556,7 +547,7 @@ export class Adding implements AddingController {
     this.#search?.abort();
     this.#result = null;
     const { wanted } = this.#state;
-    const shown = algorithmText(value, offer.hold)!;
+    const shown = algorithmText(value)!;
     if (!this.#closed) {
       const saved: Stage = { name: "saved", pair, text: shown.text, isTurns: shown.isTurns, isMain, endsTurned, mainFailed };
       this.#set({ stage: saved, wanted: wanted?.case === pair.case ? null : wanted });

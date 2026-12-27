@@ -153,7 +153,8 @@ function readSheet(cube: KPuzzle, csv: string, { buffer, lettering }: SheetOptio
   for (const [what, headings] of [["columns", firsts], ["rows", seconds]] as const) {
     const names = [...headings.values()].filter((name) => name !== null);
     if (!names.length) {
-      return { ok: false, message: `None of the ${what} has a heading that is a ${kind} sticker or letter.` };
+      const place = what === "columns" ? "row 1. Delete any title or blank rows above them." : "column A. Delete any title or blank columns before them.";
+      return { ok: false, message: `None of the ${what} has a heading that is a ${kind} sticker or letter. The headings must be in ${place}` };
     }
     for (const name of new Set(names)) {
       const count = names.filter((other) => other === name).length;

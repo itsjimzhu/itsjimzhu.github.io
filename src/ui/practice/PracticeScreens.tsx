@@ -49,7 +49,7 @@ export function PracticeScreens({ practice, lab, leave, asking, stay, leaveAnywa
           </div>
         )}
         {status === "ready" && stage === "setup" && <SetupScreen state={state} actions={practice.actions} lab={lab} leave={leave} />}
-        {stage === "drill" && <DrillScreen drill={state.drill} saving={state.saving} actions={practice.actions} lab={lab} />}
+        {stage === "drill" && <DrillScreen drill={state.drill} problem={state.problem} saving={state.saving} actions={practice.actions} lab={lab} />}
         {stage === "end" && <EndScreen end={state.end} saving={state.saving} actions={practice.actions} leave={leave} />}
       </div>
       {asking && (

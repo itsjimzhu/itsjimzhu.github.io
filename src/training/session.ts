@@ -30,6 +30,9 @@
  *   is what was done then, only the mistake's own turns backwards are undoing. Anything else
  *   is judged as usual. If that AB is exactly the BA backwards, nothing can tell. It counts
  *   as undoing, the view says `maybeMistake`, and `leadIn` keeps the turns.
+ * - Turns put back before the pair count for nothing. If the state was back at the start of
+ *   the attempt, the pair began after the last time that it was. The turns before go to
+ *   `leadIn`, so the turning time starts, and the recall ends, at the first turn of the pair.
  * - No turn is left out silently: `leadIn` has every turn since the attempt before that is
  *   in no attempt, also those made while paused or before a prompt that was dropped.
  * - If the list has one case, `judgeRepeatedMs` is the pause before naming another pair.
@@ -135,6 +138,8 @@ export interface Ended {
   /** The same as in the record. */
   number: number;
   record: AttemptRecord;
+  /** How many turns were put back before the pair. They are the last ones in `leadIn`. Not saved by itself. */
+  putBack: number;
 }
 
 interface Turn {
@@ -735,6 +740,17 @@ function drop(d: Draft) {
   d.attempt = null;
 }
 
+/** How many of the first turns led back to where they began. */
+function putBackIn(base: CubeState, turns: readonly Turn[]): number {
+  let state = base;
+  let count = 0;
+  turns.forEach(({ event }, i) => {
+    state = applyMove(state, event.move);
+    if (statesEqual(state, base)) count = i + 1;
+  });
+  return count;
+}
+
 interface How {
   done?: string | null;
   recoveredFrom?: number | null;
@@ -744,14 +760,19 @@ interface How {
 /** Closes the open attempt, and asks the cube to confirm it unless it is invalid. Call `begin` or set the phase after it. */
 function end(d: Draft, outcome: AttemptRecord["outcome"], atMs: number, how: How) {
   const { clockToleranceMs } = d.settings;
-  const { number, name, shownAtMs, promptedAt, base, turns, leadIn, hinted } = d.attempt!;
+  const { number, name, shownAtMs, promptedAt, base, turns: all, hinted } = d.attempt!;
   const { done = null, recoveredFrom = null, reason = null } = how;
+  const didCase = (outcome === "correct" || outcome === "incorrect") && isPair(done);
+  // A recovered one says itself where the pair began.
+  const putBack = didCase && recoveredFrom === null ? putBackIn(base, all) : 0;
+  const turns = all.slice(putBack);
+  const leadIn = [...d.attempt!.leadIn, ...all.slice(0, putBack)];
   const events = turns.map(({ event }) => event);
   const { moveMs, moveTiming, spanMs } = timeMoves(events, clockToleranceMs);
   const first = turns.length > 0 ? { hostMoveMs: events[0].hostMoveMs, processedMs: turns[0].processedMs } : null;
-  const didCase = (outcome === "correct" || outcome === "incorrect") && isPair(done);
   const attempt: Ended = {
     number,
+    putBack,
     record: {
       number,
       case: name,
@@ -779,8 +800,8 @@ function end(d: Draft, outcome: AttemptRecord["outcome"], atMs: number, how: How
   d.pending = [...d.pending, attempt];
   d.outputs.push({ type: "ended", attempt });
   if (outcome === "correct") d.mistakes = [];
-  else if (outcome === "incorrect") d.mistakes = [...d.mistakes, { asked: name, done, from: base, moves: movesOf(turns) }].slice(-MAX_MISTAKES);
-  else addToMistake(d, movesOf(turns));
+  else if (outcome === "incorrect") d.mistakes = [...d.mistakes, { asked: name, done, from: base, moves: movesOf(all) }].slice(-MAX_MISTAKES);
+  else addToMistake(d, movesOf(all));
   if (outcome === "invalid") return;
   d.chooser = noteResult(d.chooser, name, wasMissed(attempt.record), d.settings);
   ask(d);

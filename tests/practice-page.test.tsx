@@ -16,7 +16,7 @@ import { cube } from "./lab-kit";
 import { FakeBluetooth } from "./fake-browser";
 import { FAKE_MAC, FakeGanCube } from "./fake-gan-cube";
 import { ALGS, practiceKit, type Kit } from "./practice-kit";
-import { turnsOf } from "./training-helpers";
+import { turnsOf, WHITE_GREEN } from "./training-helpers";
 
 afterEach(() => {
   cleanup();
@@ -57,6 +57,16 @@ describe("setting up", () => {
     expect(button("Start: 1 pair")).toBeTruthy();
     tap("Clear the picked pairs");
     expect(button("Choose pairs first")).toBeTruthy();
+  });
+
+  test("says that practice goes on until he stops", async () => {
+    const { kit } = await show();
+    expect(document.body.textContent).toContain("Practice goes on until you stop: tap Pause, then Finish.");
+    await start(kit);
+    await during(() => kit.right());
+    expect(screen.getByLabelText("1 right of 1").textContent).toBe("1 of 1right");
+    tap("Pause");
+    expect(document.body.textContent).toContain("Practice goes on until you tap Finish.");
   });
 
   test("the hold is changed by colours, and an impossible one cannot be chosen", async () => {
@@ -104,7 +114,7 @@ describe("drilling", () => {
     const wrong = kit.practice.getState().setup.pairs.find((each) => each.letters === missed)!.case;
     await during(() => kit.undoLast(kit.turnsFor(inverseCase(wrong))));
     expect(last()).toContain("Undone");
-    expect(screen.getByLabelText("1 right of 2").textContent).toBe("1 / 2");
+    expect(screen.getByLabelText("1 right of 2").textContent).toBe("1 of 2right");
   });
 
   test("the algorithm on request, then skip, then something that is no pair", async () => {
@@ -122,6 +132,30 @@ describe("drilling", () => {
     await during(async () => (kit.turn(["F", "R", "B"]), await kit.pass(1200)));
     expect(about()).toContain(`Not ${letters()} so far. Go on, or tap Retry ${letters()}.`);
     expect(about()).toContain("white on top, orange in front");
+  });
+
+  test("a turn put back first is not in the time, and it says so", async () => {
+    const { kit } = await show();
+    await start(kit);
+    const [asked, turns] = [letters(), kit.turnsFor(kit.asked)];
+    await during(async () => (kit.turn(["U", "U'"]), await kit.pass(2000), kit.turn(turns), await kit.pass(100)));
+    expect(last()).toBe(`${asked} correct${(((turns.length - 1) * 60) / 1000).toFixed(2)} s, without what you put back`);
+  });
+
+  test("held another way: after three it says so on the drill screen, and the pause screen offers to change it", async () => {
+    const { kit } = await show();
+    await start(kit);
+    for (let i = 0; i < 3; i++) {
+      expect(about()).not.toContain("are right with");
+      await during(async () => (kit.turn(turnsOf(ALGS.get(kit.asked)!, WHITE_GREEN)), await kit.pass(1700)));
+      if (i < 2) await during(async () => (tap(/^Skip/), await kit.pass(600)));
+    }
+    expect(about()).toBe("Your last few pairs are right with white on top, green in front. Tap Pause to change the hold.");
+    tap("Pause");
+    expect(screen.getByText("White on top, orange in front")).toBeTruthy();
+    await during(async () => (tap("Use white on top, green in front"), await kit.saved(), await kit.pass(600)));
+    expect(letters()).toHaveLength(2);
+    expect(kit.drill.hold).toEqual(WHITE_GREEN);
   });
 
   test("after an algorithm that leaves the cube turned, it says to turn it back and how", async () => {
@@ -191,7 +225,7 @@ describe("drilling", () => {
 describe("words", () => {
   const said = (feedback: object) => feedbackWords({ id: 1, ...feedback } as Parameters<typeof feedbackWords>[0]);
   test("every kind has its own sign and title", () => {
-    const right = { kind: "correct", letters: "AB", recovered: false, hinted: false, executionMs: 1234, recallMs: null, turned: false };
+    const right = { kind: "correct", letters: "AB", recovered: false, hinted: false, putBack: false, executionMs: 1234, recallMs: null, turned: false };
     const kinds = [
       right,
       { ...right, recovered: true },
@@ -206,9 +240,9 @@ describe("words", () => {
     expect(said({ kind: "invalid", letters: "AB", reason: "unconfirmed", takenBack: true, count: 3 }).title).toBe("The last 3 do not count");
   });
   test("the end says how each kind was counted", () => {
-    const none = { done: 1, right: 1, recovered: 0, hinted: 0, skipped: 0, notCounted: 0, recallMs: null, executionMs: null, onePair: false, again: [], settling: false };
+    const none = { done: 1, right: 1, recovered: 0, turnedBefore: 0, hinted: 0, skipped: 0, notCounted: 0, recallMs: null, executionMs: null, onePair: false, again: [], settling: false };
     expect(countWords(none)).toEqual([]);
-    expect(countWords({ ...none, recovered: 1, hinted: 2, skipped: 3, notCounted: 4 })).toHaveLength(4);
+    expect(countWords({ ...none, recovered: 1, turnedBefore: 5, hinted: 2, skipped: 3, notCounted: 4 })).toHaveLength(5);
   });
 });
 

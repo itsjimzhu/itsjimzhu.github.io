@@ -7,7 +7,6 @@ import { PAUSE_MS } from "../src/app/lab";
 import type { QuarterTurn } from "../src/cube/moves";
 import { listAlgorithms } from "../src/storage/algorithms";
 import { DEFAULT_SETTINGS, saveSettings } from "../src/storage/settings";
-import { FakeStorage } from "./fake-browser";
 import { ANSWER_MS, AnsweringCube, cube, setUp } from "./lab-kit";
 import { ALGS, settle } from "./practice-kit";
 import { freshBrowser, open } from "./storage-helpers";
@@ -32,7 +31,6 @@ export async function addingKit({ connect = true, wanted = null, prepare }: KitO
   const cubes: AnsweringCube[] = [];
   const kit = setUp({ createBluetoothCube: () => (cubes.push(new AnsweringCube(kit.clock)), cubes.at(-1)!) });
   const { clock, lab } = kit;
-  const storage = new FakeStorage();
   const connectCube = () => {
     kit.actions.connect();
     cubes.at(-1)!.succeed();
@@ -40,11 +38,11 @@ export async function addingKit({ connect = true, wanted = null, prepare }: KitO
     expect(kit.state().cube.sync).toBe("synced");
   };
   if (connect) connectCube();
-  const adding = new Adding({ db, cube, lab, clock, wanted, storage: () => storage, askToKeepData: async () => true });
+  const adding = new Adding({ db, cube, lab, clock, wanted, askToKeepData: async () => true });
   adding.actions.refresh();
   await settle();
   const page = {
-    ...kit, db, cubes, adding, pageStorage: storage,
+    ...kit, db, cubes, adding,
     get device() {
       return cubes.at(-1)!;
     },

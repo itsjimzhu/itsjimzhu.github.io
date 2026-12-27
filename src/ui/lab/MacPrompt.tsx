@@ -84,7 +84,7 @@ export function MacPrompt({ lab, prompt, lastMac, onTypeMac }: MacPromptProps) {
           </p>
           <p>
             <strong>Do not have it?</strong> Tap Cancel first, find and copy the address, then connect again. The steps are
-            below, and on the Cube screen after you cancel.
+            below, and under “Find your cube's MAC address” after you cancel.
           </p>
         </div>
         <label className="lab-field">

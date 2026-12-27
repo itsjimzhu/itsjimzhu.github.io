@@ -31,14 +31,16 @@ export interface PracticeOptions {
   seed: () => number;
   /** Asks the browser not to throw the saved data away. */
   askToKeepData: () => Promise<boolean>;
+  /** A pair to practise now, once, without changing what he chose here. */
+  only?: string | null;
 }
 
 const NO_DRILL: DrillView = {
   phase: "waiting", pausedIdle: false, trouble: null, prompt: null, didOther: false, retry: null, queued: false, notConfirming: false, feedback: null,
-  right: 0, done: 0, hold: DEFAULT_SAVED.hold,
+  right: 0, done: 0, hold: DEFAULT_SAVED.hold, otherHold: null,
 };
 const NO_END: EndView = {
-  done: 0, right: 0, recovered: 0, hinted: 0, skipped: 0, notCounted: 0, recallMs: null, executionMs: null, onePair: false, again: [], settling: false,
+  done: 0, right: 0, recovered: 0, turnedBefore: 0, hinted: 0, skipped: 0, notCounted: 0, recallMs: null, executionMs: null, onePair: false, again: [], settling: false,
 };
 const ALL_SAVED: SavingView = { problem: null, waiting: 0, lost: 0 };
 
@@ -47,6 +49,7 @@ export class Practice implements PracticeController {
   #options: PracticeOptions;
   #listeners = new Set<() => void>();
   #remembered: Remembered;
+  #only: string | null;
   #read: SettingsRead = { settings: DEFAULT_SAVED, saved: [], damaged: [], problems: [] };
   #lettering: Lettering;
   #algorithms: readonly Algorithm[] = [];
@@ -59,6 +62,7 @@ export class Practice implements PracticeController {
   /** Those before it that may still have something to save. */
   #older: Drill[] = [];
   #reading: object | null = null;
+  #changingHold = false;
   #hidden = false;
   #closed = false;
   #state: PracticeState;
@@ -66,6 +70,7 @@ export class Practice implements PracticeController {
   constructor(options: PracticeOptions) {
     this.#options = options;
     this.#remembered = readRemembered(options.storage);
+    this.#only = options.only ?? null;
     this.#lettering = letteringOf(this.#read);
     this.#state = {
       status: "loading", trouble: null, stage: "setup", setup: this.#setup(false), drill: NO_DRILL, end: NO_END, saving: ALL_SAVED, problem: null,
@@ -78,6 +83,7 @@ export class Practice implements PracticeController {
       toggleLetter: (sticker) => this.#toggle("letters", sticker),
       togglePair: (name) => this.#toggle("picked", name),
       clearPicked: () => this.#choose({ picked: { ...this.#remembered.choice.picked, [this.#remembered.choice.kind]: [] } }),
+      chooseOwn: () => this.#choose({}),
       setOptions: (changes) => this.#remember({ options: { ...this.#remembered.options, ...changes } }),
       changeHold: (open) => this.#set({ setup: this.#setup(open), problem: null }),
       saveHold: (hold) => void this.#saveHold(hold),
@@ -91,6 +97,7 @@ export class Practice implements PracticeController {
         this.#connect();
         this.#drill?.resume();
       },
+      useOtherHold: () => void this.#useOtherHold(),
       showAlgorithm: (prompt) => this.#drill?.act("show-algorithm", prompt),
       skip: (prompt) => this.#drill?.act("skip", prompt),
       retry: (prompt, action) => this.#drill?.act(action, prompt),
@@ -102,7 +109,8 @@ export class Practice implements PracticeController {
       },
       toSetup: () => {
         if (this.#state.stage !== "end") return;
-        this.#set({ stage: "setup" });
+        this.#only = null;
+        this.#set({ stage: "setup", setup: this.#setup() });
         void this.#refresh();
       },
       saveAgain: () => this.#drills().forEach((drill) => drill.saveAgain()),
@@ -168,13 +176,26 @@ export class Practice implements PracticeController {
 
   // Setting up
 
+  /** What he chose, or the one pair he came for. */
+  #choice(): Choice {
+    const { choice } = this.#remembered;
+    const kind = (["corner", "edge"] as const).find((each) => this.#onlyIn(each));
+    return kind ? { ...choice, kind, which: "picked", picked: { ...choice.picked, [kind]: [this.#only!] } } : choice;
+  }
+
+  #onlyIn(kind: Choice["kind"]): Candidate | null {
+    return this.#candidates[kind].find((each) => each.case === this.#only) ?? null;
+  }
+
   #pick() {
-    const { choice, options } = this.#remembered;
+    const { options } = this.#remembered;
+    const choice = this.#choice();
     return pick(this.#candidates[choice.kind], this.#past ?? new Map(), choice, options.besideInverse);
   }
 
   #setup(changingHold = this.#state.setup.changingHold): SetupView {
-    const { choice, options } = this.#remembered;
+    const { options } = this.#remembered;
+    const choice = this.#choice();
     const pairs = this.#candidates[choice.kind];
     const { chosen, matching } = this.#pick();
     const past = this.#past;
@@ -189,6 +210,7 @@ export class Practice implements PracticeController {
       missed: count(({ misses }) => misses > 0),
       timed: count(({ timeMs }) => timeMs !== null),
       chosen,
+      only: this.#onlyIn(choice.kind),
       matching,
       fresh: past ? chosen.filter((each) => !past.get(each.case)?.everRight).length : 0,
       turned: chosen.filter((each) => this.#isTurned(each)).map(({ letters }) => letters),
@@ -206,6 +228,7 @@ export class Practice implements PracticeController {
   }
 
   #choose(changes: Partial<Choice>): void {
+    this.#only = null;
     this.#remember({ choice: { ...this.#remembered.choice, ...changes } });
   }
   #toggle(list: "letters" | "picked", name: string): void {
@@ -244,9 +267,14 @@ export class Practice implements PracticeController {
 
   #start(cases: readonly Candidate[]): void {
     if (cases.length === 0 || this.#state.stage === "drill" || this.#state.status !== "ready") return;
-    const { db, cube, lab, clock, wallClock, app, seed, askToKeepData } = this.#options;
+    const { askToKeepData } = this.#options;
     this.#connect();
     void askToKeepData();
+    this.#begin(cases);
+  }
+
+  #begin(cases: readonly Candidate[]): void {
+    const { db, cube, lab, clock, wallClock, app, seed } = this.#options;
     if (this.#drill) this.#older.push(this.#drill);
     this.#older = this.#older.filter((drill) => drill.end.settling || drill.saving.waiting > 0);
     this.#drill = null;
@@ -261,6 +289,29 @@ export class Practice implements PracticeController {
     this.#drill = drill;
     this.#set({ stage: "drill", problem: null, setup: this.#setup(false) });
     this.#follow();
+  }
+
+  /** The pairs so far stay saved as they were judged. The new round counts from nothing. */
+  async #useOtherHold(): Promise<void> {
+    const drill = this.#drill;
+    const hold = drill?.view.otherHold;
+    if (!drill || !hold || this.#state.stage !== "drill" || this.#changingHold) return;
+    this.#connect();
+    this.#changingHold = true;
+    let problem: string | null = null;
+    try {
+      const result = await saveSettings(this.#options.db, { hold }, this.#read.settings);
+      if (result.ok) this.#read = { ...this.#read, settings: result.value, saved: [...new Set([...this.#read.saved, "hold" as const])] };
+      else problem = result.message;
+    } catch (error) {
+      problem = error instanceof StorageError ? error.message : new StorageError("failed").message;
+    }
+    this.#changingHold = false;
+    // He may have finished meanwhile.
+    if (this.#closed || drill !== this.#drill || this.#state.stage !== "drill") return;
+    if (problem !== null) return this.#set({ problem });
+    drill.finish();
+    this.#begin(drill.cases);
   }
 
   #training(): TrainingSettings {

@@ -11,7 +11,7 @@ import { loadCube, type KPuzzle } from "../src/cube/state";
 import { addAlgorithm, editAlgorithm, listAlgorithms } from "../src/storage/algorithms";
 import { STEPS, transact } from "../src/storage/database";
 import { addAttempt, startSession } from "../src/storage/history";
-import { readSettings } from "../src/storage/settings";
+import { DEFAULT_SETTINGS, readSettings, saveSettings } from "../src/storage/settings";
 import { exportTraining } from "../src/storage/transfer";
 import { findPairs } from "../src/ui/library/search";
 import { AA_BRACKET, AA_TURNED, AB, Aa, Ab, BA, freshBrowser, newAttempt, newSession, open, typed } from "./storage-helpers";
@@ -107,6 +107,25 @@ describe("importing", () => {
     expect(button("Save 1 algorithm")).toBeTruthy();
     await tap("Cancel");
     expect(await listAlgorithms(db)).toHaveLength(2);
+  });
+
+  test("the same one twice is not said to be saved already, and of two for a pair it says which becomes the main one", async () => {
+    await show();
+    tab("Import");
+    choose("Sheet file", `UFR>x>y,UBL,UBR\nUBR,"${Aa}",\nUBR,"${Aa}",\nUBR,"${AA_BRACKET}",`, "twice.csv");
+    await seen("Corners: check before saving");
+    const counts = screen.getByLabelText("Counts").textContent;
+    expect(counts).toContain("Already saved0Twice in this sheet, saved once1");
+    expect(screen.queryByText(/^Already saved: /)).toBeNull();
+    const group = (await seen("Several new ones for a pair: 2")).closest("details")!;
+    expect([...group.querySelectorAll("li")].map((each) => each.textContent)).toEqual([
+      `AB, cell B2${Aa}This becomes the main one.`, `AB, cell B4${AA_BRACKET}This is saved next to the main one.`,
+    ]);
+    fireEvent.click(await seen("Twice in this sheet: 1"));
+    await seen("The same as in cell B2.");
+    await tap("Save 2 algorithms");
+    await seen("✓ Saved 2 corner algorithms");
+    expect((await listAlgorithms(db)).map(({ text, isMain }) => [text, isMain]).sort()).toEqual([[AA_BRACKET, false], [Aa, true]].sort());
   });
 
   test("the inverse in most cells means that rows and columns are swapped", async () => {
@@ -375,22 +394,25 @@ describe("backup", () => {
     await show();
     tab("Backup");
     await tap("Save a backup");
-    expect((await screen.findByRole("group", { name: /Damaged data was left out/ })).textContent).toContain('has no "sessionId"');
+    expect((await screen.findByRole("group", { name: /Damaged data was left out/ })).textContent).toContain("Attempt 2 is damaged.");
   });
 
   test("replacing says what is lost, and asks first", async () => {
     await fill();
     const file = (await exportTraining(db, cube)).json;
     await add(AA_BRACKET);
+    await saveSettings(db, { hold: { top: "D", front: "F" } }, DEFAULT_SETTINGS);
     await show();
     tab("Backup");
     choose("Backup file", file, "b.json");
     await seen("Load this backup?");
     await seen("Adds no algorithms, sessions or attempts.");
     await seen("Already here: 2 algorithms, 1 session and 1 attempt.");
-    await seen("Deletes everything here: 3 algorithms, 1 session and 1 attempt.");
+    await seen("Deletes everything here: 3 algorithms, 1 session and 1 attempt, and your hold.");
     await tap("Replace…");
     expect(document.activeElement).toBe(button("Keep it"));
+    const question = screen.getByRole("group", { name: /^Delete everything here first/ }).textContent;
+    expect(question).toContain("This deletes 3 algorithms, 1 session and 1 attempt, and your hold. It cannot be undone, and not all of it is in your last backup.");
     await tap("Keep it");
     expect(await listAlgorithms(db)).toHaveLength(3);
     await tap("Replace…");

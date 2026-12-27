@@ -6,6 +6,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "../src/app/App";
 import type { Stage } from "../src/app/addingTypes";
+import { CHOICE_KEY } from "../src/app/practice/remember";
 import { addAlgorithm, listAlgorithms } from "../src/storage/algorithms";
 import { openDatabase } from "../src/storage/database";
 import { AddScreens } from "../src/ui/adding/AddScreens";
@@ -232,10 +233,15 @@ describe("in the app", () => {
     tap(`Save ${letters}`);
     await pass(500);
     expect(reloadAsks()).toBe(false);
+    // What he had picked by hand before.
+    localStorage.setItem(CHOICE_KEY, JSON.stringify({ kind: "edge", which: "picked", picked: { corner: ["UFR>UBL>FDR"], edge: ["UF>UB>UR"] }, size: 10 }));
+    const choice = localStorage.getItem(CHOICE_KEY);
     tap(`Practise ${letters}`);
     await pass(500);
-    expect(location.hash).toBe("#practice");
+    expect(location.hash).toMatch(/^#practice\/UFR-/);
+    expect(screen.getByRole("heading", { name: `Only ${letters}` })).toBeTruthy();
     button("Start: 1 pair");
+    expect(localStorage.getItem(CHOICE_KEY)).toBe(choice);
     expect(gan.connection).toBe(1);
     history.back();
     await pass(500);

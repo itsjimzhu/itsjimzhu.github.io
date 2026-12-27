@@ -4,7 +4,7 @@ import { AddScreens } from "../../ui/adding/AddScreens";
 import type { PageProps } from "../page";
 import { detailHere } from "../pages";
 import { Adding } from "./controller";
-import { caseIn } from "./wanted";
+import { caseIn, detailOf } from "./wanted";
 
 /** Adding an algorithm by doing it on the cube. Everything in it is made when it opens and ended when it goes. */
 export function AddPage(props: PageProps) {
@@ -22,7 +22,6 @@ export function AddPage(props: PageProps) {
         clearTimeout: (id) => window.clearTimeout(id),
       },
       wanted,
-      storage: () => localStorage,
       askToKeepData,
     });
     // Another tab may have changed something.
@@ -56,10 +55,7 @@ function Open({ adding, lab, leave, leaveAnyway, goTo, beforeLeave }: PageProps 
       lab={lab}
       leave={leave}
       leaveAnyway={leaveAnyway}
-      practise={(pair) => {
-        adding.practiseNext(pair);
-        goTo("practice");
-      }}
+      practise={(pair) => goTo("practice", detailOf(pair.case))}
     />
   );
 }

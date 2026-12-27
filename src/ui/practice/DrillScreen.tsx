@@ -6,6 +6,8 @@ import { aboutWords, feedbackWords, holdWords } from "./words";
 
 interface DrillScreenProps {
   drill: DrillView;
+  /** What could not be done, such as saving the hold. */
+  problem: string | null;
   saving: SavingView;
   actions: PracticeActions;
   lab: LabController;
@@ -23,9 +25,9 @@ const WAITING: Partial<Record<Trouble, string>> = {
  * The pair, as large as the screen allows, and little else. Every part keeps its place and
  * size whatever it says, so that nothing moves when feedback appears.
  */
-export function DrillScreen({ drill, saving, actions, lab }: DrillScreenProps) {
+export function DrillScreen({ drill, problem, saving, actions, lab }: DrillScreenProps) {
   const { phase, trouble, prompt, hold } = drill;
-  if (phase === "paused") return <Paused drill={drill} saving={saving} actions={actions} />;
+  if (phase === "paused") return <Paused drill={drill} problem={problem} saving={saving} actions={actions} />;
   const blocked = WITH_CUBE.includes(trouble);
   return (
     <>
@@ -83,7 +85,13 @@ function Last({ drill }: { drill: DrillView }) {
         )}
       </div>
       <p className="practice-tally" aria-label={`${right} right of ${done}`}>
-        {done > 0 && `${right} / ${done}`}
+        {done > 0 && (
+          <>
+            {right} of {done}
+            <br />
+            right
+          </>
+        )}
       </p>
     </header>
   );
@@ -130,8 +138,8 @@ function Keys({ drill, actions }: { drill: DrillView; actions: PracticeActions }
   );
 }
 
-function Paused({ drill, saving, actions }: Omit<DrillScreenProps, "lab">) {
-  const { pausedIdle, trouble, hold } = drill;
+function Paused({ drill, problem, saving, actions }: Omit<DrillScreenProps, "lab">) {
+  const { pausedIdle, trouble, hold, otherHold } = drill;
   return (
     <>
       <Last drill={drill} />
@@ -139,7 +147,22 @@ function Paused({ drill, saving, actions }: Omit<DrillScreenProps, "lab">) {
         <h1>Paused</h1>
         {pausedIdle && <p>Nothing was turned for a while.</p>}
         <p>{trouble === "disconnected" ? "The cube is not connected. Resume connects it." : "You may turn the cube. It counts for nothing until you go on."}</p>
+        <p>Practice goes on until you tap Finish.</p>
         <p>{holdWords(hold)}</p>
+        {otherHold && (
+          <div className="practice-box" data-ask="true">
+            <h2>Do you hold it another way?</h2>
+            <p>Your last few pairs are right with {holdWords(otherHold).toLowerCase()}. This changes the hold for the whole app, and starts again with the same pairs.</p>
+            {problem && (
+              <p className="lab-warn" role="alert">
+                ! {problem}
+              </p>
+            )}
+            <button type="button" onClick={() => actions.useOtherHold()}>
+              Use {holdWords(otherHold).toLowerCase()}
+            </button>
+          </div>
+        )}
       </main>
       <footer className="lab-dock practice-dock">
         <Unsaved saving={saving} actions={actions} />

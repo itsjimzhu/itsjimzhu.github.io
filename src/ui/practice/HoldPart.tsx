@@ -3,6 +3,7 @@ import type { Hold } from "../../app/practiceTypes";
 import { FACES, type Face } from "../../cube/moves";
 import { COLOURS, canBeInFront } from "../library/colours";
 import { holdWords } from "./words";
+import "../cube/cube.css";
 
 interface HoldPartProps {
   hold: Hold;

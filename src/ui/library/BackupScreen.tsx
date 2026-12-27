@@ -82,7 +82,8 @@ export function BackupScreen({ library, bar, tabs }: BackupScreenProps) {
             </>
           }
         >
-          This deletes {countsText(load.here)}. It cannot be undone{backup.upToDate ? "" : ", and what is here is not in your last backup"}.
+          This deletes {countsText(load.here)}
+          {load.hereSettings.length ? `, and your ${settingsText(load.hereSettings)}` : ""}. It cannot be undone{backup.upToDate ? "" : ", and not all of it is in your last backup"}.
         </Question>
       );
     }
@@ -124,7 +125,7 @@ export function BackupScreen({ library, bar, tabs }: BackupScreenProps) {
             </div>
             <div>
               <dt>Last backup</dt>
-              <dd>{backup.lastAt ? dateText(backup.lastAt) : "None that you confirmed"}</dd>
+              <dd>{backup.lastAt ? dateText(backup.lastAt) : backup.fromFile ? "The file you loaded" : "None that you confirmed"}</dd>
             </div>
             <div>
               <dt>Since then</dt>

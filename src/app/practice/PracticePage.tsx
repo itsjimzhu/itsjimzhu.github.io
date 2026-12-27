@@ -1,12 +1,15 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { askToKeepData } from "../../storage/database";
 import { PracticeScreens } from "../../ui/practice/PracticeScreens";
+import { caseIn } from "../adding/wanted";
 import type { PageProps } from "../page";
+import { detailHere } from "../pages";
 import { Practice } from "./controller";
 
 /** Choosing pairs and drilling them. Everything in it is made when it opens and ended when it goes. */
 export function PracticePage(props: PageProps) {
   const { db, cube, lab } = props;
+  const [only] = useState(() => caseIn(detailHere()));
   const [practice, setPractice] = useState<Practice | null>(null);
   useEffect(() => {
     const opened = new Practice({
@@ -23,6 +26,7 @@ export function PracticePage(props: PageProps) {
       storage: () => localStorage,
       seed: () => Math.floor(Math.random() * 2 ** 32),
       askToKeepData,
+      only,
     });
     const look = () => opened.setHidden(document.hidden);
     look();
@@ -33,7 +37,7 @@ export function PracticePage(props: PageProps) {
       document.removeEventListener("visibilitychange", look);
       opened.close();
     };
-  }, [db, cube, lab]);
+  }, [db, cube, lab, only]);
   return practice && <Open practice={practice} {...props} />;
 }
 

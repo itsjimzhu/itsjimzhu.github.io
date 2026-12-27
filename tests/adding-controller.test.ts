@@ -3,7 +3,6 @@ import { IDBObjectStore } from "fake-indexeddb";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { Adding } from "../src/app/adding/controller";
 import { caseIn, detailOf } from "../src/app/adding/wanted";
-import { readRemembered } from "../src/app/practice/remember";
 import type { QuarterTurn } from "../src/cube/moves";
 import { addAlgorithm, setMainAlgorithm } from "../src/storage/algorithms";
 import { readSettings, saveSettings } from "../src/storage/settings";
@@ -428,7 +427,7 @@ describe("every way out lets the regular checks go on", () => {
     const stop = vi.fn();
     const lab = { getState, actions, pauseChecks, followCube: (...args: Parameters<typeof followCube>) => ({ ...followCube(...args), stop }) } as unknown as typeof kit.lab;
     const { db, clock } = kit;
-    new Adding({ db, cube, lab, clock, wanted: null, storage: () => kit.pageStorage, askToKeepData: async () => true }).close();
+    new Adding({ db, cube, lab, clock, wanted: null, askToKeepData: async () => true }).close();
     expect(stop).toHaveBeenCalledTimes(1);
   });
 
@@ -512,13 +511,6 @@ test("the hold is that of the settings when he starts, and can be changed before
   await settle();
   kit.turn(["R"]);
   expect(kit.stage("doing")).toMatchObject({ hold: { top: "U", front: "F" }, turns: { text: "R" } });
-});
-
-test("to practise it, practice opens with just this pair, and keeps the other choices", async () => {
-  const kit = await addingKit();
-  await kit.take(kit.turnsFor(EDGE));
-  kit.adding.practiseNext(kit.result.pair);
-  expect(readRemembered(() => kit.pageStorage).choice).toMatchObject({ kind: "edge", which: "picked", picked: { edge: [EDGE], corner: [] }, size: 15 });
 });
 
 test("states that nobody asked for, once a second as the owner's cube sends them, do no harm", async () => {

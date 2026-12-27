@@ -186,7 +186,7 @@ function Notice({ library, state, onGo }: { library: LibraryController; state: L
   if (!backup.due) return null;
   return (
     <div className="library-notice">
-      <p>{backup.lastAt ? "There are changes since your last backup." : "You have no backup yet."} This browser is the only place that has them.</p>
+      <p>{backup.lastAt ? "There are changes since your last backup." : backup.fromFile ? "There are changes since you loaded your backup." : "You have no backup yet."} This browser is the only place that has them.</p>
       <div className="lab-actions">
         {go("backup", "Back up")}
         <button type="button" onClick={() => library.actions.remindLater()}>

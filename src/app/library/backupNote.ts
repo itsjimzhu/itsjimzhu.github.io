@@ -13,11 +13,13 @@ export interface BackupNote {
   at: string | null;
   /** The data at that time, from `printOf`. */
   print: string | null;
-  /** When the user closed the reminder. */
+  /** When the user closed the reminder, or loaded a backup. */
   laterAt: string | null;
+  /** The file left something out, such as damaged data. So it is no full copy, though nothing may have changed. */
+  partial: boolean;
 }
 
-const NOTHING: BackupNote = { at: null, print: null, laterAt: null };
+const NOTHING: BackupNote = { at: null, print: null, laterAt: null, partial: false };
 
 type Store = () => Pick<Storage, "getItem" | "setItem">;
 
@@ -26,8 +28,8 @@ const isDate = (value: unknown) => typeof value === "string" && !Number.isNaN(Da
 /** `store` is a function because a browser can throw as soon as `localStorage` is read. */
 export function readNote(store: Store): BackupNote {
   try {
-    const { at, print, laterAt } = JSON.parse(store().getItem(BACKUP_KEY) ?? "{}");
-    return { at: isDate(at) ? at : null, print: typeof print === "string" ? print : null, laterAt: isDate(laterAt) ? laterAt : null };
+    const { at, print, laterAt, partial } = JSON.parse(store().getItem(BACKUP_KEY) ?? "{}");
+    return { at: isDate(at) ? at : null, print: typeof print === "string" ? print : null, laterAt: isDate(laterAt) ? laterAt : null, partial: partial === true };
   } catch {
     return NOTHING;
   }
@@ -41,6 +43,11 @@ export function writeNote(store: Store, note: BackupNote): void {
     // See above.
   }
 }
+
+/** Whether the file has everything that is here now. */
+export const isComplete = (note: BackupNote, print: string): boolean => note.print === print && !note.partial;
+/** Whether the data came from a file, and no backup was saved since. */
+export const isFromFile = ({ at, print }: BackupNote): boolean => at === null && print !== null;
 
 /** Short text that changes when the data does. Not proof against attempts, only for reminders and warnings. */
 export function printOf({ settings, saved }: SettingsRead, algorithms: readonly Algorithm[], counts: Counts): string {

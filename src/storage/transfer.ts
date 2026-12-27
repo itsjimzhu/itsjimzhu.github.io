@@ -149,16 +149,16 @@ export type TrainingFileResult = { ok: true; training: CheckedTraining } | { ok:
 /** Checks the whole file without saving anything. Never throws for a bad file. */
 export function readTrainingFile(cube: KPuzzle, json: string): TrainingFileResult {
   const refuse = (problem: string): TrainingFileResult => ({ ok: false, problems: [problem] });
-  if (json.length > MAX_FILE_LENGTH) return refuse("This file is too big to be a training export from this app.");
+  if (json.length > MAX_FILE_LENGTH) return refuse("This file is too big to be a backup from this app.");
   let whole: Partial<Record<string, unknown>> | null;
   try {
     whole = JSON.parse(json.replace(/^\uFEFF/, ""));
   } catch {
     return refuse("This file is damaged or is not JSON.");
   }
-  if (whole?.format !== TRAINING_FORMAT) return refuse("This is not a training export from this app.");
+  if (whole?.format !== TRAINING_FORMAT) return refuse("This is not a backup from this app.");
   if (whole.version !== TRAINING_VERSION) {
-    return refuse(`This app can only read version ${TRAINING_VERSION} of the export file. Reload the page to update it.`);
+    return refuse(`This app can only read version ${TRAINING_VERSION} of the backup file. Reload the page to update it.`);
   }
   const parts = resultOf(() => {
     const file = fields(whole, "The file", ["format", "version", "settings", "settingsChosen", "algorithms", "sessions", "attempts"]);

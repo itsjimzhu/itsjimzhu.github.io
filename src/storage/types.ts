@@ -184,7 +184,8 @@ export interface Attempt {
    * If the user undid a mistake while the prompt was shown, both count from the end of
    * that. The user may have been looking at the prompt for much longer, so do not compare
    * this recall with others. `leadIn` says how to find these. Turns right after the prompt that
-   * cancelled out are in `leadIn` too, but there the time still counts from the prompt.
+   * cancelled out, or that were put back before the pair, are in `leadIn` too, but there the
+   * time still counts from the prompt.
    */
   recallMs: number | null;
   /** Null exactly when `recallMs` is. */
@@ -196,6 +197,8 @@ export interface Attempt {
   /**
    * Turns between the attempt before and this one that were left out of both. Usually none.
    * - Some right after the prompt that cancelled out: the end of the algorithm before.
+   * - Some put back before the pair was done, with or without a pause: `moves` begins with
+   *   the pair. Only when a pair was done, so not in attempts that are, say, skipped.
    * - Some that undid a mistake. Then `startFacelets` is that of an earlier "incorrect"
    *   attempt, with nothing correct in between. If this `case` is the inverse of that one's,
    *   or is what was `done` there, it may really have been a second mistake: the turns are

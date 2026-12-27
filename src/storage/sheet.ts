@@ -12,6 +12,15 @@ export interface SheetAddition {
   algorithm: Algorithm;
   /** Different algorithms already saved for the case. They stay, and so does the main one. */
   alongside: Algorithm[];
+  /** It becomes the main one for the case, because there is none yet. */
+  becomesMain: boolean;
+}
+
+/** An algorithm that the sheet has twice for the same case. It is saved once. */
+export interface SheetRepeat {
+  cell: SheetCell;
+  /** Where it was first. */
+  of: SheetCell;
 }
 
 export interface SheetRefusal {
@@ -23,8 +32,10 @@ export interface SheetRefusal {
 
 export interface SheetPreview {
   additions: SheetAddition[];
-  /** Already saved for the case, or the same as an earlier cell. */
+  /** Already saved for the case. */
   unchanged: SheetCell[];
+  /** Not saved yet, but the same as an earlier cell. */
+  repeated: SheetRepeat[];
   refused: SheetRefusal[];
   /**
    * Cells above, new or unchanged, whose algorithm leaves the whole cube turned. They can
@@ -59,9 +70,10 @@ function refusal(cell: SheetCell): string {
 export async function previewSheet(db: IDBDatabase, cube: KPuzzle, report: SheetReport): Promise<SheetPreview> {
   const { headingProblems, looksSwapped } = report;
   const preview: SheetPreview = {
-    additions: [], unchanged: [], refused: [], endsTurned: [], missing: 0, headingProblems, looksSwapped,
+    additions: [], unchanged: [], repeated: [], refused: [], endsTurned: [], missing: 0, headingProblems, looksSwapped,
   };
   const saved = await listAlgorithms(db);
+  const mains = new Set(saved.filter(({ isMain }) => isMain).map((algorithm) => algorithm.case));
   const createdAt = new Date().toISOString();
 
   for (const cell of report.cells) {
@@ -80,11 +92,14 @@ export async function previewSheet(db: IDBDatabase, cube: KPuzzle, report: Sheet
         continue;
       }
       if (cell.endsTurned) preview.endsTurned.push(cell);
-      if (repeatOf(built.value, [...saved, ...preview.additions.map(({ algorithm }) => algorithm)])) {
-        preview.unchanged.push(cell);
-      } else {
+      const first = repeatOf(built.value, preview.additions.map(({ algorithm }) => algorithm));
+      if (repeatOf(built.value, saved)) preview.unchanged.push(cell);
+      else if (first) preview.repeated.push({ cell, of: preview.additions.find(({ algorithm }) => algorithm === first)!.cell });
+      else {
         const alongside = saved.filter((other) => other.case === name);
-        preview.additions.push({ cell, algorithm: built.value, alongside });
+        // As `saveSheet` does it.
+        preview.additions.push({ cell, algorithm: built.value, alongside, becomesMain: !mains.has(name) });
+        mains.add(name);
       }
     }
   }

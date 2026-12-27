@@ -241,6 +241,32 @@ describe("followers that misbehave", () => {
     device.turn("F");
     expect([serial, late]).toEqual([3, []]);
   });
+
+  test("the same for a sleep, if it joins as soon as the state shows it", () => {
+    const { lab, sleep } = start();
+    lab.followCube(() => {});
+    const heard: string[] = [];
+    const unsubscribe = lab.subscribe(() => {
+      unsubscribe();
+      expect(lab.followCube((news) => heard.push(nameOf(news))).tracking!.status).toBe("lost");
+    });
+    sleep();
+    expect(heard).not.toContain("slept");
+  });
+
+  test("one that changes the cube when it hears of a sleep: the turn that woke the page is not told of the new cube", () => {
+    const { lab, device, clock, actions, state } = start();
+    const heard: string[] = [];
+    lab.followCube((news) => {
+      heard.push(nameOf(news));
+      if (news.type === "slept") actions.startSimulatedCube();
+    });
+    clock.stall(PAUSE_MS + 1);
+    device.turn("R");
+    expect(heard.slice(0, 2)).toEqual(["slept", "replaced"]);
+    expect(heard).not.toContain("move");
+    expect(state().cube).toMatchObject({ moveCount: 0, lastMove: null });
+  });
 });
 
 describe("leavePage", () => {
@@ -267,6 +293,15 @@ describe("leavePage", () => {
       expect(state().recording.status).toBe("none");
       expect(state().message).toBeNull();
     }
+  });
+
+  test("closes a message, which the next page would not understand", () => {
+    const { lab, actions, state } = start();
+    actions.forgetMac();
+    expect(state().message).not.toBeNull();
+    lab.leavePage();
+    expect(state().message).toBeNull();
+    expect(state().connection.status).toBe("connected");
   });
 
   test("a file still being read does not replace the cube later", async () => {

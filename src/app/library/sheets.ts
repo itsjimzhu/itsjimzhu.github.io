@@ -58,9 +58,18 @@ export function sheetReport(preview: SheetPreview, lettering: Lettering): SheetR
         if (result.status === "same-piece") return note(cell, "Two of these are on one piece, or on the buffer, so no pair exists.");
         return note(cell, message);
       });
+  const newOnes = new Map<string, typeof preview.additions>();
+  for (const addition of preview.additions) {
+    const { case: name } = addition.algorithm;
+    newOnes.set(name, [...(newOnes.get(name) ?? []), addition]);
+  }
+  const main = (is: boolean) => (is ? "This becomes the main one." : "This is saved next to the main one.");
   return {
     additions: preview.additions.length,
-    beside: preview.additions.filter(({ alongside }) => alongside.length).map(({ cell }) => note(cell)),
+    beside: preview.additions.filter(({ alongside }) => alongside.length).map(({ cell, becomesMain }) => note(cell, becomesMain ? "This becomes the main one, because none was chosen." : null)),
+    several: [...newOnes.values()]
+      .filter((all) => all.length > 1 && !all[0].alongside.length)
+      .flatMap((all) => all.map(({ cell, becomesMain }) => note(cell, main(becomesMain)))),
     turned: preview.endsTurned.map((cell) => note(cell)),
     inverse: refused("inverse"),
     otherPair: refused("other-pair"),
@@ -68,6 +77,7 @@ export function sheetReport(preview: SheetPreview, lettering: Lettering): SheetR
     unreadable: refused("unreadable", "too-long"),
     samePiece: refused("same-piece"),
     alreadySaved: preview.unchanged.map((cell) => note(cell)),
+    repeated: preview.repeated.map(({ cell, of }) => note(cell, `The same as in cell ${note(of).cell}.`)),
     blank: preview.missing,
     headingProblems: preview.headingProblems,
     looksSwapped: preview.looksSwapped,

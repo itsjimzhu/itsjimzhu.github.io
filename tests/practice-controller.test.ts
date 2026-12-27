@@ -1,13 +1,15 @@
 // The practice page without its screens: the real trainer, Lab controller and database, and a made-up cube.
 import { IDBObjectStore } from "fake-indexeddb";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { UNDONE_MS } from "../src/app/practice/times";
+import { algorithmText } from "../src/app/practice/drill";
+import { Saver } from "../src/app/practice/saver";
+import { PATIENCE_MS, UNDONE_MS } from "../src/app/practice/times";
 import { deleteAlgorithm, listAlgorithms } from "../src/storage/algorithms";
 import { readSettings } from "../src/storage/settings";
 import { inverseCase } from "../src/training/cases";
 import { cube } from "./lab-kit";
 import { ALGS, drilling, practiceKit, settle, WHITE_ORANGE, type Kit } from "./practice-kit";
-import { undo } from "./training-helpers";
+import { turnsOf, undo } from "./training-helpers";
 import { addAlgorithm } from "../src/storage/algorithms";
 
 afterEach(() => void vi.restoreAllMocks());
@@ -502,7 +504,218 @@ describe("trouble while drilling", () => {
   });
 });
 
+describe("turns put back before a pair", () => {
+  const PUT_BACK: [string, number, number][] = [["with 0.3 s between them", 300, 2000], ["with 2 s between them", 2000, 2000], ["at once", 0, 2000]];
+  test.each(PUT_BACK)("%s: shown and saved without them, and marked", async (_, between, after) => {
+    const kit = await drilling();
+    await kit.right();
+    await kit.pass(1000);
+    const turns = kit.turnsFor(kit.asked);
+    const alone = (turns.length - 1) * 60;
+    const shown = kit.clock.now();
+    kit.turn(["U"]);
+    if (between) await kit.pass(between);
+    kit.turn(["U'"]);
+    await kit.pass(after);
+    const before = kit.clock.now();
+    kit.turn(turns);
+    expect(kit.feedback()).toMatchObject({ kind: "correct", recovered: false, putBack: true, executionMs: alone });
+    await kit.pass(200);
+    const [first, attempt] = (await kit.saved()).attempts;
+    expect(attempt).toMatchObject({ outcome: "correct", recovered: false, leadIn: ["U", "U'"], moves: turns, executionMs: alone });
+    // The recall goes on until the pair begins, and is not compared with others.
+    expect(attempt.recallMs).toBeGreaterThan(before - shown);
+    kit.practice.actions.finish();
+    await kit.pass(200);
+    expect(kit.view.end).toMatchObject({ right: 2, recovered: 0, turnedBefore: 1, recallMs: first.recallMs, executionMs: (first.executionMs! + alone) / 2 });
+  });
+
+  test("an extra turn after a pair, put back after a rest, is not in the next pair's time", async () => {
+    const kit = await drilling();
+    await kit.pass(600);
+    kit.turn(kit.turnsFor(kit.asked));
+    kit.turn(["R"]);
+    await kit.pass(400);
+    kit.turn(["R'"]);
+    await kit.pass(1500);
+    const turns = kit.turnsFor(kit.asked);
+    kit.turn(turns);
+    await kit.pass(200);
+    expect((await kit.saved()).attempts[1]).toMatchObject({ outcome: "correct", leadIn: ["R", "R'"], moves: turns, executionMs: (turns.length - 1) * 60 });
+  });
+});
+
+describe("the cube is held in another way than the app thinks", () => {
+  const GREEN = { top: "U", front: "F" } as const;
+  /** Does what is asked as someone with green in front does it, and gives up. */
+  async function misheld(kit: Kit, then: "skip" | "retry" = "skip") {
+    const turns = turnsOf(ALGS.get(kit.asked)!, GREEN);
+    await kit.pass(600);
+    kit.turn(turns);
+    await kit.pass(1700);
+    const { prompt, retry } = kit.drill;
+    if (kit.drill.phase === "execution") kit.practice.actions[then](prompt!.number, retry!.action);
+    await kit.pass(500);
+  }
+
+  test("three wrong in a row that one hold makes right: it is offered, and nothing changes before he takes it", async () => {
+    const kit = await drilling();
+    for (let i = 0; i < 2; i++) await misheld(kit, i ? "skip" : "retry");
+    expect(kit.drill.otherHold).toBeNull();
+    await kit.pass(600);
+    kit.turn(turnsOf(ALGS.get(kit.asked)!, GREEN));
+    await kit.pass(1100);
+    // As soon as the third is judged. Now and then such a turn happens to be another pair here.
+    expect(kit.drill).toMatchObject({ otherHold: GREEN, hold: WHITE_ORANGE });
+    expect((await readSettings(kit.db)).settings.hold).toEqual(WHITE_ORANGE);
+    kit.practice.actions.pause();
+    expect(kit.drill).toMatchObject({ phase: "paused", otherHold: GREEN });
+    kit.practice.actions.useOtherHold();
+    kit.practice.actions.useOtherHold();
+    await kit.pass(600);
+    expect((await readSettings(kit.db)).settings.hold).toEqual(GREEN);
+    expect(kit.view).toMatchObject({ stage: "drill", problem: null, drill: { phase: "recall", hold: GREEN, otherHold: null, right: 0, done: 0 } });
+    kit.turn(turnsOf(ALGS.get(kit.asked)!, GREEN));
+    await kit.pass(200);
+    expect(kit.drill.right).toBe(1);
+    kit.practice.actions.finish();
+    await kit.pass(2000);
+    const { sessions, attempts } = await kit.saved();
+    // Each keeps the hold it was judged in, and so its result.
+    expect(sessions.map(({ settings }) => settings.hold.front).sort()).toEqual(["F", "L"]);
+    expect(sessions.every(({ endedAt }) => endedAt !== null)).toBe(true);
+    expect(attempts.filter(({ outcome }) => outcome === "correct")).toHaveLength(1);
+  });
+
+  test("not if one in between was right, or was wrong in every hold", async () => {
+    for (const what of ["right", "nonsense"]) {
+      const kit = await drilling();
+      await misheld(kit);
+      await misheld(kit);
+      if (what === "right") await kit.right();
+      else {
+        await kit.pass(600);
+        kit.turn(["F", "R", "B"]);
+        await kit.pass(1200);
+        kit.practice.actions.skip(kit.drill.prompt!.number);
+      }
+      await kit.pass(600);
+      await misheld(kit);
+      expect(kit.drill.otherHold, what).toBeNull();
+    }
+  });
+
+  test("not for doing the inverse again and again, though a hold can make that right too", async () => {
+    const kit = await drilling({ cases: CORNERS.slice(0, 1) });
+    for (let i = 0; i < 5; i++) {
+      await kit.pass(600);
+      kit.turn(undo(kit.turnsFor(kit.asked)));
+      await kit.pass(1800);
+      expect(kit.feedback()).toMatchObject({ kind: "incorrect", inverse: true });
+      expect(kit.drill.otherHold).toBeNull();
+    }
+  });
+
+  test("if it cannot be saved, he is told, and the round goes on", async () => {
+    const kit = await drilling();
+    for (let i = 0; i < 3; i++) await misheld(kit);
+    kit.practice.actions.pause();
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
+      throw new DOMException("synthetic", "QuotaExceededError");
+    });
+    kit.practice.actions.useOtherHold();
+    await kit.pass(100);
+    expect(kit.view).toMatchObject({ stage: "drill", problem: expect.stringContaining("no space"), drill: { phase: "paused", hold: WHITE_ORANGE, otherHold: GREEN } });
+  });
+});
+
+describe("one pair, from another page", () => {
+  test("is what Start does, once, and his own choice is kept", async () => {
+    const kit = await practiceKit({ cases: [...CORNERS.slice(0, 6), ...EDGES.slice(0, 2)] });
+    const { actions } = kit.practice;
+    actions.setWhich("picked");
+    actions.togglePair(CORNERS[1]);
+    const before = kit.pageStorage.getItem("smart-cube-trainer:practice");
+    const page = await kit.openPage(EDGES[1]);
+    const setup = () => page.getState().setup;
+    expect(setup()).toMatchObject({ only: { case: EDGES[1] }, choice: { kind: "edge" }, chosen: [{ case: EDGES[1] }] });
+    page.actions.start();
+    await kit.pass(100);
+    expect(page.getState().drill.prompt!.letters).toBe(setup().chosen[0].letters);
+    page.actions.finish();
+    await kit.pass(100);
+    page.actions.toSetup();
+    expect(setup()).toMatchObject({ only: null, choice: { kind: "corner", which: "picked" }, chosen: [{ case: CORNERS[1] }] });
+    expect(kit.pageStorage.getItem("smart-cube-trainer:practice")).toBe(before);
+  });
+
+  test("gives way to any choice he makes, and one without an algorithm is ignored", async () => {
+    const kit = await practiceKit({ connect: false });
+    const page = await kit.openPage(CORNERS[1]);
+    page.actions.setSize(10);
+    expect(page.getState().setup).toMatchObject({ only: null, chosen: { length: 10 } });
+    const other = await kit.openPage(CORNERS[200]);
+    expect(other.getState().setup).toMatchObject({ only: null, chosen: { length: 10 } });
+  });
+});
+
+describe("the wait before judging", () => {
+  test("is what he chose", async () => {
+    for (const patience of ["short", "medium", "long"] as const) {
+      const kit = await practiceKit();
+      kit.practice.actions.setOptions({ patience });
+      kit.practice.actions.start();
+      await kit.pass(600);
+      kit.turn(kit.turnsFor(inverseCase(kit.asked)));
+      await kit.pass(PATIENCE_MS[patience] - 50);
+      expect(kit.feedback(), patience).toBeNull();
+      await kit.pass(100);
+      expect(kit.feedback(), patience).toMatchObject({ kind: "incorrect" });
+    }
+  });
+
+  test("for a single pair is never shorter than that", async () => {
+    const { long } = PATIENCE_MS;
+    PATIENCE_MS.long = 2500;
+    try {
+      const kit = await practiceKit({ cases: CORNERS.slice(0, 1) });
+      kit.practice.actions.setOptions({ patience: "long" });
+      kit.practice.actions.start();
+      await kit.pass(600);
+      kit.turn(undo(kit.turnsFor(kit.asked)));
+      await kit.pass(2400);
+      expect(kit.feedback()).toBeNull();
+      await kit.pass(200);
+      expect(kit.feedback()).toMatchObject({ kind: "incorrect" });
+    } finally {
+      PATIENCE_MS.long = long;
+    }
+  });
+});
+
+test("turns saved without notation are named in the hold they were made in, whatever the hold is now", () => {
+  const name = CORNERS[3];
+  const made = { top: "D", front: "B" } as const;
+  const held = turnsOf(ALGS.get(name)!, { top: "U", front: "F" });
+  const shown = algorithmText({ text: null, faceTurns: turnsOf(ALGS.get(name)!, made), hold: made });
+  expect(shown).toEqual({ text: held.join(" "), isTurns: true });
+});
+
 describe("saving", () => {
+  test("one that is refused does not hold up those after it", async () => {
+    const kit = await drilling();
+    await kit.right();
+    const [{ id: _, sessionId: __, ...good }] = (await kit.saved()).attempts;
+    const [{ id: ___, endedAt: ____, ...session }] = (await kit.saved()).sessions;
+    const saver = new Saver(kit.db, () => session, () => {});
+    const record = { ...good, startFacelets: good.startFacelets! };
+    saver.add({ ...record, number: 0 });
+    saver.add({ ...record, number: 2 });
+    await settle();
+    expect(saver.view).toEqual({ problem: null, waiting: 0, lost: 1 });
+    expect((await kit.saved()).attempts.map((each) => each.number)).toEqual([1, 2]);
+  });
+
   const refuse = () =>
     vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
       throw new DOMException("synthetic", "QuotaExceededError");

@@ -1225,7 +1225,7 @@ function trackedCube(tracking: Tracking, old: LabCube): Partial<LabCube> {
 /** A saved address is used without asking, so say how to change it where it may be to blame. */
 function withHint(message: string): string {
   if (!message.includes("(Code: lost-while-checking)")) return message;
-  return `${message} If this keeps happening, or this is another cube, open Saved MAC address on the Cube screen and forget it.`;
+  return `${message} If this keeps happening, or this is another cube, open “Saved MAC address” where you connect the cube, and forget it.`;
 }
 
 function firstFew(problems: readonly string[]): string {

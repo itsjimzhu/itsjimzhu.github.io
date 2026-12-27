@@ -18,8 +18,9 @@ import { SETTING_NAMES, type Algorithm, type Settings } from "../../storage/type
 import type {
   Counts, EditOutcome, LibraryActions, LibraryController, LibraryState, MergeView, PieceKind, SheetView,
 } from "../libraryTypes";
-import { isDue, printOf, readNote, writeNote, type BackupNote } from "./backupNote";
+import { isComplete, isDue, isFromFile, printOf, readNote, writeNote, type BackupNote } from "./backupNote";
 import { checkText, pairList } from "./pairs";
+import { plainProblem } from "./problems";
 import { sheetKind, sheetReport, wrongFile } from "./sheets";
 
 /** What it needs from the browser. All of it is replaced in tests. */
@@ -96,7 +97,7 @@ export class Library implements LibraryController {
   #sheet: { csv: string; additions: SheetAddition[] } | null = null;
   #load: { training: CheckedTraining; print: string } | null = null;
   /** The data in the last backup file, until the user says that it arrived. */
-  #sent: { print: string; at: string } | null = null;
+  #sent: { print: string; at: string; partial: boolean } | null = null;
 
   constructor(deps: LibraryDeps) {
     this.#deps = deps;
@@ -117,7 +118,7 @@ export class Library implements LibraryController {
       },
       pairs: { edge: empty(DEFAULT_SETTINGS.edgeBuffer), corner: empty(DEFAULT_SETTINGS.cornerBuffer) },
       sheet: null,
-      backup: { counts: NONE, lastAt: this.#note.at, upToDate: false, due: false, keeps: null, saved: null, load: null },
+      backup: { counts: NONE, lastAt: this.#note.at, fromFile: isFromFile(this.#note), upToDate: false, due: false, keeps: null, saved: null, load: null },
     };
     this.actions = {
       refresh: () => this.#guarded(() => this.#refresh()),
@@ -251,7 +252,8 @@ export class Library implements LibraryController {
         ...before.backup,
         counts,
         lastAt: this.#note.at,
-        upToDate: this.#note.print === print,
+        fromFile: isFromFile(this.#note),
+        upToDate: isComplete(this.#note, print),
         due: isDue(this.#note, print, counts, now()),
       },
     });
@@ -406,8 +408,8 @@ export class Library implements LibraryController {
     const { json, problems } = await exportTraining(db, cube);
     const name = this.#fileName("backup", "json");
     saveFile(name, "application/json", json);
-    this.#sent = { print: this.#print, at: now().toISOString() };
-    this.#setBackup({ saved: { what: "backup", name, problems, seen: false } });
+    this.#sent = { print: this.#print, at: now().toISOString(), partial: problems.length > 0 };
+    this.#setBackup({ saved: { what: "backup", name, problems: this.#inWords(problems), seen: false } });
   }
 
   async #saveAttempts(): Promise<void> {
@@ -417,14 +419,14 @@ export class Library implements LibraryController {
     const name = this.#fileName("attempts", "csv");
     saveFile(name, "text/csv", csv);
     this.#sent = null;
-    this.#setBackup({ saved: { what: "attempts", name, problems, seen: false } });
+    this.#setBackup({ saved: { what: "attempts", name, problems: this.#inWords(problems), seen: false } });
   }
 
   #confirmFile(): void {
     const { saved } = this.#state.backup;
     if (!saved) return;
     this.#setBackup({ saved: { ...saved, seen: true } });
-    if (this.#sent) this.#noteDown({ at: this.#sent.at, print: this.#sent.print, laterAt: null });
+    if (this.#sent) this.#noteDown({ ...this.#sent, laterAt: null });
     this.#sent = null;
   }
 
@@ -434,7 +436,8 @@ export class Library implements LibraryController {
     const { counts } = this.#state.backup;
     this.#setBackup({
       lastAt: note.at,
-      upToDate: note.print === this.#print,
+      fromFile: isFromFile(note),
+      upToDate: isComplete(note, this.#print),
       due: isDue(note, this.#print, counts, this.#deps.now()),
     });
   }
@@ -449,7 +452,7 @@ export class Library implements LibraryController {
     if (!result.ok) {
       const more = result.problems.length - 1;
       const rest = more ? ` There ${more === 1 ? "is 1 more problem" : `are ${more} more problems`}.` : "";
-      throw new Refused(`${result.problems[0]}${rest} Nothing was changed. Choose the .json file that you saved here, or an older backup.`);
+      throw new Refused(`${this.#inWords(result.problems.slice(0, 1))[0]}${rest} Nothing was changed. Choose the .json file that you saved here, or an older backup.`);
     }
     await this.#previewLoad(file.name, result.training);
   }
@@ -470,6 +473,10 @@ export class Library implements LibraryController {
         loaded: null,
       },
     });
+  }
+
+  #inWords(problems: readonly string[]): string[] {
+    return problems.map((problem) => plainProblem(problem, this.#lettering));
   }
 
   #asLetters(summary: ImportSummary): MergeView {
@@ -497,7 +504,7 @@ export class Library implements LibraryController {
     await this.#refresh();
     this.#setBackup({ load: { ...load, merge: this.#asLetters(summary), loaded: mode } });
     this.#keepData();
-    // Everything here is in that file, so there is nothing to remind about.
-    if (mode === "replace" || wasEmpty) this.#noteDown({ at: null, print: this.#print, laterAt: null });
+    // Everything here is in that file, so there is nothing to remind about, and for a week not of small changes either.
+    if (mode === "replace" || wasEmpty) this.#noteDown({ at: null, print: this.#print, laterAt: this.#deps.now().toISOString(), partial: false });
   }
 }

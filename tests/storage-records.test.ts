@@ -300,11 +300,13 @@ describe("sheet import", () => {
       return previewSheet(db, cube, result.report);
     };
     const repeated = await twice(Aa);
-    expect([repeated.additions.length, repeated.unchanged.map(({ row }) => row)]).toEqual([1, [3]]);
+    expect([repeated.additions.length, repeated.unchanged, repeated.repeated.map(({ cell, of }) => [cell.row, of.row])]).toEqual([1, [], [[3, 2]]]);
     const different = await twice(AA_BRACKET);
-    expect(different.additions).toHaveLength(2);
+    expect(different.additions.map(({ becomesMain }) => becomesMain)).toEqual([true, false]);
     const added = await saveSheet(db, different.additions);
     expect(added.map(({ text, isMain }) => [text, isMain])).toEqual([[Aa, true], [AA_BRACKET, false]]);
+    // Once it is saved, both cells are.
+    expect(await twice(Aa)).toMatchObject({ additions: [], repeated: [], unchanged: [{ row: 2 }, { row: 3 }] });
   });
 
   test("lists the cells that leave the cube turned, new or not", async () => {

@@ -64,6 +64,8 @@ export interface SetupView {
   timed: number | null;
   /** What Start would train, in the order they were chosen. */
   chosen: readonly PairChip[];
+  /** The one pair that he came here for, from another page. It is instead of his own choice, which is kept. */
+  only: PairChip | null;
   /** How many match, before `size` limits them. */
   matching: number;
   /** How many of `chosen` he has never got right. */
@@ -83,6 +85,8 @@ export type Feedback = { readonly id: number } & (
       letters: string;
       recovered: boolean;
       hinted: boolean;
+      /** Something was turned and put back before the pair. The times leave it out. */
+      putBack: boolean;
       executionMs: number | null;
       recallMs: number | null;
       /** Its algorithm leaves the whole cube turned. */
@@ -140,6 +144,8 @@ export interface DrillView {
   right: number;
   done: number;
   hold: Hold;
+  /** The one hold in which the last few wrong pairs would all have been right, or null. */
+  otherHold: Hold | null;
 }
 
 export interface EndView {
@@ -148,6 +154,8 @@ export interface EndView {
   right: number;
   /** Of `right`. */
   recovered: number;
+  /** Of `right`, not of `recovered`: with other turns before the pair, which are not in the times. */
+  turnedBefore: number;
   /** Of `done`, not of `right`: done correctly, but with the algorithm shown. */
   hinted: number;
   skipped: number;
@@ -196,6 +204,8 @@ export interface PracticeActions {
   /** Adds a pair picked by hand, or takes it away. */
   togglePair(name: string): void;
   clearPicked(): void;
+  /** Goes from the pair he came for to his own choice. So does every choice above. */
+  chooseOwn(): void;
   setOptions(options: Partial<Options>): void;
   changeHold(open: boolean): void;
   saveHold(hold: Hold): void;
@@ -203,6 +213,8 @@ export interface PracticeActions {
   start(): void;
   practiseAgain(which: "missed" | "same"): void;
   resume(): void;
+  /** Saves `otherHold` as the hold, and starts again with the same pairs. */
+  useOtherHold(): void;
 
   /** These do nothing if another prompt is shown by now, or this one only just appeared. */
   showAlgorithm(prompt: number): void;

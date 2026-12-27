@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 // The pages of the app, and what stays the same between them. The cube, its address and all data are made up.
 import { act, cleanup, configure, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
-import { IDBFactory } from "fake-indexeddb";
+import { IDBDatabase, IDBFactory } from "fake-indexeddb";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "../src/app/App";
 import * as browser from "../src/app/browser";
 import { detailHere, usePages } from "../src/app/pages";
+import { Shared } from "../src/app/shared";
 import { loadCube } from "../src/cube/state";
 import { DATABASE_NAME, StorageError } from "../src/storage/database";
 import { FakeBluetooth } from "./fake-browser";
@@ -543,6 +544,35 @@ test("no listener, timer or request is left after leaving a page, or doubled aft
   expect(listeners.get("popstate")).toBe(0);
 });
 
+test("the screen is kept awake also if the first page is opened by its address", async () => {
+  const request = vi.fn(async () => Object.assign(new EventTarget(), { released: false, release: async () => {} }));
+  Object.defineProperty(navigator, "wakeLock", { configurable: true, value: { request } });
+  // What a page that does not use the cube says before the cube is made still counts afterwards.
+  const shared = new Shared();
+  shared.setCubeUsed(false);
+  shared.needCube();
+  await waitFor(() => expect(shared.getState().cube).not.toBeNull());
+  shared.getState().cube!.lab.actions.startSimulatedCube();
+  await waitFor(() => expect(shared.getState().cube!.lab.getState().connection.status).toBe("connected"));
+  await pause(20);
+  expect(request).not.toHaveBeenCalled();
+  shared.setCubeUsed(true);
+  expect(request).toHaveBeenCalledTimes(1);
+  shared.close();
+});
+
+test("what arrives after the app was closed is let go", async () => {
+  const close = vi.spyOn(IDBDatabase.prototype, "close");
+  const shared = new Shared();
+  shared.needCube();
+  shared.needDatabase();
+  shared.close();
+  await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+  await pause(50);
+  expect(shared.getState()).toMatchObject({ cube: null, db: null, storageProblem: null });
+  expect(opened).toEqual([]);
+});
+
 describe("the saved data", () => {
   test("is opened once, when a page first needs it: the Lab does, for the hold", async () => {
     const open = vi.spyOn(indexedDB, "open");
@@ -560,8 +590,9 @@ describe("the saved data", () => {
       await home();
     }
     expect(open).toHaveBeenCalledTimes(1);
-    // Closing the app closes it, so nothing blocks this.
+    const close = vi.spyOn(IDBDatabase.prototype, "close");
     cleanup();
+    expect(close).toHaveBeenCalledTimes(1);
     await new Promise<void>((resolve, reject) => {
       const request = indexedDB.deleteDatabase(DATABASE_NAME);
       request.onsuccess = () => resolve();

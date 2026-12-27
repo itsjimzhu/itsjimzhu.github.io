@@ -29,8 +29,10 @@ const NOT_COUNTED: Record<InvalidWhy, string> = {
 export function feedbackWords(feedback: Feedback): Said {
   switch (feedback.kind) {
     case "correct": {
-      const { letters, recovered, hinted, executionMs, recallMs } = feedback;
-      const time = executionMs === null ? "No time" : `${seconds(executionMs)}${recallMs === null ? "" : `, after ${seconds(recallMs)}`}`;
+      const { letters, recovered, hinted, putBack, executionMs, recallMs } = feedback;
+      // After turns that were put back, what came before the pair was not only recall.
+      const before = putBack ? ", without what you put back" : recallMs === null ? "" : `, after ${seconds(recallMs)}`;
+      const time = executionMs === null ? "No time" : seconds(executionMs) + before;
       const notes = [recovered && "After a false start.", hinted && "With help."].filter(Boolean);
       return { tone: "good", sign: recovered ? "↷" : "✓", title: `${letters} correct`, detail: [...notes, time].join(" ") };
     }
@@ -47,7 +49,7 @@ export function feedbackWords(feedback: Feedback): Said {
         tone: "neutral",
         sign: "↶",
         title: "Undone",
-        detail: feedback.maybeMistake ? `Counts for nothing. If you meant it as ${feedback.letters}, that was not it.` : `Counts for nothing. Now ${feedback.letters}.`,
+        detail: feedback.maybeMistake ? `Not counted, even if you meant it as ${feedback.letters}.` : `Not counted. Now ${feedback.letters}.`,
       };
     case "invalid": {
       const { letters, reason, takenBack, count } = feedback;
@@ -58,8 +60,9 @@ export function feedbackWords(feedback: Feedback): Said {
 }
 
 /** The line under the letters: about the pair that is shown. */
-export function aboutWords({ prompt, didOther, queued, notConfirming, retry, feedback, phase, hold }: DrillView): string | null {
+export function aboutWords({ prompt, didOther, queued, notConfirming, retry, feedback, phase, hold, otherHold }: DrillView): string | null {
   if (queued) return "One moment, some turns are still arriving.";
+  if (otherHold) return `Your last few pairs are right with ${holdWords(otherHold).toLowerCase()}. Tap Pause to change the hold.`;
   if (didOther && prompt) return `Not ${prompt.letters} so far. Go on, or tap Retry${retry ? ` ${retry.letters}` : ""}. Hold: ${holdWords(hold).toLowerCase()}.`;
   if (feedback?.kind === "correct" && feedback.turned && phase === "recall") return `! Turn the cube back: ${holdWords(hold).toLowerCase()}.`;
   if (notConfirming) return "Hold the cube still for a moment, so that it can confirm the last pairs.";
@@ -67,10 +70,11 @@ export function aboutWords({ prompt, didOther, queued, notConfirming, retry, fee
 }
 
 /** How each kind of attempt was counted, for those there were. */
-export function countWords({ recovered, hinted, skipped, notCounted }: EndView): string[] {
+export function countWords({ recovered, turnedBefore, hinted, skipped, notCounted }: EndView): string[] {
   const are = (count: number) => (count === 1 ? "is" : "are");
   return [
     recovered > 0 ? `${recovered} of the right ones had a false start first. They count as right, but not in the times.` : "",
+    turnedBefore > 0 ? `${turnedBefore} of the right ones had other turns before the pair, such as one put back. Those turns are not in the times, and neither is that recall.` : "",
     hinted > 0 ? `${hinted} ${are(hinted)} not counted as right, because you looked at the algorithm.` : "",
     skipped > 0 ? `You skipped ${skipped}. Skipped pairs are not in the total.` : "",
     notCounted > 0 ? `${notCounted} could not be judged, because you paused or the cube lost track. They count for nothing.` : "",

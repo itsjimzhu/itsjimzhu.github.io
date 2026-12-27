@@ -417,8 +417,8 @@ describe("refused files", () => {
 
   test.each<[string, () => string, RegExp]>([
     ["broken JSON", () => good.slice(0, -5), /damaged/],
-    ["not an object", () => "null", /not a training export/],
-    ["another format", () => changed((f) => Object.assign(f, { format: "smart-cube-capture" })), /not a training export/],
+    ["not an object", () => "null", /not a backup/],
+    ["another format", () => changed((f) => Object.assign(f, { format: "smart-cube-capture" })), /not a backup/],
     ["an unknown version", () => changed((f) => Object.assign(f, { version: 2 })), /only read version 1/],
     ["a missing part", () => changed((f) => Reflect.deleteProperty(f, "attempts")), /no "attempts"/],
     ["a wrong type", () => changed((f) => Object.assign(f.attempts[1], { recallMs: "812" })), /attempts\[1\]\.recallMs is not a number/],

@@ -9,7 +9,7 @@ import { loadCube, type KPuzzle } from "../src/cube/state";
 import { addAlgorithm, listAlgorithms } from "../src/storage/algorithms";
 import { addAttempt, startSession } from "../src/storage/history";
 import { readSettings, saveSettings } from "../src/storage/settings";
-import { transact } from "../src/storage/database";
+import { done, transact } from "../src/storage/database";
 import { MAX_FILE_LENGTH, exportTraining } from "../src/storage/transfer";
 import type { Algorithm } from "../src/storage/types";
 import { FakeStorage } from "./fake-browser";
@@ -123,6 +123,27 @@ describe("a sheet", () => {
     expect(state().sheet).toMatchObject({ kind: "edge", report: { additions: 0 } });
     await act().setSheetKind("corner");
     expect(state().sheet).toMatchObject({ kind: "corner", report: { additions: 2 } });
+  });
+
+  test("two for a pair that has some but no main one: the first becomes it", async () => {
+    await add(AA_BRACKET);
+    await transact(db, "readwrite", ["algorithms"], async (tx) => {
+      const store = tx.objectStore("algorithms");
+      const [row] = await done<Record<string, unknown>[]>(store.getAll());
+      delete row.mainCase;
+      store.put({ ...row, isMain: false });
+    });
+    await act().refresh();
+    expect(row("AB").main).toBeNull();
+    await act().openSheet(file(small([[], [Aa]])));
+    expect(state().sheet!.report).toMatchObject({ several: [], beside: [{ cell: "B3", note: "This becomes the main one, because none was chosen." }] });
+    await act().saveSheet();
+    expect(row("AB").main!.text).toBe(Aa);
+  });
+
+  test("with a title above the headings, says where they must be", async () => {
+    await act().openSheet(file(`My corners,,\n${small([["", Ab], [Aa]])}`));
+    expect(message()).toContain("The headings must be in row 1. Delete any title or blank rows above them.");
   });
 
   test("a wrong heading is reported", async () => {
@@ -401,7 +422,7 @@ describe("backups", () => {
   });
 
   test.each([
-    ["not ours", "{}", "This is not a training export from this app."],
+    ["not ours", "{}", "This is not a backup from this app."],
     ["not JSON", "UBL,UBR", "damaged or is not JSON"],
     ["newer", '{"format":"smart-cube-training","version":2}', "only read version 1"],
   ])("%s: refused, with what to do", async (_, text, words) => {
@@ -419,7 +440,7 @@ describe("backups", () => {
     const data = JSON.parse(await everything());
     data.algorithms.push({}, {});
     await act().openBackup(file(JSON.stringify(data), "b.json"));
-    expect(message()).toContain('algorithms[4] has no "id". There is 1 more problem. Nothing was changed.');
+    expect(message()).toContain('Algorithm 5 is damaged. There is 1 more problem. Nothing was changed.');
   });
 
   test("too large is refused without reading it", async () => {
@@ -458,6 +479,65 @@ describe("backups", () => {
     // A table is no backup.
     act().confirmFile();
     expect(state().backup.lastAt).toBeNull();
+  });
+
+  test("one that left something out does not count as complete, also after a reload, but brings no reminder", async () => {
+    await act().openSheet(file(madeUpSheet(cube, "corner")));
+    await act().saveSheet();
+    await transact(db, "readwrite", ["attempts"], (tx) => void tx.objectStore("attempts").put({ id: "damaged" }));
+    await act().saveBackup();
+    act().confirmFile();
+    expect(state().backup).toMatchObject({ lastAt: now.toISOString(), upToDate: false, due: false });
+    now = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    await start();
+    expect(state().backup).toMatchObject({ upToDate: false, due: false });
+    // Once the damaged one is gone, the next is complete.
+    await transact(db, "readwrite", ["attempts"], (tx) => void tx.objectStore("attempts").delete("damaged"));
+    await act().saveBackup();
+    act().confirmFile();
+    expect(state().backup.upToDate).toBe(true);
+  });
+
+  test("after loading one, the first change brings no reminder for a week, and then it is not said that there is none", async () => {
+    await act().openSheet(file(madeUpSheet(cube, "corner")));
+    await act().saveSheet();
+    await act().saveBackup();
+    for (const mode of ["merge", "replace"] as const) {
+      await clear();
+      await act().openBackup(file(files[0].text, "b.json"));
+      await act().loadBackup(mode);
+      expect(state().backup).toMatchObject({ upToDate: true, fromFile: true, due: false });
+      await act().deleteAlgorithm(row("AB").main!);
+      expect(state().backup).toMatchObject({ upToDate: false, fromFile: true, lastAt: null, due: false });
+      now = new Date(now.getTime() + 8 * 24 * 60 * 60 * 1000);
+      await start();
+      expect(state().backup).toMatchObject({ fromFile: true, due: true });
+    }
+    await act().saveBackup();
+    act().confirmFile();
+    expect(state().backup.fromFile).toBe(false);
+  });
+
+  test("what is wrong with a file is said in words, with the pair's letters", async () => {
+    await fill();
+    const good = await everything();
+    const said = async (change: (data: any) => void) => {
+      const data = JSON.parse(good);
+      change(data);
+      await act().openBackup(file(JSON.stringify(data), "b.json"));
+      return message()!.split(" Nothing was changed.")[0];
+    };
+    const at = (data: any, name: string) => data.algorithms.findIndex((each: any) => each.case === name && each.source === "typed");
+    const index = at(JSON.parse(good), BA);
+    expect(await said((data) => (data.algorithms[index].text = Aa))).toBe(`Algorithm ${index + 1} does AB, not BA.`);
+    expect(await said((data) => (data.algorithms[index].text = "R U"))).toBe(`Algorithm ${index + 1} does something else than BA.`);
+    expect(await said((data) => (data.algorithms[index].text = "R Q"))).toBe(`Algorithm ${index + 1} cannot be read: "Q" is not a move this app knows.`);
+    expect(await said((data) => (data.attempts[0].recallMs = "1"))).toBe("Attempt 1 is damaged.");
+    expect(await said((data) => (data.sessions[0].trainer = 1))).toBe("Practice session 1 is damaged. There is 1 more problem.");
+    expect(await said((data) => (data.settings.hold = 1))).toBe("How you hold the cube is damaged.");
+    expect(await said((data) => delete data.attempts)).toBe("This backup is damaged or not complete.");
+    expect(await said((data) => data.algorithms.push({ ...data.algorithms[index], id: crypto.randomUUID() }))).toBe("BA has two main algorithms.");
+    expect(await said((data) => (data.attempts[0].sessionId = crypto.randomUUID()))).toBe("An attempt belongs to a practice session that is damaged or missing.");
   });
 
   test("reminds once there is enough to lose, and at most once a week", async () => {

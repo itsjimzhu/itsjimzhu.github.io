@@ -17,6 +17,7 @@ interface SetupScreenProps {
 const KINDS = [["corner", "Corners"], ["edge", "Edges"]] as const;
 /** More new pairs than this at once come back too late to learn them. */
 const MANY_NEW = 20;
+const GOES_ON = "Practice goes on until you stop: tap Pause, then Finish.";
 
 export function SetupScreen({ state, actions, lab, leave }: SetupScreenProps) {
   const { setup, problem, saving } = state;
@@ -67,7 +68,7 @@ function NoAlgorithms({ kind }: { kind: "corner" | "edge" }) {
 }
 
 function Pairs({ setup, actions }: { setup: SetupView; actions: PracticeActions }) {
-  const { choice, pairs, missed, timed, chosen, matching, fresh, turned, without } = setup;
+  const { choice, pairs, missed, timed, chosen, only, matching, fresh, turned, without } = setup;
   const { which, size } = choice;
   const options = [
     ["all", "All"],
@@ -76,6 +77,23 @@ function Pairs({ setup, actions }: { setup: SetupView; actions: PracticeActions 
     ...(missed || which === "missed" ? ([["missed", `Missed: ${missed ?? "…"}`]] as const) : []),
     ...(timed || which === "slowest" ? ([["slowest", "Slowest"]] as const) : []),
   ] as const;
+  if (only) {
+    return (
+      <>
+        <h2>Only {only.letters}</h2>
+        <div className="practice-box">
+          <p>{GOES_ON}</p>
+          <p>Your own choice of pairs is kept for next time.</p>
+          <div className="lab-actions">
+            <button type="button" onClick={() => actions.chooseOwn()}>
+              Back to my own choice
+            </button>
+          </div>
+        </div>
+        <LeavesTurned turned={turned} />
+      </>
+    );
+  }
   return (
     <>
       <h2>Which pairs</h2>
@@ -106,16 +124,22 @@ function Pairs({ setup, actions }: { setup: SetupView; actions: PracticeActions 
             {fresh > 0 && `, ${fresh} not got right yet`}
           </p>
           <p className="practice-list">{chosen.slice(0, 60).map(({ letters }) => letters).join("  ")}{chosen.length > 60 && " …"}</p>
+          <p>{GOES_ON}</p>
         </div>
       )}
-      {turned.length > 0 && (
-        <p className="lab-warn">
-          ! {turned.length > 8 ? `${turned.length} of these algorithms leave` : `The ${turned.length === 1 ? "algorithm" : "algorithms"} for ${turned.join(", ")} ${turned.length === 1 ? "leaves" : "leave"}`} the
-          whole cube turned. Turn it back afterwards, or the next pair is judged wrong.
-        </p>
-      )}
+      <LeavesTurned turned={turned} />
       {without > 0 && <p className="lab-small">{many(without, "pair")} without an algorithm cannot be chosen.</p>}
     </>
+  );
+}
+
+function LeavesTurned({ turned }: { turned: readonly string[] }) {
+  if (turned.length === 0) return null;
+  return (
+    <p className="lab-warn">
+      ! {turned.length > 8 ? `${turned.length} of these algorithms leave` : `The ${turned.length === 1 ? "algorithm" : "algorithms"} for ${turned.join(", ")} ${turned.length === 1 ? "leaves" : "leave"}`} the
+      whole cube turned. Turn it back afterwards, or the next pair is judged wrong.
+    </p>
   );
 }
 

@@ -85,6 +85,8 @@ export interface SheetReportView {
   additions: number;
   /** Will be saved, next to a different algorithm for the same pair, which stays the main one. */
   beside: CellNote[];
+  /** Will be saved: pairs with several new ones in this sheet. The note says which becomes the main one. */
+  several: CellNote[];
   /** Right, but they leave the whole cube turned. Saved, or already there. */
   turned: CellNote[];
   /** These will not be saved. */
@@ -94,6 +96,8 @@ export interface SheetReportView {
   unreadable: CellNote[];
   samePiece: CellNote[];
   alreadySaved: CellNote[];
+  /** The same algorithm again in this sheet, which is saved once. */
+  repeated: CellNote[];
   /** Pairs with a blank cell. */
   blank: number;
   headingProblems: string[];
@@ -142,7 +146,9 @@ export interface BackupView {
   counts: Counts;
   /** ISO time of the last backup that the user said arrived in the downloads. */
   lastAt: string | null;
-  /** Nothing has changed since then. */
+  /** The data came from a backup file that was loaded here, and none was saved since. */
+  fromFile: boolean;
+  /** All of what is here is in that file, and nothing has changed since then. */
   upToDate: boolean;
   /** Time for a reminder. */
   due: boolean;

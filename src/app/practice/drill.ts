@@ -7,16 +7,17 @@
  * connection needs no holding: the trainer waits for the cube's state after it anyway.
  */
 import { algOutcome } from "../../algs/effect";
-import { frameOf, type Hold } from "../../algs/hold";
+import type { Hold } from "../../algs/hold";
 import { pairLetters, type Lettering } from "../../algs/lettering";
 import { parseAlg } from "../../algs/notation";
-import { FACES, type Face } from "../../cube/moves";
-import type { KPuzzle } from "../../cube/state";
+import { turnAsHeld } from "../../algs/view";
+import { applyMoves, parseFacelets, type KPuzzle } from "../../cube/state";
 import type { Clock } from "../../device/simulated";
 import { pairOf } from "../../storage/cases";
 import type { Algorithm, InvalidReason, Settings } from "../../storage/types";
 import { inverseCase, pairOfCase } from "../../training/cases";
 import { seededRandom } from "../../training/choose";
+import { holdsFor, likelyHold, MISFITS, type Misfit } from "../../training/holds";
 import {
   createSession, nextCallAt, step, viewOf,
   type AttemptRecord, type Ended, type PromptAction, type Session, type SessionControl, type SessionInput,
@@ -75,13 +76,14 @@ function same(a: object | null, b: object | null): boolean {
 /** The old one if nothing in it changed, so that nothing is drawn again. */
 export const keep = <T extends object | null>(old: T, now: T): T => (same(old, now) ? old : now);
 
-/** What to show for a pair. Turns from the cube are by colour, and are shown for the hold. */
-export function algorithmText({ text, faceTurns }: Algorithm, hold: Hold): { text: string; isTurns: boolean } | null {
+/**
+ * What to show for a pair. Turns from the cube are by colour. They do the pair only as named in
+ * the hold they were made in, and those names then do it in any hold.
+ */
+export function algorithmText({ text, faceTurns, hold }: Pick<Algorithm, "text" | "faceTurns" | "hold">): { text: string; isTurns: boolean } | null {
   if (text !== null) return { text, isTurns: false };
-  if (faceTurns === null) return null;
-  const frame = frameOf(hold);
-  const placeOf = Object.fromEntries(FACES.map((place) => [frame[place], place])) as Record<Face, Face>;
-  return { text: faceTurns.map((turn) => placeOf[turn[0] as Face] + turn.slice(1)).join(" "), isTurns: true };
+  if (faceTurns === null || hold === null) return null;
+  return { text: faceTurns.map((turn) => turnAsHeld(turn, hold)).join(" "), isTurns: true };
 }
 
 export function leavesTurned(cube: KPuzzle, { text }: Algorithm): boolean {
@@ -114,6 +116,9 @@ export class Drill {
   #legs = 0;
   #right = 0;
   #done = 0;
+  /** The latest wrong attempts since the last right one, by leg and number. */
+  #misfits = new Map<string, Misfit & { turns: number }>();
+  #otherHold: Hold | null = null;
   #feedback: Feedback | null = null;
   #feedbacks = 0;
   #undoneAt: number | null = null;
@@ -208,6 +213,7 @@ export class Drill {
     leg.session = session;
     const ended = outputs.flatMap((output) => (output.type === "ended" ? [output.attempt] : []));
     const settled = outputs.flatMap((output) => (output.type === "settled" ? [output.attempt] : []));
+    this.#noteHolds(ended);
     const news = this.#newsOf(ended, settled);
     if (ended.length > 0 || settled.length > 0) this.#count();
     for (const { record } of settled) leg.saver.add(record);
@@ -311,6 +317,35 @@ export class Drill {
     return turned;
   }
 
+  /** Looks for another hold in which his wrong attempts are right. */
+  #noteHolds(ended: readonly Ended[]): void {
+    const { cube } = this.#options;
+    let changed = false;
+    const note = (number: number, turns: number, noPair: boolean, holds: () => Hold[]) => {
+      const key = `${this.#legs}:${number}`;
+      const old = this.#misfits.get(key);
+      if (old?.turns === turns) return;
+      changed = true;
+      // It may have been right before he turned on.
+      const all = new Set([...(old?.holds ?? []), ...holds()]);
+      this.#misfits.set(key, { turns, noPair: noPair || old?.noPair === true, holds: [...all] });
+      if (this.#misfits.size > MISFITS) this.#misfits.delete(this.#misfits.keys().next().value!);
+    };
+    for (const { number, record } of ended) {
+      const { outcome, done, moves, startFacelets } = record;
+      if (outcome === "correct") {
+        changed = true;
+        this.#misfits.clear();
+      } else if (outcome !== "invalid" && done !== null) {
+        const start = parseFacelets(cube, startFacelets);
+        if (start.ok) note(number, moves.length, done === "other", () => holdsFor(cube, start.state, applyMoves(start.state, moves), record.case));
+      }
+    }
+    const { attempt, chain } = this.#leg.session;
+    if (attempt?.did && chain) note(attempt.number, attempt.turns.length, true, () => holdsFor(cube, attempt.base, chain.state, attempt.name));
+    if (changed) this.#otherHold = likelyHold([...this.#misfits.values()]);
+  }
+
   /** Notes the results, and gives what to say about them, if anything. */
   #newsOf(ended: readonly Ended[], settled: readonly Ended[]): FeedbackBody | null {
     let news: FeedbackBody | null = null;
@@ -322,7 +357,7 @@ export class Drill {
       // Without a turn, or at the end, nothing of his was lost.
       if (record.outcome === "invalid" && (record.moves.length === 0 || record.invalidReason === "stopped")) continue;
       if (record.outcome === "invalid") interrupted++;
-      news = this.#describe(record);
+      news = this.#describe(each);
     }
     const takenBack = settled.filter((each) => each.record.outcome === "invalid" && this.#results.get(key(each))?.outcome !== "invalid");
     for (const each of settled) this.#results.set(key(each), each.record);
@@ -331,12 +366,12 @@ export class Drill {
     return { kind: "invalid", letters: this.#lettersOf(last.record.case), reason: WHY[last.record.invalidReason!], takenBack: true, count: takenBack.length + interrupted };
   }
 
-  #describe(record: AttemptRecord): FeedbackBody {
+  #describe({ record, putBack }: Ended): FeedbackBody {
     const { outcome, done, hinted, recovered, executionMs, recallMs } = record;
     const letters = this.#lettersOf(record.case);
     switch (outcome) {
       case "correct":
-        return { kind: "correct", letters, recovered, hinted, executionMs, recallMs, turned: this.#isTurned(record.case) };
+        return { kind: "correct", letters, recovered, hinted, putBack: putBack > 0, executionMs, recallMs, turned: this.#isTurned(record.case) };
       case "incorrect":
         return { kind: "incorrect", letters, did: done === null || done === "other" ? null : this.#lettersOf(done), inverse: done === inverseCase(record.case) };
       case "skipped":
@@ -406,12 +441,13 @@ export class Drill {
       right: this.#right,
       done: this.#done,
       hold: this.#options.training.hold,
+      otherHold: this.#otherHold,
     };
     return (this.#view = old ? keep(old, next) : next);
   }
 
   #promptView({ number, name, hinted }: { number: number; name: string; hinted: boolean }): PromptView {
-    const shown = algorithmText(this.#byCase.get(name)!.algorithm, this.#options.training.hold);
+    const shown = algorithmText(this.#byCase.get(name)!.algorithm);
     return { number, letters: this.#lettersOf(name), algorithm: shown?.text ?? null, isTurns: shown?.isTurns ?? false, turned: this.#isTurned(name), shown: hinted };
   }
 
@@ -432,6 +468,7 @@ export class Drill {
       done: this.#done,
       right: this.#right,
       recovered: right.filter(({ recovered }) => recovered).length,
+      turnedBefore: right.filter(({ recovered, leadIn }) => !recovered && leadIn.length > 0).length,
       hinted: all.filter(({ outcome, hinted }) => outcome === "correct" && hinted).length,
       skipped: all.filter(({ outcome }) => outcome === "skipped").length,
       notCounted: all.filter(({ outcome, invalidReason, moves }) => outcome === "invalid" && invalidReason !== "stopped" && moves.length > 0).length,
