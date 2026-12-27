@@ -147,6 +147,9 @@ export class Drill {
     if (prompt === number && this.#options.clock.now() - appearedAt < TOO_SOON_MS) return;
     this.#input({ type, prompt, now: this.#now() });
   }
+  said(prompt: number): void {
+    this.#input({ type: "said", prompt, now: this.#now() });
+  }
   pause(): void {
     if (this.#held === null) this.#control("pause");
   }

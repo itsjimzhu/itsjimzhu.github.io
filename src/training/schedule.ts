@@ -457,7 +457,8 @@ function groupBy<T, K>(list: readonly T[], keyOf: (item: T) => K): Map<K, T[]> {
 
 const usual = (list: readonly number[], least = RULES.enough, latest = RULES.latest) => (list.length < least ? null : middle(list.slice(-latest)));
 
-const ratio = (time: number | null, usually: number | null) => (time === null || usually === null ? null : time / usually);
+/** A recall is 0 if he turned while the pair was still being said. With 0 as the usual one there is nothing to compare. */
+const ratio = (time: number | null, usually: number | null) => (time === null || !usually ? null : time / usually);
 
 /** Up to a tenth earlier, so that pairs learned together do not always come back together. Never later. */
 function daysUntil(interval: number, seed: string): number {

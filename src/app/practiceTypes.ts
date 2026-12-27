@@ -35,6 +35,8 @@ export interface Options {
   timeLimitS: TimeLimit;
   /** Each pair is followed by its inverse, which is added if it was not chosen. */
   besideInverse: boolean;
+  /** Says each pair and result aloud, if the browser can. */
+  sayPairs: boolean;
 }
 export type Patience = "short" | "medium" | "long";
 export const TIME_LIMITS = [null, 10, 20, 30] as const;

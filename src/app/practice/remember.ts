@@ -12,7 +12,7 @@ export interface Remembered {
 
 const USUAL: Remembered = {
   choice: { kind: "corner", which: "all", letters: { corner: [], edge: [] }, picked: { corner: [], edge: [] }, size: 15 },
-  options: { patience: "medium", timeLimitS: null, besideInverse: false },
+  options: { patience: "medium", timeLimitS: null, besideInverse: false, sayPairs: false },
 };
 
 const WHICH: readonly Which[] = ["all", "letters", "picked", "missed", "slowest"];
@@ -56,6 +56,7 @@ export function readRemembered(store: Store): Remembered {
       patience: one(saved.patience, ["short", "medium", "long"], options.patience),
       timeLimitS: one(saved.timeLimitS, TIME_LIMITS, options.timeLimitS),
       besideInverse: saved.besideInverse === true,
+      sayPairs: saved.sayPairs === true,
     },
   };
 }

@@ -40,6 +40,17 @@ export function SetupScreen({ state, actions, lab, leave }: SetupScreenProps) {
           {setup.builtIn.putIn > 0 && pairs.length > 0 && <p>The app put in its {setup.builtIn.putIn} built-in algorithms, so you can start at once.</p>}
           {pairs.length === 0 ? <NoAlgorithms kind={choice.kind} {...setup.builtIn} actions={actions} /> : <Pairs setup={setup} actions={actions} />}
           <HoldPart key={String(setup.changingHold)} {...setup} otherwise="every pair is judged wrong" actions={actions} problem={problem} />
+          {pairs.length > 0 && "speechSynthesis" in window && (
+            <>
+              <h2>Say the pairs</h2>
+              <ChoiceButtons
+                label="Say the pairs"
+                options={[[false, "Off"], [true, "On"]] as const}
+                value={setup.options.sayPairs}
+                onChoose={(value) => actions.setOptions({ sayPairs: value })}
+              />
+            </>
+          )}
           {pairs.length > 0 && <OptionsPart setup={setup} actions={actions} />}
           <CubeConnection lab={lab} />
         </section>

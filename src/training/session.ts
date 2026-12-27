@@ -117,6 +117,8 @@ export type SessionInput =
   /** `tracking` is what `track` gave for this event. */
   | { type: "cube"; now: Now; event: DeviceEvent; tracking: Tracking }
   | { type: "tick"; now: Now }
+  /** The letters of this prompt were being said until now. */
+  | { type: "said"; now: Now; prompt: number }
   | (Action & { now: Now });
 
 export type SessionOutput =
@@ -391,7 +393,8 @@ export function step(session: Session, input: SessionInput): { session: Session;
     runQueued(d);
   } else {
     advanceTo(d, d.now.hostMs);
-    if (input.type !== "tick") act(d, input);
+    if (input.type === "said") startRecall(d, input.prompt);
+    else if (input.type !== "tick") act(d, input);
   }
   const { now: _, outputs, ...next } = d;
   return { session: next, outputs };
@@ -679,6 +682,14 @@ const shownAt = (d: Draft, atMs: number) => ({
   promptedAt: wallAt(d, atMs),
   limitAt: atMs + (d.settings.timeLimitMs ?? Infinity),
 });
+
+/** Hearing the letters is no recall, so it starts after them, or at the first turn if he did not wait. */
+function startRecall(d: Draft, prompt: number) {
+  if (d.attempt?.number !== prompt) return;
+  const { shownAtMs, turns } = d.attempt;
+  const heardAt = Math.min(d.now.hostMs, turns[0]?.event.hostMoveMs ?? Infinity);
+  d.attempt = { ...d.attempt, ...shownAt(d, Math.max(shownAtMs, heardAt)) };
+}
 
 // ---- Judging
 

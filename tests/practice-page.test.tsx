@@ -88,6 +88,20 @@ describe("setting up", () => {
     expect(kit.drill.hold).toEqual({ top: "L", front: "B" });
   });
 
+  test("the switch for saying the pairs is remembered, and hidden if the browser has no speech", async () => {
+    await show();
+    expect(screen.queryByRole("group", { name: "Say the pairs" })).toBeNull();
+    cleanup();
+    vi.stubGlobal("speechSynthesis", {});
+    const { kit } = await show();
+    const pressed = () => screen.getByRole("group", { name: "Say the pairs" }).querySelector('[aria-pressed="true"]')!.textContent;
+    expect(pressed()).toBe("Off");
+    tap("On");
+    expect(pressed()).toBe("On");
+    expect((await kit.openPage()).getState().setup.options.sayPairs).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
   test("without algorithms it sends him to where he can put them in", async () => {
     await show({ cases: [] });
     expect(screen.getByRole("link", { name: "Open Algorithms" }).getAttribute("href")).toBe("#algorithms");

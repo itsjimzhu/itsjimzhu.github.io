@@ -179,6 +179,7 @@ What the screens must take care of, once they use this:
 - Turns put back before a pair go to the attempt's `leadIn`, so `moves` and both times begin with the pair. A `leadIn` that is not empty marks such an attempt, and keeps its recall out of the middle.
 - `src/training/holds.ts` looks for another hold in which the latest wrong attempts are right. The drill only shows it. Taking it saves the setting and starts a new round, because a session has one hold.
 - The parts of the drill screen have fixed heights, so that the letters never move. Keep it so: a message that needs more room belongs on another screen.
+- `speech.ts` says the pairs and results. It listens to the controller's state, and tells it with `said` when the letters were heard: the recall starts there, or at the first turn if that is earlier.
 - The simulated cube never reaches this page: see `leavePage`. If development uses one here, its session is saved as "simulated".
 
 ## Saved data

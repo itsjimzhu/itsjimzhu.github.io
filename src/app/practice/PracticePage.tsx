@@ -5,6 +5,7 @@ import { caseIn } from "../adding/wanted";
 import type { PageProps } from "../page";
 import { detailHere } from "../pages";
 import { Practice } from "./controller";
+import { sayPairs } from "./speech";
 
 /** Choosing pairs and drilling them. Everything in it is made when it opens and ended when it goes. */
 export function PracticePage(props: PageProps) {
@@ -33,8 +34,10 @@ export function PracticePage(props: PageProps) {
     look();
     document.addEventListener("visibilitychange", look);
     opened.actions.refresh();
+    const stopSaying = "speechSynthesis" in window ? sayPairs(opened, window.speechSynthesis) : null;
     setPractice(opened);
     return () => {
+      stopSaying?.();
       document.removeEventListener("visibilitychange", look);
       opened.close();
     };

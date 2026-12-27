@@ -141,6 +141,11 @@ export class Practice implements PracticeController {
     if (!hidden && this.#state.stage === "setup") void this.#refresh();
   }
 
+  /** The letters of this prompt were being said until now: see speech.ts. */
+  said(prompt: number): void {
+    this.#drill?.said(prompt);
+  }
+
   /** The page is gone. Attempts that only wait for the cube to confirm them are still saved. */
   close(): void {
     this.#closed = true;
@@ -320,7 +325,7 @@ export class Practice implements PracticeController {
       onChange: () => this.#follow(),
     });
     this.#drill = drill;
-    this.#set({ stage: "drill", problem: null, setup: this.#setup(false) });
+    this.#set({ stage: "drill", drill: drill.view, problem: null, setup: this.#setup(false) });
     this.#follow();
   }
 

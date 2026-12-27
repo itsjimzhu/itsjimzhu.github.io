@@ -41,7 +41,7 @@ describe("setting up", () => {
     const again = await kit.openPage();
     expect(again.getState().setup.choice).toMatchObject({ kind: "edge", which: "picked", size: null, letters: { corner: [sticker], edge: [] } });
     expect(again.getState().setup.chosen.map((each) => each.case)).toEqual([EDGES[1]]);
-    expect(again.getState().setup.options).toEqual({ timeLimitS: 20, patience: "long", besideInverse: false });
+    expect(again.getState().setup.options).toEqual({ timeLimitS: 20, patience: "long", besideInverse: false, sayPairs: false });
   });
 
   test("a damaged or refused memory is no problem", async () => {
