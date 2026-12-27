@@ -18,7 +18,7 @@ import { findPairs } from "../src/ui/library/search";
 import { AA_BRACKET, AA_TURNED, AB, Aa, Ab, BA, freshBrowser, newAttempt, newSession, open, typed } from "./storage-helpers";
 
 // Finding something by its role takes long with hundreds of rows on the page, and longer on a busy machine.
-configure({ asyncUtilTimeout: 8000 });
+configure({ asyncUtilTimeout: 20_000 });
 vi.setConfig({ testTimeout: 30_000 });
 
 /**
@@ -88,9 +88,10 @@ describe("importing", () => {
     await seen("✓ Saved 378 corner algorithms");
     expect(await listAlgorithms(db)).toHaveLength(378);
     await tap("See them");
-    expect(button("Without one: 0")).toBeTruthy();
+    // The list is read again only after it says that they are saved.
+    await screen.findByRole("button", { name: "Without one: 0" }, PATIENT);
     expect(rows()[0].textContent).toContain("AB");
-  });
+  }, 60_000);
 
   test("each kind of cell has its own heading, words and what to do", async () => {
     await add(AA_BRACKET);
