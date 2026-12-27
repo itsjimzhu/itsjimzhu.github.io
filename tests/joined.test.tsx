@@ -138,6 +138,8 @@ test("importing a sheet and removing the built-in ones leave the solving orienta
   noOldWords();
   await tap("See them");
   tab("Import");
+  // It is off while the page is still busy with the sheet.
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "Remove the built-in ones…" }).disabled).toBe(false));
   await tap("Remove the built-in ones…");
   noOldWords();
   await tap("Yes, remove");
