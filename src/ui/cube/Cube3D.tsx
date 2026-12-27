@@ -1,8 +1,8 @@
 import { memo, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import type { Hold } from "../../algs/hold";
-import { stickersAsHeld, type SeenStickers } from "../../algs/view";
+import { stickersAsHeld, turnAsHeld, type SeenStickers } from "../../algs/view";
 import { SOLVED_FACELETS } from "../../cube/facelets";
-import type { Face } from "../../cube/moves";
+import type { Face, QuarterTurn } from "../../cube/moves";
 import { pictureLabel } from "./CubePicture";
 import { AT_REST, before, FACE_TURN, inLayer, OUTWARD, turnsBetween, type Turn } from "./geometry";
 import { BEHIND_MS, CubeMotion } from "./motion";
@@ -156,6 +156,8 @@ interface Cube3DProps {
   facelets: string | null;
   /** Null, while it is not known yet, draws no colours. */
   hold: Hold | null;
+  /** The last turn as the cube reported it, by colour. Only to draw a half turn that comes at once the right way round. */
+  lastTurn?: QuarterTurn | null;
   /** How the whole cube is turned. Without one it stands in the hold and can be dragged. */
   motion?: CubeMotion;
 }
@@ -165,7 +167,7 @@ interface Cube3DProps {
  * `CubePicture`, and a screen reader gets the same words: all six sides, as in the hold,
  * because how the picture is turned is a guess.
  */
-export const Cube3D = memo(function Cube3D({ facelets, hold, motion }: Cube3DProps) {
+export const Cube3D = memo(function Cube3D({ facelets, hold, lastTurn = null, motion }: Cube3DProps) {
   const [own] = useState(() => new CubeMotion());
   const moves = motion ?? own;
   const stage = useRef<HTMLDivElement>(null);
@@ -178,8 +180,9 @@ export const Cube3D = memo(function Cube3D({ facelets, hold, motion }: Cube3DPro
     const drawing = (painter.current = new Painter(cube.current!, moves));
     const stopListening = moves.subscribe(drawing.wake);
     document.addEventListener("visibilitychange", drawing.wake);
-    // It is in the page but not shown while another section of the Lab is open.
-    const watcher = typeof IntersectionObserver === "function" ? new IntersectionObserver(([entry]) => drawing.show(entry.isIntersecting)) : null;
+    // It is in the page but not shown while another section of the Lab is open. After a quick change
+    // of section and back, one call tells both, the latest last.
+    const watcher = typeof IntersectionObserver === "function" ? new IntersectionObserver((entries) => drawing.show(entries.at(-1)!.isIntersecting)) : null;
     watcher?.observe(stage.current!);
     drawing.wake();
     return () => {
@@ -199,8 +202,9 @@ export const Cube3D = memo(function Cube3D({ facelets, hold, motion }: Cube3DPro
     const now = shown.current;
     if (old && now && old.stickers.every((colour, i) => colour === now.stickers[i])) return;
     const sameHold = old && now && old.hold.top === now.hold.top && old.hold.front === now.hold.front;
-    painter.current!.turn(sameHold ? turnsBetween(old.stickers, now.stickers) : null);
-  }, [facelets, hold]);
+    const latest = lastTurn && hold && turnAsHeld(lastTurn, hold);
+    painter.current!.turn(sameHold ? turnsBetween(old.stickers, now.stickers, latest && { face: latest[0] as Face, clockwise: !latest.endsWith("'") }) : null);
+  }, [facelets, hold, lastTurn]);
 
   const stickers = hold && stickersAsHeld(facelets ?? SOLVED_FACELETS, hold);
   const drag = {

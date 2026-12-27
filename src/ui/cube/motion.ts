@@ -116,6 +116,8 @@ export class CubeMotion {
     if (!q) return;
     const last = this.#samples.at(-1);
     if (!last || !this.#zero) this.#zero = q;
+    // It may have been dragged before the gyro started. Seen from there it would not match the hands.
+    if (this.#following) this.#dragged = { sideways: 0, down: 0 };
     // Samples can arrive in one go, after the page was hidden. Then only the last one counts.
     if (last && at <= last.until) this.#samples.pop();
     if (last && at > last.until && degreesBetween(last.q, q) < SMALLEST_DEGREES) {

@@ -62,6 +62,32 @@ function show(state = withState(SCRAMBLED), hold: Hold = HIS) {
 }
 const tap = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const caption = () => document.querySelector("figcaption")!.textContent;
+const stage = () => document.querySelector(".cube-3d-stage")!;
+function drag(right: number, down: number) {
+  fireEvent.pointerDown(stage(), { clientX: 100, clientY: 100, pointerId: 1 });
+  fireEvent.pointerMove(stage(), { clientX: 100 + right, clientY: 100 + down, pointerId: 1 });
+  fireEvent.pointerUp(stage(), { pointerId: 1 });
+  pass(20);
+}
+/** Where the stickers should be once the cube has turned from one look to the other. */
+const afterLook = (facelets: string, now: Look, zero: Look, hold = HIS) => expected(facelets, hold, partWay(now, now, 0), zero);
+
+/** Stands in for the browser's report of what is on the screen. Give it all the entries of one call. */
+function watched() {
+  let call = (_: { isIntersecting: boolean }[]) => {};
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(given: typeof call) {
+      call = given;
+    }
+    observe() {}
+    disconnect() {}
+  });
+  return (...entries: boolean[]) => act(() => call(entries.map((isIntersecting) => ({ isIntersecting }))));
+}
+function hidePage(hidden: boolean) {
+  vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+}
 
 describe("standing still", () => {
   test("every sticker is in its place in each of the 24 holds", () => {
@@ -104,6 +130,21 @@ describe("standing still", () => {
     tap("Reset");
     pass(20);
     expect(drawn()).toEqual(before);
+  });
+
+  test("however far it is dragged up or down, it never turns over", () => {
+    show();
+    /** How far the top of the cube points down on the screen: -1 is straight up. */
+    const top = () => drawn()[4].facing[1];
+    for (const down of [60, 200, 200, 400, -100, -300, -300, -700]) {
+      drag(0, down);
+      expect(top(), `after ${down}`).toBeLessThan(0.01);
+    }
+    // From straight above to well below.
+    drag(0, 2000);
+    expect(drawn()[4].facing[2]).toBeGreaterThan(0.99);
+    drag(0, -2000);
+    expect(drawn()[4].facing[2]).toBeLessThan(-0.5);
   });
 });
 
@@ -184,25 +225,102 @@ describe("turns", () => {
     expect(worst(drawn(), expected(now, HIS))).toBeLessThan(CLOSE);
   });
 
-  test("while it is not shown nothing is drawn, and then it is right at once", () => {
-    let tell = (_: boolean) => {};
-    vi.stubGlobal("IntersectionObserver", class {
-      constructor(call: (entries: { isIntersecting: boolean }[]) => void) {
-        tell = (isIntersecting) => call([{ isIntersecting }]);
-      }
-      observe() {}
-      disconnect() {}
-    });
-    const { lab } = show(withState(SOLVED_FACELETS));
-    send(lab, about(0, 0, 1, 0));
-    act(() => tell(false));
+  test.each<QuarterTurn>(["R", "R'", "U", "U'", "B'"])("two turns %s that come at once are drawn in the direction in which they were made", (move) => {
+    const [old, between, now] = states(["F", move, move]).slice(1);
+    const { rerender } = render(<Cube3D facelets={old} hold={HIS} lastTurn="F" />);
+    rerender(<Cube3D facelets={now} hold={HIS} lastTurn={move} />);
+    let passed = Infinity;
+    for (let i = 0; i < BEHIND_MS + 20; i += 4) {
+      passed = Math.min(passed, worst(drawn(), expected(between, HIS)));
+      pass(4);
+    }
+    // On the way it is as after one of them, as near as a frame comes to that. The other way round it is over 2 off.
+    expect(passed).toBeLessThan(0.5);
+    expect(worst(drawn(), expected(now, HIS))).toBeLessThan(CLOSE);
+  });
+
+  test("in the Lab the turns that the cube reported say which way it went", () => {
+    const all = states(["R'", "R'"]);
+    const { lab } = show(withState(all[0]));
+    const { cube } = withState(all[2]);
+    act(() => lab.set({ cube: { ...cube, lastMove: { type: "move", seq: 900, hostReceivedMs: performance.now(), deviceMs: null, move: "R'" } as LabState["cube"]["lastMove"] } }));
+    let passed = Infinity;
+    for (let i = 0; i < BEHIND_MS; i += 4) {
+      passed = Math.min(passed, worst(drawn(), expected(all[1], HIS)));
+      pass(4);
+    }
+    expect(passed).toBeLessThan(0.5);
+  });
+});
+
+describe("out of sight", () => {
+  const [solved, afterR, afterRU] = (["R", "U"] as const)
+    .reduce<CubeState[]>((all, move) => [...all, applyMove(all.at(-1)!, move)], [solvedState(puzzle)])
+    .map(toFacelets);
+  const turnTo = (lab: FakeLab, facelets: string) => act(() => lab.set({ cube: withState(facelets).cube }));
+  const zero = about(0, 0, 1, 0);
+
+  /** The two ways to be out of sight. */
+  const ways: [string, () => (seen: boolean) => void][] = [
+    ["another section is open", watched],
+    ["the page is hidden", () => (seen) => hidePage(!seen)],
+  ];
+  test.each(ways)("%s: nothing is drawn, and then it is right at once", (_, prepare) => {
+    const see = prepare();
+    const { lab } = show(withState(solved));
+    send(lab, zero);
     pass(200);
+    see(false);
     const frames = vi.spyOn(globalThis, "requestAnimationFrame");
     for (let i = 1; i <= 20; i++) {
       send(lab, about(0, 0, 1, i * 4));
       pass(90);
     }
-    act(() => lab.set(withState(toFacelets(applyMove(solvedState(puzzle), "R")))));
+    pass(200);
+    turnTo(lab, afterR);
+    expect(frames).not.toHaveBeenCalled();
+    pass(3000);
+    see(true);
+    expect(worst(drawn(), afterLook(afterR, about(0, 0, 1, 80), zero))).toBeLessThan(CLOSE);
+  });
+
+  test.each(ways)("%s in the middle of a turn: right when it is seen again", (_, prepare) => {
+    const see = prepare();
+    const { lab } = show(withState(solved));
+    turnTo(lab, afterR);
+    pass(60);
+    see(false);
+    turnTo(lab, afterRU);
+    pass(3000);
+    see(true);
+    expect(worst(drawn(), expected(afterRU, HIS))).toBeLessThan(CLOSE);
+  });
+
+  test("gone and back in one call: it counts as seen, and turns and the gyro are still drawn", () => {
+    const tell = watched();
+    const { lab } = show(withState(solved));
+    tell(true);
+    send(lab, zero);
+    turnTo(lab, afterR);
+    pass(60);
+    tell(false, true);
+    pass(BEHIND_MS);
+    expect(worst(drawn(), expected(afterR, HIS))).toBeLessThan(CLOSE);
+    turnTo(lab, afterRU);
+    send(lab, about(0, 0, 1, 50));
+    pass(BEHIND_MS + 40);
+    expect(worst(drawn(), afterLook(afterRU, about(0, 0, 1, 50), zero))).toBeLessThan(CLOSE);
+  });
+
+  test("back and gone in one call: it counts as not seen", () => {
+    const tell = watched();
+    const { lab } = show(withState(solved));
+    send(lab, zero);
+    pass(200);
+    tell(true, false);
+    const frames = vi.spyOn(globalThis, "requestAnimationFrame");
+    send(lab, about(0, 0, 1, 50));
+    turnTo(lab, afterR);
     expect(frames).not.toHaveBeenCalled();
   });
 });
@@ -304,6 +422,82 @@ describe("with a gyro", () => {
     send(lab, about(0, 0, 1, 50), about(0, 0, 1, 20));
     pass(300);
     expect(worst(drawn(), expected(SCRAMBLED, HIS, partWay(about(0, 0, 1, 50), about(0, 0, 1, 50), 0), about(0, 0, 1, 0)))).toBeLessThan(CLOSE);
+  });
+
+  test("dragged before the gyro starts, also with a finger still on it: then it follows as if it never was", () => {
+    const { lab } = show();
+    drag(150, -40);
+    fireEvent.pointerDown(stage(), { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(stage(), { clientX: 160, clientY: 100, pointerId: 1 });
+    pass(20);
+    expect(worst(drawn(), expected(SCRAMBLED, HIS))).toBeGreaterThan(1);
+    const zero = about(1, 2, 0, 30);
+    send(lab, zero);
+    pass(20);
+    expect(worst(drawn(), expected(SCRAMBLED, HIS))).toBeLessThan(CLOSE);
+    fireEvent.pointerMove(stage(), { clientX: 220, clientY: 60, pointerId: 1 });
+    pass(70);
+    send(lab, about(0, 0, 1, 40));
+    pass(300);
+    expect(worst(drawn(), afterLook(SCRAMBLED, about(0, 0, 1, 40), zero))).toBeLessThan(CLOSE);
+  });
+
+  test("dragged after the connection was lost: gone when the gyro is back", () => {
+    const { lab } = show();
+    send(lab, about(0, 1, 0, 0));
+    pass(300);
+    act(() => lab.set({ gyro: null }));
+    drag(150, -40);
+    expect(worst(drawn(), expected(SCRAMBLED, HIS))).toBeGreaterThan(1);
+    send(lab, about(1, 1, 0, 130));
+    pass(300);
+    expect(worst(drawn(), expected(SCRAMBLED, HIS))).toBeLessThan(CLOSE);
+  });
+
+  test("with following switched off, samples leave a drag alone, and switching it on ends it", () => {
+    const { lab } = show();
+    send(lab, about(0, 1, 0, 0));
+    tap("Follow my hands");
+    drag(150, -40);
+    const there = drawn();
+    send(lab, about(0, 1, 0, 60));
+    pass(300);
+    expect(drawn()).toEqual(there);
+    tap("Follow my hands");
+    pass(300);
+    expect(worst(drawn(), afterLook(SCRAMBLED, about(0, 1, 0, 60), about(0, 1, 0, 0)))).toBeLessThan(CLOSE);
+  });
+
+  test("the page scrolls under a finger on the cube while it follows, and the cube can be dragged otherwise", () => {
+    const { lab } = show();
+    // The styles go by this attribute.
+    const follows = () => stage().hasAttribute("data-follows");
+    expect(follows()).toBe(false);
+    send(lab, about(0, 1, 0, 0));
+    pass(20);
+    expect(follows()).toBe(true);
+    tap("Follow my hands");
+    expect(follows()).toBe(false);
+    tap("Follow my hands");
+    expect(follows()).toBe(true);
+    act(() => lab.set({ gyro: null }));
+    expect(follows()).toBe(false);
+  });
+
+  test("an orientation chosen while the flat picture is shown counts from that moment", () => {
+    const { lab, holding } = show();
+    const [first, chosenAt, later] = [about(0, 0, 1, 0), about(0, 0, 1, 30), about(1, 0, 1, 90)];
+    send(lab, first);
+    pass(90);
+    send(lab, chosenAt);
+    tap("Flat picture");
+    const other: Hold = { top: "R", front: "B" };
+    act(() => holding.choose(other));
+    pass(90);
+    send(lab, later);
+    pass(300);
+    tap("3D cube");
+    expect(worst(drawn(), afterLook(SCRAMBLED, later, chosenAt, other))).toBeLessThan(CLOSE);
   });
 
   test("without a gyro there is nothing to follow, and nothing is said about it", () => {

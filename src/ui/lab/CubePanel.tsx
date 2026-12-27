@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useState } from "react";
 import { turnAsHeld, turnAsReported } from "../../algs/view";
 import type { HoldController } from "../../app/holdTypes";
 import type { LabController, LabState } from "../../app/types";
@@ -57,6 +57,7 @@ function Picture({ lab, holding }: HeldProps) {
   const facelets = useLab(lab, (state) => state.cube.current?.facelets ?? null);
   const sure = useLab(lab, ({ cube }) => cube.sync === "synced" && cube.request !== "unanswered");
   const kind = useLab(lab, (state) => state.connection.kind);
+  const lastTurn = useLab(lab, (state) => state.cube.lastMove?.move ?? null);
   const trusted = facelets !== null && sure;
   let caption = "No cube state yet";
   if (facelets) caption = trusted ? PICTURE_OF[kind ?? "bluetooth"] : "! Last known state. It may be wrong.";
@@ -67,6 +68,8 @@ function Picture({ lab, holding }: HeldProps) {
   const [motion] = useState(() => new CubeMotion());
   const gyro = useGyroStatus(lab);
   useEffect(() => feedGyro(lab, motion), [lab, motion]);
+  // Here too, because one chosen while the flat picture is shown counts from that moment.
+  useLayoutEffect(() => motion.setHold(hold), [motion, hold]);
   useEffect(() => motion.setFollowing(look.follow), [motion, look.follow]);
   const change = (changes: Partial<Look>) => {
     const next = { ...look, ...changes };
@@ -78,7 +81,7 @@ function Picture({ lab, holding }: HeldProps) {
   return (
     <>
       <figure className="lab-picture" data-trusted={trusted}>
-        {flat ? <CubePicture facelets={facelets} hold={hold} /> : <Cube3D facelets={facelets} hold={hold} motion={motion} />}
+        {flat ? <CubePicture facelets={facelets} hold={hold} /> : <Cube3D facelets={facelets} hold={hold} lastTurn={lastTurn} motion={motion} />}
         <figcaption>
           {caption}
           {hold && !follows && <HoldLine hold={hold} compare={facelets !== null && kind === "bluetooth"} />}

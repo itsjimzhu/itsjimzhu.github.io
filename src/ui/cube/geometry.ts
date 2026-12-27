@@ -78,13 +78,17 @@ export const before = (place: number, { face, clockwise }: Turn): number =>
 /**
  * The turn, or two turns, that lead from one picture to the other. Null if it takes more, or if
  * they are the same. Only for moving the picture: what the cube really did is the tracker's to say.
+ *
+ * Two clockwise turns of a side end like two anticlockwise ones. `latest`, the last turn that
+ * the cube reported, tells which it was.
  */
-export function turnsBetween(old: SeenStickers, now: SeenStickers): readonly Turn[] | null {
+export function turnsBetween(old: SeenStickers, now: SeenStickers, latest: Turn | null = null): readonly Turn[] | null {
   const leadsTo = (from: SeenStickers, { from: places }: (typeof TURNS)[number]) => now.every((colour, i) => colour === from[places[i]]);
   if (old.every((colour, i) => colour === now[i])) return null;
   const one = TURNS.find((each) => leadsTo(old, each));
   if (one) return [one.turn];
-  for (const first of TURNS) {
+  const likely = TURNS.filter(({ turn }) => turn.face === latest?.face && turn.clockwise === latest.clockwise);
+  for (const first of [...likely, ...TURNS]) {
     const between = first.from.map((place) => old[place]);
     const second = TURNS.find((each) => leadsTo(between, each));
     if (second) return [first.turn, second.turn];

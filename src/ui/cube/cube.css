@@ -1,6 +1,6 @@
 /*
- * The sticker colours, by face letter: one set for the whole app. They are those of a GAN
- * stickerless cube as measured in product pictures, at their most vivid. They differ less in
+ * The sticker colours, by face letter: one set for the whole app. They are vivid, and close to
+ * those of a GAN stickerless cube as measured in product pictures. They differ less in
  * brightness than they could, because the owner prefers vivid ones. Before changing one, see the
  * limits in tests/cube-picture.test.tsx: green and orange come closest in red-green colour blindness.
  */
