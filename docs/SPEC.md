@@ -176,7 +176,7 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
     - The only explanation is "Averages are rolling." (Confirmed) How many were solved is shown too, and a line of the last 50 times. (Default)
     - The edges and corners times are worked out from the saved turns when Full is shown, after the rest is on the screen. (Default)
   - An average leaves out the best and the worst, as the WCA does. A DNF counts as the worst, so with two the average is a DNF. A solve that lost track of the cube is a DNF too. The splits of a DNF count as a DNF. (Default)
-  - All solves are listed in a table, newest first, with number, time, average of 5 and of 12, memo and solve. (Confirmed) On a phone the memo and the solve are under the time. One opens with its scramble and pairs, and can be deleted after a question. (Default)
+  - All solves are listed in a table. (Confirmed) It is newest first, with number, time, average of 5 and of 12, memo and solve. On a phone the memo and the solve are under the time. One opens with its scramble and pairs, and can be deleted after a question. (Default)
   - Reset deletes the saved times. (Confirmed) It deletes all solves of the kind that is shown and nothing else, after a question with their number. (Default)
   - Pairs, for corners or edges: how many are known, the share right at the first try, and the middle recall and turning times, for the last 7 days and the 7 before. Known means right from memory at least once. A first try is one after 8 hours without that pair, also of a new pair. (Default)
   - The pairs that were tried are in a table with recall, turning, time and share right, by slowest, most missed or weakest, from the last 10 tries of each. A tap opens the pair's own page. (Default)
