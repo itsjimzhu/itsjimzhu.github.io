@@ -57,7 +57,7 @@ export function reviewSolve(cube: KPuzzle, kind: SolveKind, solve: SolveTurns, o
     return { ...part, step, number, kinds: kindsOf(effect), name: !step ? "Other" : step.is === "pair" ? textOf(step, options) : `${TITLE[step.is]} ${textOf(step, options)}`.trim() };
   });
   const parts = done.map(({ step: _step, kinds: _kinds, ...part }) => ({ ...part, section: null as ReviewedPart["section"] }));
-  if (kind === "full") addSections(parts, done.map(({ kinds }) => kinds));
+  if (kind === "full") addSections(parts, done.map(({ step, kinds }) => (step?.is === "twist" || step?.is === "flip" ? [] : kinds)));
 
   const [solved, end] = [solvedState(cube), states.at(-1)!];
   if (turns.length === 0 || statesEqual(end, solved)) return { parts, sentence: null };
@@ -214,7 +214,7 @@ function leftOf(effect: HeldEffect): string {
   return `Left: ${left.join("; ")}`;
 }
 
-/** What touches both kinds, such as parity, belongs to the section that it is in. */
+/** Parity, a twist and a flip belong to the section that they are in. A twist or a flip has no kinds here, so that a late one starts no second section. */
 function addSections(parts: ReviewedPart[], kinds: PieceKind[][]): void {
   let section: ReviewedPart["section"] = null;
   parts.forEach((part, i) => {

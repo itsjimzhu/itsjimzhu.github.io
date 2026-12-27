@@ -193,7 +193,7 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
 - Full blind solve review: memo and execution, the commutators done with their times, and where a failed solve went wrong. (Confirmed)
   - It is on the result screen, and on any older solve opened in Statistics. It is worked out from the saved turns, and nothing more is saved. (Default)
   - Named besides the pairs: parity, with the letters of the corner and the edge that change places with the buffers, two or three corners twisted in place, and two or four edges flipped in place. (Default)
-  - Pairs and "Other" are numbered. In Full, edges and corners have a heading each with their time, pauses included. Parity counts to the part in which it was done. (Default)
+  - Pairs and "Other" are numbered. In Full, edges and corners have a heading each with their time, pauses included. Parity, a twist and a flip count to the part in which they were done, so a flip after the corners starts no second heading. (Default)
   - After a DNF one sentence names the one change that would have solved the cube: another pair, one too many, one missing, or the same for parity, a twist or a flip. The app says what would have solved it, not why it went wrong, because the cube cannot know. (Default)
   - Of several such changes it takes the one after which the pairs bring the most pieces home. Then the inverse comes first, then one other letter, then the rest. (Default)
   - If several are equally good, or none fits, it does not guess and says what is left on the cube, such as "Left: 3 corners". (Default)
@@ -283,3 +283,4 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
 - 2026-12-28: The four features above are joined. Defaults added for one first question, the orientation and then the letters, and for "Reset view" on the home page.
 - 2026-12-28: Default changed: alg training asks the first question too, and the letters are asked of everyone who never chose any and has no saved solve or attempt, also if the orientation is already chosen.
 - 2026-12-28: The review of a solve exists. Defaults added for the names of parity, twists and flips, for the time of edges and of corners, and for the sentence after a DNF.
+- 2026-12-28: The review of a solve is joined with the features above. Its sentences use the chosen letters or sticker names, and the solving orientation. Default changed: a twist or a flip starts no heading of its own.
