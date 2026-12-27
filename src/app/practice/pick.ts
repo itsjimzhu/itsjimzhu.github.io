@@ -4,7 +4,10 @@ import { legalPairs } from "../../algs/pairs";
 import { caseOf } from "../../storage/cases";
 import type { Algorithm, Attempt, Session } from "../../storage/types";
 import { inverseCase } from "../../training/cases";
+import { executionOf, isRight, middle, recallOf } from "../../training/results";
 import type { Choice, PairChip } from "../practiceTypes";
+
+export { executionOf, isRight, middle, recallOf };
 
 /** A pair that can be trained. */
 export interface Candidate extends PairChip {
@@ -40,24 +43,6 @@ export interface Past {
   misses: number;
   /** The middle of recall and turning together, of the last few clean ones. Null if there is none. */
   timeMs: number | null;
-}
-
-type Result = Pick<Attempt, "outcome" | "hinted" | "recovered" | "recallMs" | "recallTiming" | "executionMs" | "moveTiming" | "leadIn">;
-
-/** Done from memory. A recovered one counts. */
-export const isRight = ({ outcome, hinted }: Pick<Attempt, "outcome" | "hinted">) => outcome === "correct" && !hinted;
-
-/** Times to compare with others. An undoing before the first turn makes the recall mean something else. */
-export const recallOf = (a: Result): number | null =>
-  isRight(a) && !a.recovered && a.leadIn.length === 0 && a.recallTiming !== "uncertain" ? a.recallMs : null;
-export const executionOf = (a: Result): number | null =>
-  isRight(a) && !a.recovered && a.moveTiming !== "uncertain" ? a.executionMs : null;
-
-export function middle(numbers: readonly (number | null)[]): number | null {
-  const sorted = numbers.filter((n) => n !== null).sort((a, b) => a - b);
-  if (sorted.length === 0) return null;
-  const half = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
 }
 
 /** How many of the latest attempts say how he does now. */

@@ -57,6 +57,16 @@
  * the action waits for them, for `lateMovesMs` at most: see `queued` in the view. Of
  * several, the last one counts, but only "stop" or "resume" replaces a waiting "pause", and
  * nothing replaces a waiting "stop".
+ *
+ * Rounds that end. Without `once`, pairs keep coming until "stop". With it, each pair leaves
+ * the list: with "right" when it is done from memory, and with "asked" after any attempt that
+ * says something. Then the session stops by itself.
+ * - A pair leaves for good only when that attempt is settled. If it turns out to be invalid,
+ *   the pair comes back. So after the last pair the session waits for the cube to confirm it,
+ *   as long as that takes, and the view says "confirming". "stop" ends that as usual.
+ * - "asked" is for sorting. There, "skip" means that he does not know the pair, and is saved
+ *   as `hinted`: see `verdictOf` in results.ts. Nothing is asked twice, unless the user retries.
+ * - "retry" and "retry-last" work as always, also for a pair that has left.
  */
 import { pairBetween, pairTarget, type Pair } from "../algs/pairs";
 import { applyMove, statesEqual, toFacelets, type CubeState, type KPuzzle } from "../cube/state";
@@ -66,7 +76,8 @@ import type { DeviceEvent, MoveEvent } from "../device/types";
 import { caseOf } from "../storage/cases";
 import type { Attempt, InvalidReason } from "../storage/types";
 import { inverseCase, pairOfCase } from "./cases";
-import { choose, forget, newChooser, noteResult, type Chooser, type Random } from "./choose";
+import { choose, chooseFrom, forget, newChooser, noteResult, type Chooser, type Random } from "./choose";
+import { isRight, verdictOf } from "./results";
 import { settingsProblem, type TrainingSettings } from "./settings";
 import { timeMoves, timeRecall } from "./timing";
 import { cancelOut } from "./undo";
@@ -129,7 +140,11 @@ export interface SessionOptions {
   random: Random;
   /** The tracking so far, or null if there is no cube yet. */
   tracking: Tracking | null;
+  /** When a pair is not asked again, so that the round ends. Null or left out: never. */
+  once?: Once | null;
 }
+
+export type Once = "right" | "asked";
 
 /** The fields of a saved `Attempt`, apart from its id and session. */
 export type AttemptRecord = Omit<Attempt, "id" | "sessionId" | "startFacelets"> & { startFacelets: string };
@@ -240,6 +255,9 @@ export interface Session {
   readonly idle: number;
   readonly prompts: number;
   readonly chooser: Chooser;
+  readonly once: Once | null;
+  /** The cases that no settled attempt has taken off the list. Null if the round has no end. */
+  readonly left: readonly string[] | null;
   readonly retry: Asked | null;
   /** The case that "retry-last" replaced. It comes after that one. */
   readonly putOff: Asked | null;
@@ -253,8 +271,13 @@ export interface Session {
 export interface SessionView {
   /** "recall" and "execution" are before and after the first turn. */
   phase: "idle" | "waiting" | "recall" | "execution" | "paused" | "stopped";
-  /** "serials": this cube does not number its turns, so a lost one could go unseen. */
-  waitingFor: "sync" | "serials" | "late-moves" | null;
+  /**
+   * "serials": this cube does not number its turns, so a lost one could go unseen.
+   * "confirming": every pair was asked, and the cube has yet to confirm the last ones.
+   */
+  waitingFor: "sync" | "serials" | "late-moves" | "confirming" | null;
+  /** How many pairs are left, with the one that is shown. Null if the round has no end. */
+  left: number | null;
   prompt: { number: number; name: string; pair: Pair; algorithmId: string | null; hinted: boolean; shownAtMs: number } | null;
   /** "other" if, after a pause, what was done so far is no pair. The attempt is still open. */
   did: "other" | null;
@@ -281,10 +304,11 @@ export interface SessionView {
 }
 
 /** Throws if the options make no sense. */
-export function createSession({ cube, cases, settings, random, tracking }: SessionOptions): Session {
+export function createSession({ cube, cases, settings, random, tracking, once = null }: SessionOptions): Session {
   const problem = settingsProblem(settings);
   if (problem) throw new Error(problem);
   if (cases.length === 0) throw new Error("There is no case to train.");
+  if (once === "asked" && settings.besideInverse) throw new Error("A sorting round cannot put each pair beside its inverse.");
   // Finds an impossible pair now, not when it is chosen.
   cases.forEach(({ pair }) => pairTarget(cube, pair, settings.hold));
   const algorithmIds = new Map(cases.map(({ pair, algorithmId }) => [caseOf(pair), algorithmId]));
@@ -310,6 +334,8 @@ export function createSession({ cube, cases, settings, random, tracking }: Sessi
     idle: 0,
     prompts: 0,
     chooser: newChooser([...algorithmIds.keys()], random),
+    once,
+    left: once && [...algorithmIds.keys()],
     retry: null,
     putOff: null,
     pending: [],
@@ -329,7 +355,8 @@ export function viewOf(session: Session): SessionView {
   const unnumbered = tracking?.status === "synced" && tracking.serial === null;
   return {
     phase: phase !== "running" ? phase : attempt!.turns.length > 0 ? "execution" : "recall",
-    waitingFor: active && awaitingSince !== null ? "late-moves" : phase !== "waiting" ? null : unnumbered ? "serials" : "sync",
+    waitingFor: active && awaitingSince !== null ? "late-moves" : phase !== "waiting" ? null : isAllAsked(session) ? "confirming" : unnumbered ? "serials" : "sync",
+    left: session.left && new Set([...stillLeft(session), ...(attempt ? [attempt.name] : [])]).size,
     prompt: attempt && {
       number: attempt.number,
       name: attempt.name,
@@ -375,7 +402,10 @@ function nextDeadline(s: Session): { at: number; run: (d: Draft, at: number) => 
   if (s.phase === "stopped") return s.pending.length > 0 ? { at: s.closeAt, run: (d) => settle(d, "unconfirmed") } : null;
   if (s.phase !== "running" && s.phase !== "waiting") return null;
   if (s.awaitingSince !== null) return { at: s.awaitingSince + lateMovesMs, run: giveUpWaiting };
-  if (!s.attempt) return null;
+  if (!s.attempt) {
+    // Only the last answers are missing. Turned since, so the cube has to be asked again.
+    return s.left && s.chain && s.pending.length > 0 && !s.asked ? { at: s.lastTurnAt + restMs, run: ask } : null;
+  }
   const { limitAt } = s.attempt;
   const pause = !s.rested
     ? { at: s.lastTurnAt + restMs, run: rest }
@@ -695,6 +725,10 @@ function finish(d: Draft, { from, upTo }: Match) {
 /** Prompts the next case from the state now, or waits until that is known. */
 function begin(d: Draft, settlingIn = false) {
   d.phase = "waiting";
+  if (isAllAsked(d)) {
+    stopIfOver(d);
+    return;
+  }
   if (!d.chain || d.awaitingSince !== null) return;
   const { name, hinted } = nextCase(d);
   const base = d.chain.state;
@@ -720,6 +754,23 @@ function begin(d: Draft, settlingIn = false) {
   d.loose = [];
 }
 
+/** Whether this attempt takes its pair off the list. */
+const isDone = (once: Once | null, record: AttemptRecord) => (once === "asked" ? verdictOf(record) !== null : isRight(record));
+
+/** The cases to ask, leaving out those that only wait to be confirmed. */
+function stillLeft({ once, left, pending }: Session | Draft): readonly string[] {
+  if (!left || pending.length === 0) return left ?? [];
+  const done = new Set(pending.filter(({ record }) => isDone(once, record)).map(({ record }) => record.case));
+  return left.filter((name) => !done.has(name));
+}
+
+const isAllAsked = (s: Session | Draft): boolean => s.left !== null && s.retry === null && s.putOff === null && stillLeft(s).length === 0;
+
+/** Every pair was asked. Any of them can still come back until its attempt is settled. */
+function stopIfOver(d: Draft) {
+  if (d.phase === "waiting" && d.pending.length === 0 && isAllAsked(d)) d.phase = "stopped";
+}
+
 function nextCase(d: Draft): Asked {
   const { retry, putOff } = d;
   d.retry = null;
@@ -729,7 +780,7 @@ function nextCase(d: Draft): Asked {
     d.chooser = { ...d.chooser, count: d.chooser.count + 1 };
     return putOff;
   }
-  const { name, chooser } = choose(d.chooser, d.settings);
+  const { name, chooser } = d.left ? chooseFrom(d.chooser, stillLeft(d), d.settings) : choose(d.chooser, d.settings);
   d.chooser = chooser;
   return { name, hinted: false };
 }
@@ -812,17 +863,21 @@ const wasMissed = ({ outcome, hinted }: AttemptRecord) => outcome !== "correct" 
 /** `problem` is null if the cube confirmed everything so far. */
 function settle(d: Draft, problem: "state-corrected" | "unconfirmed" | null) {
   const done = new Set<string>();
+  const gone = new Set<string>();
   for (const ended of d.pending) {
     const attempt = problem ? withoutProof(ended, problem) : ended;
     const { record } = attempt;
     if (!wasMissed(record)) done.add(record.case);
     // Missed again since.
     else if (record.outcome !== "invalid") done.delete(record.case);
+    if (isDone(d.once, record)) gone.add(record.case);
     if (d.last === ended) d.last = attempt;
     d.outputs.push({ type: "settled", attempt });
   }
   d.pending = [];
   if (done.size > 0) d.chooser = forget(d.chooser, done);
+  if (d.left && gone.size > 0) d.left = d.left.filter((name) => !gone.has(name));
+  stopIfOver(d);
 }
 
 /** What can still be said of an attempt if the cube never confirmed its state. */
@@ -849,7 +904,7 @@ function act(d: Draft, action: Action) {
     // Turns before the start belong to nothing.
     if (action.type === "start") d.loose = [];
     d.phase = "waiting";
-    if (d.chain) begin(d);
+    if (d.chain || isAllAsked(d)) begin(d);
     else join(d);
     return;
   }
@@ -873,6 +928,8 @@ function act(d: Draft, action: Action) {
       d.attempt = { ...d.attempt!, hinted: true };
       return;
     case "skip":
+      // Here it means "don't know".
+      if (d.once === "asked") d.attempt = { ...d.attempt!, hinted: true };
       end(d, "skipped", d.clockMs, { done: whatWasDone(d) });
       begin(d);
       return;

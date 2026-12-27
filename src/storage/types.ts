@@ -175,6 +175,9 @@ export interface Attempt {
   /**
    * An algorithm for the case was shown before the attempt ended, so it was not pure
    * recall. Possible without an `algorithmId`: a case can have algorithms but no main one.
+   *
+   * Also true for a "skipped" one in a sorting round, where Skip is called "Don't know", even if
+   * nothing was shown. Either way he did not know it. Elsewhere a skip alone says nothing.
    */
   hinted: boolean;
   /**
