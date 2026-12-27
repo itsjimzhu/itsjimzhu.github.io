@@ -50,7 +50,7 @@ solving the cube. (Handover)
   - The sidebar has Statistics, Algorithms, Add an algorithm, Lab, Settings and Mollerz memberships. On a phone a menu button opens it. (Default)
   - During a round only the round is on the screen: the last result, the cube, the letters, and Show, Skip, Retry and Stop. (Default)
   - The deployment check is at the bottom of the Lab. (Default)
-  - The cube on it is static for now, and the user can turn it to the angle they prefer. (Confirmed) It is dragged with a finger or the mouse, the angle is remembered in that browser, and Reset, shown only when it is turned, puts it back. It changes only the picture, and a drag never counts as a tap. After a change of the solving orientation the picture starts from that one. (Default)
+  - The cube on it is static for now, and the user can turn it to the angle they prefer. (Confirmed) It is dragged with a finger or the mouse, the angle is remembered in that browser, and "Reset view", shown only when it is turned, puts it back. It changes only the picture, and a drag never counts as a tap. After a change of the solving orientation the picture starts from that one. (Default)
 - The spacebar or a tap starts, and the cube does the timing. (Confirmed)
   - In alg training they start a round, pause it and go on. They act on release, and the screen says "Let go" until then. (Default)
   - The tap is anywhere on the middle of the screen. The spacebar does nothing special in a text field or behind an open menu. Two within half a second count as one. (Default)
@@ -71,7 +71,8 @@ solving the cube. (Handover)
   - It is the same setting as for practice, in the whole app. The Lab can change it too, in two taps. (Default)
   - It can be seen and changed on the home page before the first scramble, for example by turning a cube, so that the app can be shared with cubers who solve in another orientation. Scrambles are done in the solving orientation, not in the WCA one. (Confirmed)
   - It is written above the scramble, and under Connect cube while no cube is connected. Change opens a 3D cube that is turned by dragging and settles in the nearest of the 24 orientations. The colours can be tapped too. Nothing changes before "Use this". (Default)
-  - Until someone has chosen it, Solve asks "Is this your solving orientation?" before the first scramble. Whoever answered there, in alg training, in Settings or in the Lab is not asked again. (Default)
+  - Until someone has chosen it, Solve asks "Is this your solving orientation?" before the first scramble, and then "Which letters do you use?". Both are saved together, so whoever leaves in between is asked both again. (Default)
+  - Whoever has chosen the orientation there, in alg training, in Settings or in the Lab is asked neither, and keeps the letters. Whoever has chosen only the letters is asked only for the orientation. (Default)
   - After a change the same scramble is written in the new orientation. It cannot be changed while the clock runs. (Default)
   - It is only a way of looking. Tracking, recordings and exports stay as the cube reports them. (Default)
   - The Lab names turns in that orientation, and gives the cube's own names in the details. Files keep the cube's own names. (Default)
@@ -272,3 +273,4 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
 - 2026-12-28: Confirmed: a choice between the owner's letters, Speffz and sticker names. Defaults added for the choices in Settings, finding pairs, sheets and speech.
 - 2026-12-28: Comparing algorithms exists. Defaults added for taking turns, which one a try counts for, when one is called faster, and making it the main one.
 - 2026-12-28: Offline use exists, and the app can be put on the home screen. Defaults added for both.
+- 2026-12-28: The four features above are joined. Defaults added for one first question, the orientation and then the letters, and for "Reset view" on the home page.

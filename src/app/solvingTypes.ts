@@ -1,5 +1,6 @@
 /** The contract between the screens for timed solves and the code behind them. */
 import type { Hold } from "../algs/hold";
+import type { LetteringScheme } from "../algs/lettering";
 import type { SOLVE_OUTCOMES, SolveKind } from "../storage/types";
 
 export type { SolveKind };
@@ -45,6 +46,8 @@ export interface SolvingState {
   hold: Hold | null;
   /** False if it is only the app's assumption. Then ask before the scramble. */
   holdChosen: boolean;
+  /** False if he never chose letters. Then ask for them after the orientation, but only if that is not chosen either. */
+  lettersChosen: boolean;
   /** The scramble, as he sees the turns. `at` of them are done. */
   turns: readonly string[];
   at: number;
@@ -63,8 +66,11 @@ export interface SolvingActions {
   setKind(kind: SolveKind): void;
   /** What Space and a tap do: start the memo, or give the next scramble after a solve. Otherwise nothing. */
   press(): void;
-  /** Saves the solving orientation, also to confirm it as it is, and shows the same scramble in it. Not while the clock runs. Never rejects. */
-  saveHold(hold: Hold): Promise<void>;
+  /**
+   * Saves the solving orientation, also to confirm it as it is, and shows the same scramble in it. Not while the clock runs. Never rejects.
+   * On a first visit together with the letters, so that whoever leaves halfway is asked both again.
+   */
+  saveHold(hold: Hold, letters?: LetteringScheme): Promise<void>;
   /** Ends a memo or solve as a DNF. Otherwise it does nothing. */
   giveUp(): void;
   /** Saves the new algorithm of the pair at this place in the result, beside his others. */

@@ -1,11 +1,13 @@
-/** The solving orientation on the home page: the line by the scramble, the question on a first visit, and the chooser. */
+/** The solving orientation on the home page: the line by the scramble, the two questions on a first visit, and the chooser. */
 import { useState } from "react";
 import type { Hold } from "../../algs/hold";
+import type { LetteringScheme } from "../../algs/lettering";
 import { SOLVED_FACELETS } from "../../cube/facelets";
 import { FACES, type Face } from "../../cube/moves";
 import { Cube3D } from "../cube/Cube3D";
 import { ChoosingMotion } from "../cube/motion";
 import { canBeInFront } from "../library/colours";
+import { LettersChoice } from "../LettersChoice";
 import { Colours } from "../practice/HoldPart";
 import { holdWords } from "../practice/words";
 import "../practice/practice.css";
@@ -39,6 +41,17 @@ export function AskOrientation({ hold, onYes, onChange }: { hold: Hold; onYes: (
           Yes
         </button>
       </div>
+    </main>
+  );
+}
+
+/** On a first visit, after the orientation. The first tap is the answer. */
+export function AskLetters({ onChoose }: { onChoose: (letters: LetteringScheme) => void }) {
+  return (
+    <main className="timer-stage timer-orient">
+      <h2>Which letters do you use?</h2>
+      <p>Pairs are written this way everywhere. You can change it later in Settings.</p>
+      <LettersChoice value={null} onChoose={onChoose} />
     </main>
   );
 }

@@ -1,6 +1,6 @@
 /** Timed solves behind their screen: joins src/solves/ to the cube, the solver and the saved data. */
 import type { Hold } from "../../algs/hold";
-import type { Lettering } from "../../algs/lettering";
+import type { Lettering, LetteringScheme } from "../../algs/lettering";
 import { turnAsHeld } from "../../algs/view";
 import { invertMove, type OuterMove, type QuarterTurn } from "../../cube/moves";
 import { applyMoves, toFacelets, type CubeState, type KPuzzle } from "../../cube/state";
@@ -64,7 +64,7 @@ export class Solving implements SolvingController {
     this.#following = options.lab.followCube((news) => this.#hear(news));
     this.#tracking = this.#following.tracking;
     this.#state = {
-      phase: "waiting", kind: recall(KIND_KEY, SOLVE_KINDS, "edges"), hold: null, holdChosen: false, turns: [], at: 0, next: null, isFix: false,
+      phase: "waiting", kind: recall(KIND_KEY, SOLVE_KINDS, "edges"), hold: null, holdChosen: false, lettersChosen: false, turns: [], at: 0, next: null, isFix: false,
       startedMs: null, result: null, problem: null,
     };
     this.actions = {
@@ -78,7 +78,7 @@ export class Solving implements SolvingController {
         if (phase === "ended") this.#begin(kind);
         if (phase === "ready") this.#startMemo();
       },
-      saveHold: (hold) => this.#saveHold(hold),
+      saveHold: (hold, letters) => this.#saveHold(hold, letters),
       giveUp: () => {
         if (isRunning(this.#state)) this.#input(this.#run!, { type: "give-up", nowMs: options.now() });
       },
@@ -111,7 +111,7 @@ export class Solving implements SolvingController {
       const read = await readSettings(this.#options.db);
       if (this.#closed) return;
       this.#saved = { settings: read.settings, lettering: letteringOf(read) };
-      this.#set({ holdChosen: read.saved.includes("hold") });
+      this.#set({ holdChosen: read.saved.includes("hold"), lettersChosen: read.saved.includes("lettering") });
       this.#begin(this.#state.kind);
     } catch (error) {
       this.#set({ problem: wordsFor(error) });
@@ -119,13 +119,13 @@ export class Solving implements SolvingController {
   }
 
   /** Only what is shown changes: the scramble and the cube are by colour. */
-  async #saveHold(hold: Hold): Promise<void> {
+  async #saveHold(hold: Hold, letters?: LetteringScheme): Promise<void> {
     if (isRunning(this.#state) || !this.#saved) return;
     try {
-      const result = await saveSettings(this.#options.db, { hold }, this.#saved.settings);
+      const result = await saveSettings(this.#options.db, { hold, lettering: letters }, this.#saved.settings);
       if (!result.ok) return this.#set({ problem: result.message });
-      this.#saved = { ...this.#saved, settings: result.value };
-      this.#set({ holdChosen: true, problem: null });
+      this.#saved = { settings: result.value, lettering: letteringOf({ settings: result.value }) };
+      this.#set({ holdChosen: true, lettersChosen: this.#state.lettersChosen || letters !== undefined, problem: null });
       this.#show();
     } catch (error) {
       this.#set({ problem: `The solving orientation is not saved. ${wordsFor(error)}` });

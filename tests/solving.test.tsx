@@ -6,6 +6,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Hold } from "../src/algs/hold";
+import { SCHEMES } from "../src/algs/lettering";
 import { stickersAsHeld, turnAsHeld, turnAsReported } from "../src/algs/view";
 import { App } from "../src/app/App";
 import { KIND_KEY } from "../src/app/solving/controller";
@@ -258,8 +259,14 @@ test("a first visit: the question comes before the scramble, once, and Cancel sa
   expect(words()).toContain("White on top, orange in front");
   expect(await chosen()).toBeNull();
   press("Yes");
+  // Then the letters. Nothing is marked, and nothing is saved before both are answered.
+  expect(words()).toMatch(/^Which letters do you use\?/);
+  expect(document.querySelector(".letters-choice [aria-pressed='true']")).toBeNull();
+  expect(await chosen()).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /^Speffz/ }));
   await waitFor(() => expect(words()).toMatch(/^Scramble with White on top, orange in front.*Next turn$/));
   expect(await chosen()).toEqual(HIS);
+  expect(await withData(async (db) => (await readSettings(db)).settings.lettering)).toEqual(SCHEMES.speffz);
   // Not in alg training either, and not after a reload.
   press("Alg training");
   await screen.findByRole("group", { name: "Corners or edges" });
@@ -274,7 +281,7 @@ test("a first visit: the question comes before the scramble, once, and Cancel sa
 test("a change rewrites the same scramble, leaves the cube alone and forgets the picture's angle", async () => {
   localStorage.setItem(ANGLE_KEY, JSON.stringify({ sideways: 80, down: 0 }));
   await connected();
-  expect(screen.getByRole("button", { name: "Reset the cube's picture" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Reset view" })).toBeTruthy();
   const [before, state] = [scramble(), cube.facelets];
   change();
   dragBy(-100, 0);
@@ -291,7 +298,7 @@ test("a change rewrites the same scramble, leaves the cube alone and forgets the
   expect(scramble()).not.toEqual(before);
   expect(cube.facelets).toBe(state);
   expect(await chosen()).toEqual(GREEN);
-  expect(screen.queryByRole("button", { name: "Reset the cube's picture" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Reset view" })).toBeNull();
   // The picture is of the same cube, now with green in front.
   expect([...document.querySelectorAll<HTMLElement>("[data-sticker]")].map((each) => each.dataset.colour)).toEqual(stickersAsHeld(state, GREEN));
 
@@ -304,7 +311,7 @@ test("a change rewrites the same scramble, leaves the cube alone and forgets the
   expect(words()).toContain("Green on top, yellow in front");
 });
 
-test("the cube is turned by dragging, which starts nothing and is remembered, and Reset puts it back", async () => {
+test("the cube is turned by dragging, which starts nothing and is remembered, and Reset view puts it back", async () => {
   await connected();
   await scrambled();
   const stage = () => document.querySelector(".cube-3d-stage")!;
@@ -329,10 +336,10 @@ test("the cube is turned by dragging, which starts nothing and is remembered, an
   await pause(50);
   expect(angle()).toBe(turned);
   expect(localStorage.getItem(TAB_KEY)).toBe("algs");
-  fireEvent.click(screen.getByRole("button", { name: "Reset the cube's picture" }));
+  fireEvent.click(screen.getByRole("button", { name: "Reset view" }));
   await pause(50);
   expect(angle()).toBe(usual);
-  expect(screen.queryByRole("button", { name: "Reset the cube's picture" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Reset view" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Solve" }));
   await screen.findByText("Tap or press space");
   // A plain tap with a small slip still counts, and leaves the cube as it was.

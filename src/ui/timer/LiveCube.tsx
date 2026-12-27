@@ -55,8 +55,8 @@ export function LiveCube({ lab, hold }: { lab: LabController; hold: Hold | null 
     <>
       <Cube3D facelets={facelets} hold={hold} lastTurn={lastTurn} motion={motion} onDrop={drop} />
       {isTurned && (
-        <button type="button" className="timer-reset" aria-label="Reset the cube's picture" onClick={() => leaveAt(NOT_TURNED)}>
-          Reset
+        <button type="button" className="timer-reset" onClick={() => leaveAt(NOT_TURNED)}>
+          Reset view
         </button>
       )}
     </>

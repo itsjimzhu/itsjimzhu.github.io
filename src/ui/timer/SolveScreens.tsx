@@ -5,7 +5,7 @@ import type { LabController } from "../../app/types";
 import { useDoubleTapGuard } from "../lab/taps";
 import { useLab } from "../lab/useLab";
 import { LiveCube } from "./LiveCube";
-import { AskOrientation, ChooseOrientation, OrientationLine } from "./Orientation";
+import { AskLetters, AskOrientation, ChooseOrientation, OrientationLine } from "./Orientation";
 import { PressHint, usePress } from "./press";
 import { CubeButton } from "./TimerScreens";
 import "../lab/lab.css";
@@ -28,11 +28,18 @@ export function SolveScreens({ solving, lab, blocked, onConnect }: SolveScreensP
   const connected = useLab(lab, ({ connection }) => connection.status === "connected");
   const around = useRef<HTMLDivElement>(null);
   const guard = useDoubleTapGuard();
-  const { phase, kind, hold, holdChosen, result, problem } = state;
+  const { phase, kind, hold, holdChosen, lettersChosen, result, problem } = state;
   const [choosing, setChoosing] = useState(false);
+  /** On a first visit: the orientation, until the letters are chosen too. Both are saved then. */
+  const [answer, setAnswer] = useState<Hold | null>(null);
   const needsCube = !connected && phase !== "ended";
   const asking = !needsCube && hold !== null && !holdChosen;
-  const orienting = choosing || asking;
+  const orienting = choosing || asking || answer !== null;
+  const use = async (next: Hold) => {
+    if (holdChosen || lettersChosen) await actions.saveHold(next);
+    else setAnswer(next);
+    setChoosing(false);
+  };
   // Also while there is nothing to do, or Space would press the button that was used last.
   const { pressed, handlers } = usePress(around, blocked || needsCube || orienting ? null : actions.press);
   const canPress = phase === "ready" || phase === "ended";
@@ -44,9 +51,10 @@ export function SolveScreens({ solving, lab, blocked, onConnect }: SolveScreensP
           ! {problem}
         </p>
       )}
-      {choosing && <ChooseOrientation saved={hold!} onUse={(next) => void actions.saveHold(next).then(() => setChoosing(false))} onCancel={() => setChoosing(false)} />}
-      {asking && !choosing && <AskOrientation hold={hold} onYes={() => void actions.saveHold(hold)} onChange={() => setChoosing(true)} />}
-      {needsCube && !choosing && <Connect lab={lab} hold={hold} onConnect={onConnect} onChange={() => setChoosing(true)} />}
+      {choosing && <ChooseOrientation saved={hold!} onUse={(next) => void use(next)} onCancel={() => setChoosing(false)} />}
+      {answer && <AskLetters onChoose={(letters) => void actions.saveHold(answer, letters).then(() => setAnswer(null))} />}
+      {asking && !choosing && !answer && <AskOrientation hold={hold} onYes={() => void use(hold)} onChange={() => setChoosing(true)} />}
+      {needsCube && !choosing && !answer && <Connect lab={lab} hold={hold} onConnect={onConnect} onChange={() => setChoosing(true)} />}
       {!needsCube && !orienting && !isRunning(state) && (
         <div className="timer-kinds" role="group" aria-label="What to solve">
           {KINDS.map(([name, text]) => (
