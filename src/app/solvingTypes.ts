@@ -13,12 +13,21 @@ export type { SolveKind };
  */
 export type SolvingPhase = "waiting" | "scrambling" | "ready" | "memo" | "solving" | "ended";
 
+/** An algorithm that he used and has not saved. */
+export interface NewAlgorithm {
+  /** The suggested notation. Null while it is looked for. */
+  text: string | null;
+  status: "new" | "saving" | "saved";
+}
+
 export interface PairTime {
   /** Null for turns that fit no pair. */
   letters: string | null;
   turningMs: number | null;
   /** Null before the first. */
   gapMs: number | null;
+  /** Null if there is nothing to offer. It comes a moment after the result. */
+  fresh: NewAlgorithm | null;
 }
 
 /** Times are in whole hundredths of a second, so that memo and solve add up to the total. */
@@ -54,6 +63,8 @@ export interface SolvingActions {
   press(): void;
   /** Ends a memo or solve as a DNF. Otherwise it does nothing. */
   giveUp(): void;
+  /** Saves the new algorithm of the pair at this place in the result, beside his others. */
+  saveNew(index: number): void;
 }
 
 /** Fits `useSyncExternalStore`, like `LabController`. */

@@ -4,23 +4,31 @@
  * A stretch of turns is a pair if together they are one 3-cycle through a buffer. Many
  * algorithms contain a shorter 3-cycle, and 29 of the 818 built-in ones begin with one. So
  * the first match is not always right. Instead the turns are divided in the cheapest way:
- * as few turns as possible that fit no pair, and cuts where he paused.
+ * - As few turns as possible that fit no pair.
+ * - If the cube ends solved, pairs that bring pieces home. Each right one brings two, or one at a
+ *   new cycle. A 3-cycle that an algorithm only passes on its way rarely does. After a mistake
+ *   this would only mislead, so then it is left out.
+ * - Cuts where he paused.
+ *
+ * It knows no algorithms, so it does not matter which ones he uses.
  */
 import type { Hold } from "../algs/hold";
 import { pairLetters, type Lettering } from "../algs/lettering";
 import { pairBetween, type Pair } from "../algs/pairs";
 import type { QuarterTurn } from "../cube/moves";
-import { applyMove, type CubeState, type KPuzzle } from "../cube/state";
+import { applyMove, solvedState, statesEqual, type CubeState, type KPuzzle } from "../cube/state";
 
 /** A gap this long can be between two pairs. Within one, the middle gap was 88 ms on the owner's cube. */
 const PAUSE_MS = 300;
 /** In turns that fit no pair. */
-const COST = { other: 3, otherCutWithoutPause: 10, pairAfterPause: -1, pairWithoutPause: 1 };
+const COST = { other: 3, otherCutWithoutPause: 10, pairAfterPause: -1, pairWithoutPause: 1, notHome: 5 };
 
 export interface SolvePart {
   /** Null for "Other": turns that fit no pair, such as a twist, a flip, parity or a mistake. */
   pair: Pair | null;
   letters: string | null;
+  /** How many pieces it brought to where they belong, up to 2. Always 0 for "Other". */
+  home: number;
   /** Its turns are those from `from` up to, but not including, `to`. */
   from: number;
   to: number;
@@ -52,6 +60,9 @@ export function findPairs(cube: KPuzzle, { start, turns, moveMs }: SolveTurns, o
     const kind = threePieces(states[from], states[to]);
     return kind && pairBetween(cube, states[from], states[to], options[kind], options.hold);
   };
+  const solved = solvedState(cube);
+  const isRight = statesEqual(states.at(-1)!, solved);
+  const homeOf = (from: number, to: number) => Math.min(2, broughtHome(states[from], states[to], solved));
   const between = (from: number, to: number): number | null => {
     const [first, last] = [moveMs[from] ?? null, moveMs[to] ?? null];
     return first === null || last === null ? null : last - first;
@@ -66,7 +77,7 @@ export function findPairs(cube: KPuzzle, { start, turns, moveMs }: SolveTurns, o
       const pair = pairOf(from, to);
       const cutCost = (at: number) => (isPause(at) ? 0 : COST.otherCutWithoutPause);
       const cost = pair
-        ? isPause(from) ? COST.pairAfterPause : COST.pairWithoutPause
+        ? (isPause(from) ? COST.pairAfterPause : COST.pairWithoutPause) + (isRight ? COST.notHome * (2 - homeOf(from, to)) : 0)
         : COST.other + to - from + cutCost(from) + cutCost(to);
       if (best[from].cost + cost < cheapest.cost) cheapest = { cost: best[from].cost + cost, from, pair };
     }
@@ -77,7 +88,7 @@ export function findPairs(cube: KPuzzle, { start, turns, moveMs }: SolveTurns, o
   for (let to = turns.length; to > 0; to = best[to].from) {
     const { from, pair } = best[to];
     parts.unshift({
-      pair, letters: pair && pairLetters(options.lettering, pair), from, to,
+      pair, letters: pair && pairLetters(options.lettering, pair), home: pair ? homeOf(from, to) : 0, from, to,
       turningMs: between(from, to - 1), gapMs: from === 0 ? null : between(from - 1, from),
     });
   }
@@ -95,4 +106,15 @@ function threePieces(a: CubeState, b: CubeState): "edgeBuffer" | "cornerBuffer" 
   const [edges, corners] = [count("EDGES"), count("CORNERS")];
   if (edges === 3 && corners === 0) return "edgeBuffer";
   return edges === 0 && corners === 3 ? "cornerBuffer" : null;
+}
+
+/** How many pieces are where they belong after this, and were not before. */
+function broughtHome(before: CubeState, after: CubeState, solved: CubeState): number {
+  let home = 0;
+  for (const orbit of ["EDGES", "CORNERS"] as const) {
+    const [x, y, z] = [before, after, solved].map(({ patternData }) => patternData[orbit]);
+    const isHome = (now: typeof x, i: number) => now.pieces[i] === z.pieces[i] && now.orientation[i] === z.orientation[i];
+    for (let i = 0; i < z.pieces.length; i++) if (isHome(y, i) && !isHome(x, i)) home++;
+  }
+  return home;
 }
