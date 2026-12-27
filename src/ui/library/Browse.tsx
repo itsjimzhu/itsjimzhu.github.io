@@ -1,5 +1,6 @@
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { LibraryController, LibraryState, PairRow, PieceKind } from "../../app/libraryTypes";
+import { OtherBuffers } from "./BuiltInPart";
 import { useBack } from "./leaving";
 import { PairScreen } from "./PairScreen";
 import { Choices, KIND_TEXT, Screen, many, useLibrary } from "./parts";
@@ -57,6 +58,7 @@ export function Browse({ library, hidden, kind, onKind, onGo, bar, tabs, addOnCu
         hidden={hidden || row !== undefined}
         panel={
           <section className="lab-panel" ref={panel} aria-label={`${KIND_TEXT[kind]}, pairs`}>
+            {state.builtIn.putIn > 0 && state.builtIn.saved > 0 && <p>The app put in its {state.builtIn.putIn} built-in algorithms. You can edit or remove them.</p>}
             <Notice library={library} state={state} onGo={onGo} />
             <button type="button" onClick={() => addOnCube(null)}>
               Add one by doing it on the cube
@@ -147,7 +149,12 @@ const Row = memo(function Row({ row, onOpen }: { row: PairRow; onOpen: (name: st
 
 /** One at a time, the most important first. */
 function Notice({ library, state, onGo }: { library: LibraryController; state: LibraryState; onGo: (tab: Tab) => void }) {
-  const { settings, backup } = state;
+  const { settings, backup, builtIn } = state;
+  const putIn = (
+    <button key="built-in" type="button" onClick={() => void library.actions.addBuiltIn("fill")}>
+      Put in {builtIn.fill}
+    </button>
+  );
   const { hold } = settings.values;
   const go = (tab: Tab, text: string) => (
     <button key="go" type="button" onClick={() => onGo(tab)}>
@@ -165,10 +172,26 @@ function Notice({ library, state, onGo }: { library: LibraryController; state: L
   if (!backup.counts.algorithms) {
     return (
       <div className="library-notice">
-        <p>You have no algorithms yet. Import your sheets, or tap a pair to type one. If you have a backup, load it.</p>
+        {builtIn.problem && <p className="lab-warn">! {builtIn.problem}</p>}
+        <p>Your list is empty. {builtIn.fill > 0 && "Put in the built-in algorithms. "}You can also import a sheet, load a backup, or tap a pair to type one.</p>
+        <OtherBuffers builtIn={builtIn} />
         <div className="lab-actions">
+          {builtIn.fill > 0 && putIn}
           {go("sheet", "Import a sheet")}
           <button type="button" onClick={() => onGo("backup")}>Load a backup</button>
+        </div>
+      </div>
+    );
+  }
+  if (builtIn.offered && builtIn.fill > 0) {
+    return (
+      <div className="library-notice">
+        <p>The app comes with algorithms, also for {many(builtIn.fill, "pair")} that you have none for. Yours stay as they are.</p>
+        <div className="lab-actions">
+          {putIn}
+          <button type="button" onClick={() => void library.actions.declineBuiltIn()}>
+            No thanks
+          </button>
         </div>
       </div>
     );

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { SIZES, TIME_LIMITS, type PairChip, type PracticeActions, type PracticeState, type SetupView } from "../../app/practiceTypes";
+import { SIZES, TIME_LIMITS, type BuiltInHere, type PairChip, type PracticeActions, type PracticeState, type SetupView } from "../../app/practiceTypes";
 import type { LabController } from "../../app/types";
 import { CubeConnection } from "../lab/CubeConnection";
 import { useLab } from "../lab/useLab";
@@ -37,7 +37,8 @@ export function SetupScreen({ state, actions, lab, leave }: SetupScreenProps) {
       </header>
       <div className="lab-panels">
         <section className="lab-panel" aria-label="What to practise">
-          {pairs.length === 0 ? <NoAlgorithms kind={choice.kind} /> : <Pairs setup={setup} actions={actions} />}
+          {setup.builtIn.putIn > 0 && pairs.length > 0 && <p>The app put in its {setup.builtIn.putIn} built-in algorithms, so you can start at once.</p>}
+          {pairs.length === 0 ? <NoAlgorithms kind={choice.kind} {...setup.builtIn} actions={actions} /> : <Pairs setup={setup} actions={actions} />}
           <HoldPart key={String(setup.changingHold)} {...setup} otherwise="every pair is judged wrong" actions={actions} problem={problem} />
           {pairs.length > 0 && <OptionsPart setup={setup} actions={actions} />}
           <CubeConnection lab={lab} />
@@ -56,12 +57,30 @@ export function SetupScreen({ state, actions, lab, leave }: SetupScreenProps) {
   );
 }
 
-function NoAlgorithms({ kind }: { kind: "corner" | "edge" }) {
+function NoAlgorithms({ kind, problem, otherBuffer, actions }: BuiltInHere & { kind: "corner" | "edge"; actions: PracticeActions }) {
+  const kinds = kind === "corner" ? "corners" : "edges";
   return (
     <div className="practice-box">
-      <p>There are no algorithms for {kind === "corner" ? "corners" : "edges"} yet. Import your sheet first. Practice then has something to ask and to show.</p>
+      <p>There are no algorithms for {kinds} here.</p>
+      {problem && (
+        <>
+          <p className="lab-warn" role="alert">
+            ! {problem}
+          </p>
+          <button type="button" onClick={() => actions.refresh()}>
+            Try again
+          </button>
+        </>
+      )}
+      {otherBuffer ? (
+        <p>
+          The built-in ones are for the buffer {otherBuffer.for}, and yours is {otherBuffer.buffer}. Under Algorithms you can add or import your own, or change the buffer.
+        </p>
+      ) : (
+        <p>Under Algorithms you can put in the built-in ones, or add or import your own.</p>
+      )}
       <a className="practice-link" href="#algorithms">
-        Import algorithms
+        Open Algorithms
       </a>
     </div>
   );

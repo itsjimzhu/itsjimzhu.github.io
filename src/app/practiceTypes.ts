@@ -76,6 +76,17 @@ export interface SetupView {
   /** False if the hold is only the app's assumption. */
   holdChosen: boolean;
   changingHold: boolean;
+  builtIn: BuiltInHere;
+}
+
+/** The algorithms that come with the app. */
+export interface BuiltInHere {
+  /** How many were put in by themselves since the app was opened, because nothing was saved. 0 if they are gone again. */
+  putIn: number;
+  /** Why they could not be put in, or null. */
+  problem: string | null;
+  /** If they are not for the user's buffer of this kind: that buffer, and theirs. */
+  otherBuffer: { buffer: string; for: string } | null;
 }
 
 /** The feedback on the last thing that happened. The words are in src/ui/practice/words.ts. */

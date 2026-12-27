@@ -65,7 +65,7 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 /** Less than this is quickly done again. */
 const WORTH_KEEPING = 10;
 
-/** At most once a week, and only if something would be lost. */
+/** At most once a week, and only if something would be lost. `counts` is without the built-in algorithms, which the app has. */
 export function isDue(note: BackupNote, print: string, counts: Counts, now: Date): boolean {
   if (note.print === print || counts.algorithms + counts.attempts < WORTH_KEEPING) return false;
   const last = Math.max(...[note.at, note.laterAt].map((time) => (time ? Date.parse(time) : -Infinity)));

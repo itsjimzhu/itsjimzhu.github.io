@@ -6,6 +6,7 @@ import { readLettering, type Lettering } from "../../algs/lettering";
 import type { KPuzzle } from "../../cube/state";
 import type { Clock } from "../../device/simulated";
 import { listAlgorithms } from "../../storage/algorithms";
+import { BUILT_IN_BUFFERS, firstUse, type FirstUse } from "../../storage/builtIn";
 import { StorageError } from "../../storage/database";
 import { listAttempts, listSessions } from "../../storage/history";
 import { DEFAULT_SETTINGS as DEFAULT_SAVED, readSettings, saveSettings, type SettingsRead } from "../../storage/settings";
@@ -33,6 +34,8 @@ export interface PracticeOptions {
   askToKeepData: () => Promise<boolean>;
   /** A pair to practise now, once, without changing what he chose here. */
   only?: string | null;
+  /** Whether to put in the built-in algorithms if nothing was ever saved. Off in most tests. */
+  builtIn: boolean;
 }
 
 const NO_DRILL: DrillView = {
@@ -53,6 +56,7 @@ export class Practice implements PracticeController {
   #read: SettingsRead = { settings: DEFAULT_SAVED, saved: [], damaged: [], problems: [] };
   #lettering: Lettering;
   #algorithms: readonly Algorithm[] = [];
+  #firstUse: FirstUse = { putIn: 0, problem: null };
   /** Null until it is read. */
   #past: Map<string, Past> | null = null;
   #candidates: Record<Choice["kind"], Candidate[]> = { corner: [], edge: [] };
@@ -144,9 +148,12 @@ export class Practice implements PracticeController {
   // Reading
 
   async #refresh(): Promise<void> {
-    const { db } = this.#options;
+    const { db, builtIn } = this.#options;
     const reading = (this.#reading = {});
     try {
+      const first = builtIn ? await firstUse(db) : this.#firstUse;
+      if (reading !== this.#reading) return;
+      this.#firstUse = first;
       const [read, algorithms] = await Promise.all([readSettings(db), listAlgorithms(db)]);
       if (reading !== this.#reading) return;
       this.#read = read;
@@ -217,6 +224,18 @@ export class Practice implements PracticeController {
       hold: this.#read.settings.hold,
       holdChosen: this.#read.saved.includes("hold"),
       changingHold,
+      builtIn: this.#builtIn(choice.kind),
+    };
+  }
+
+  #builtIn(kind: Choice["kind"]): SetupView["builtIn"] {
+    const { putIn, problem } = this.#firstUse;
+    const { cornerBuffer, edgeBuffer } = this.#read.settings;
+    const buffer = kind === "corner" ? cornerBuffer : edgeBuffer;
+    return {
+      putIn: this.#algorithms.some(({ source }) => source === "built-in") ? putIn : 0,
+      problem,
+      otherBuffer: buffer === BUILT_IN_BUFFERS[kind] ? null : { buffer, for: BUILT_IN_BUFFERS[kind] },
     };
   }
 

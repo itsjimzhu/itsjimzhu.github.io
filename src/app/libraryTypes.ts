@@ -26,7 +26,26 @@ export interface LibraryState {
   settings: SettingsView;
   pairs: Record<PieceKind, PairList>;
   sheet: SheetView | null;
+  builtIn: BuiltInView;
   backup: BackupView;
+}
+
+/** The algorithms that come with the app, for the buffers UF and UFR. */
+export interface BuiltInView {
+  /** How many the app put in by itself since it was opened, because nothing was saved. */
+  putIn: number;
+  /** Why they could not be put in or loaded, or null. */
+  problem: string | null;
+  /** How many of the saved ones are built-in, and as they came. */
+  saved: number;
+  /** The user's buffers that they are not for. */
+  otherBuffers: readonly { kind: PieceKind; buffer: string; for: string }[];
+  /** How many pairs without an algorithm they have one for. 0 until they are loaded. */
+  fill: number;
+  /** For how many pairs they have another one than the user. */
+  beside: number;
+  /** The user had algorithms already, and has not said whether to add these. */
+  offered: boolean;
 }
 
 export interface LibraryMessage {
@@ -127,6 +146,8 @@ export interface LoadView {
   /** What is here now, and would be deleted by "replace". */
   here: Counts;
   hereSettings: readonly SettingName[];
+  /** All the algorithms here are built-in ones, which make room for the file's. */
+  hereOnlyBuiltIn: boolean;
   /** What a merge would do, or did. */
   merge: MergeView;
   /** How it was loaded, once it was. */
@@ -191,6 +212,17 @@ export interface LibraryActions {
   deleteAlgorithm(seen: Algorithm): Promise<EditOutcome>;
   makeMain(seen: Algorithm): Promise<EditOutcome>;
   endsTurned(algorithm: Algorithm): boolean;
+
+  /** Adds the built-in ones for pairs that have none, or beside others. The main ones stay. */
+  addBuiltIn(which: "fill" | "beside"): Promise<void>;
+  /** Stops offering them. */
+  declineBuiltIn(): Promise<void>;
+  /** Deletes all that are as they came. */
+  removeBuiltIn(): Promise<void>;
+  /** The built-in one for this pair. Null if there is none, or it is not loaded yet. */
+  builtInFor(name: string): string | null;
+  /** Makes it the main one of its pair again. The others stay. */
+  putBackBuiltIn(name: string): Promise<void>;
 
   /** One message for each thing that is wrong. Empty if it can be saved. */
   checkLettering(scheme: LetteringScheme): string[];

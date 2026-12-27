@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { CellNote, LibraryController, PieceKind, SheetReportView } from "../../app/libraryTypes";
+import { BuiltInPart, RemoveQuestion } from "./BuiltInPart";
 import { useBack } from "./leaving";
 import { FileButton, KIND_TEXT, Problems, Screen, many, useLibrary } from "./parts";
 import type { Tab } from "./LibraryScreens";
@@ -16,8 +17,10 @@ interface ImportScreenProps {
 }
 
 export function ImportScreen({ library, bar, tabs, onSee, onGo }: ImportScreenProps) {
-  const { sheet, busy, backup } = useLibrary(library);
+  const { sheet, busy, backup, builtIn } = useLibrary(library);
   const { actions } = library;
+  const [removing, setRemoving] = useState(false);
+  useBack(removing ? () => setRemoving(false) : null);
   // While it is being saved, back does nothing, because that cannot be stopped.
   useBack(sheet && (() => void (busy || actions.closeSheet())));
   const choose = (text: string, primary = false) => (
@@ -36,16 +39,31 @@ export function ImportScreen({ library, bar, tabs, onSee, onGo }: ImportScreenPr
               <li>The first letter of the pair is at the top of the column, and the second is at the start of the row.</li>
               <li>In a spreadsheet, use File, Download or Export, then CSV. That gives one sheet at a time.</li>
               <li>Algorithms that you already have are never changed.</li>
+              {builtIn.saved > 0 && <li>Built-in ones stay the main ones beside yours. To use only your own, remove the built-in ones.</li>}
             </ul>
+            <BuiltInPart builtIn={builtIn} busy={busy} actions={actions} onRemove={() => {
+              actions.dismissMessage();
+              setRemoving(true);
+            }} />
           </section>
         }
-        dock={
+        dock={removing ? (
+          <RemoveQuestion
+            saved={builtIn.saved}
+            own={backup.counts.algorithms - builtIn.saved}
+            onNo={() => setRemoving(false)}
+            onYes={() => {
+              setRemoving(false);
+              void actions.removeBuiltIn();
+            }}
+          />
+        ) : (
           <>
             {bar}
             <div className="lab-actions">{choose("Choose a CSV file", true)}</div>
             {tabs}
           </>
-        }
+        )}
       />
     );
   }

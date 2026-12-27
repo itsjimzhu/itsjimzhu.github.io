@@ -29,7 +29,7 @@ export function fromRow({ mainCase, ...algorithm }: AlgorithmRow): Algorithm {
 export const allAlgorithms = async (tx: IDBTransaction): Promise<Algorithm[]> =>
   (await done<AlgorithmRow[]>(tx.objectStore("algorithms").getAll())).map(fromRow);
 
-const forCase = async (tx: IDBTransaction, name: string): Promise<Algorithm[]> =>
+export const forCase = async (tx: IDBTransaction, name: string): Promise<Algorithm[]> =>
   (await done<AlgorithmRow[]>(tx.objectStore("algorithms").index("case").getAll(name))).map(fromRow);
 
 async function byId(tx: IDBTransaction, id: string): Promise<Algorithm> {
@@ -61,7 +61,12 @@ export function buildAlgorithm(cube: KPuzzle, given: NewAlgorithm, createdAt: st
 /** The saved algorithm that makes this one a repeat, if any. One that is not from the cube comes first. */
 export function repeatOf(algorithm: Algorithm, saved: readonly Algorithm[]): Algorithm | undefined {
   if (algorithm.source === "cube") return undefined;
-  const copies = saved.filter(({ id, case: name, text }) => id !== algorithm.id && name === algorithm.case && text === algorithm.text);
+  return sameText(algorithm, saved.filter(({ id }) => id !== algorithm.id));
+}
+
+/** The one of these with the same text for the same case. One that is not from the cube comes first. */
+export function sameText(wanted: Pick<Algorithm, "case" | "text">, saved: readonly Algorithm[]): Algorithm | undefined {
+  const copies = saved.filter(({ case: name, text }) => name === wanted.case && text === wanted.text);
   return copies.find(({ source }) => source !== "cube") ?? copies[0];
 }
 
@@ -96,7 +101,7 @@ export async function addAlgorithm(db: IDBDatabase, cube: KPuzzle, given: NewAlg
 
 /**
  * Changes the notation, which must still do the case. Turns recorded from the cube are
- * kept as they are. An algorithm from a sheet then counts as typed.
+ * kept as they are. An algorithm from a sheet or the built-in set then counts as typed.
  *
  * `seen` is the algorithm as the page was showing it. If its text has changed since, this
  * is refused, so an old page cannot undo a newer edit.
@@ -113,7 +118,7 @@ export async function editAlgorithm(
     const edited = resultOf(() => checkAlgorithm(cube, { ...before, text }, "The algorithm"));
     if (!edited.ok) return edited;
     const value = edited.value;
-    if (value.text !== before.text && value.source === "sheet") value.source = "typed";
+    if (value.text !== before.text && value.source !== "cube") value.source = "typed";
     // Without a change it is no more of a repeat than it was, such as beside a recording with this text.
     if (value.text !== before.text && repeatOf(value, await forCase(tx, value.case))) return REPEATED;
     tx.objectStore("algorithms").put(toRow(value));

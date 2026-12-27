@@ -39,7 +39,7 @@ export function BackupScreen({ library, bar, tabs }: BackupScreenProps) {
   );
 
   if (load) {
-    const nothingHere = !load.here.algorithms && !load.here.sessions && !load.here.attempts && !load.hereSettings.length;
+    const nothingHere = (!load.here.algorithms || load.hereOnlyBuiltIn) && !load.here.sessions && !load.here.attempts && !load.hereSettings.length;
     let buttons = (
       <div className="lab-actions">
         <button key="back" type="button" onClick={() => actions.closeBackup()}>
@@ -227,12 +227,13 @@ function Points({ lines }: { lines: string[] }) {
 
 /** What a merge will do, or did. */
 function mergeLines({ merge, settings, hereSettings, loaded }: LoadView): string[] {
-  const { added, unchanged, kept, mainsKept, settingsKept, sessionsEnded, attemptsRelinked } = merge;
+  const { added, unchanged, kept, mainsKept, settingsKept, sessionsEnded, attemptsRelinked, builtInReplaced } = merge;
   const say = (before: string, after: string) => (loaded ? after : before);
   const lines: string[] = [];
   const addedText = someText(added);
   const taken = settings.filter((name) => !hereSettings.includes(name));
   lines.push(addedText ? `${say("Adds", "Added")} ${addedText}.` : say("Adds no algorithms, sessions or attempts.", "Added no algorithms, sessions or attempts."));
+  if (builtInReplaced) lines.push(`${say("Takes out", "Took out")} the ${many(builtInReplaced, "built-in algorithm")} here first, so that your list is as in the file.`);
   if (taken.length) lines.push(`${say("Takes", "Took")} your ${settingsText(taken)} from the file.`);
   if (someText(unchanged)) lines.push(`Already here: ${someText(unchanged)}.`);
   if (someText(kept)) lines.push(`Different here: ${someText(kept)}. ${say("The ones here stay as they are.", "The ones here stayed as they were.")}`);

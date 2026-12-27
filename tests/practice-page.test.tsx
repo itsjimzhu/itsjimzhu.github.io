@@ -84,9 +84,9 @@ describe("setting up", () => {
     expect(screen.getByText("Orange on top, blue in front")).toBeTruthy();
   });
 
-  test("without algorithms it sends him to import them", async () => {
+  test("without algorithms it sends him to where he can put them in", async () => {
     await show({ cases: [] });
-    expect(screen.getByRole("link", { name: "Import algorithms" }).getAttribute("href")).toBe("#algorithms");
+    expect(screen.getByRole("link", { name: "Open Algorithms" }).getAttribute("href")).toBe("#algorithms");
     expect(button("Choose pairs first").disabled).toBe(true);
   });
 

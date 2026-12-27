@@ -8,6 +8,7 @@ import { App } from "../src/app/App";
 import type { Stage } from "../src/app/addingTypes";
 import { CHOICE_KEY } from "../src/app/practice/remember";
 import { addAlgorithm, listAlgorithms } from "../src/storage/algorithms";
+import { declineBuiltIn } from "../src/storage/builtIn";
 import { openDatabase } from "../src/storage/database";
 import { AddScreens } from "../src/ui/adding/AddScreens";
 import { otherWords } from "../src/ui/adding/words";
@@ -171,10 +172,13 @@ test("what is said about everything that is not a pair", () => {
 /** The whole app, with the real Bluetooth library and browser clock. */
 describe("in the app", () => {
   let gan: FakeGanCube;
-  beforeEach(() => {
+  beforeEach(async () => {
     history.pushState(null, "", "/");
     localStorage.clear();
     globalThis.indexedDB = new IDBFactory();
+    const db = await openDatabase();
+    await declineBuiltIn(db);
+    db.close();
     vi.useFakeTimers();
     gan = new FakeGanCube(4, cube, { canListen: false });
     gan.connectMs = 5;

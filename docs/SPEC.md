@@ -3,9 +3,10 @@
 The living record of what this app is for and how it should behave. Read it before
 starting work, and update it in the same PR as any change to a requirement.
 
-This repo is public. Never record cube MAC addresses, personal details, raw
-captures or full personal algorithm sheets here. The one exception is the short
-test recordings described under Data.
+This repo is public. Never record cube MAC addresses, personal details or raw
+captures here. The one exception is the short test recordings described under Data.
+The owner's algorithm sheets are not private: they are in the repo, with the owner's
+approval of 2026-12-27, as the app's built-in algorithms.
 
 Status labels: **Confirmed** = stated or tested by the owner. **Handover** = from the
 project handover, not yet discussed further. **Default** = chosen by the developer, open to change.
@@ -78,6 +79,17 @@ solving the cube. (Handover)
 - Algorithms and history are stored by sticker name, and letters are added for display and export. (Default)
 - After a pause in an incorrect attempt, identify what was actually done, such as the inverse cycle. (Default)
 
+### Built-in algorithms
+- The owner's 818 checked algorithms are the app's defaults: 378 for corners from UFR and 440 for edges from UF. So practice works at once, without importing anything. (Confirmed)
+- If nothing was ever saved, they are put in by themselves, in one step, when Practice, Algorithms or Add an algorithm is first opened, and the app says so in one line. (Default)
+- They never overwrite, repeat or bring back anything. What was edited stays, and what was deleted stays deleted, also after an update of the app. (Confirmed)
+- If there are algorithms or attempts already, the set is only offered. It fills pairs that have none, or adds alternatives beside the user's own, which stay the main ones. (Default)
+- They are only for the buffers UF and UFR. With another buffer the app says so and does not add that kind. Other letters make no difference. (Default)
+- One from the set is marked as built-in until it is edited. (Default)
+- A pair's built-in algorithm can be put back as its main one, beside the others. The whole set can be removed after a question, which leaves the user's own. (Default)
+- If a backup is loaded where there are only built-in algorithms, its list takes their place, so that a new device gets the user's own list. A backup without algorithms leaves them. (Default)
+- Built-in algorithms alone are no reason to remind about a backup. (Default)
+
 ### Data
 - History stays on the device, with export and import. PC and phone histories are separate. (Handover)
 - Exports should be easy to analyse in Python. (Handover)
@@ -127,3 +139,4 @@ solving the cube. (Handover)
 - 2026-12-27: Defaults added for confirming the hold, backups, leaving a page, and the cube and screen between pages.
 - 2026-12-27: After trying the Lab with the real cube: only colours on the picture, and an orientation for solving that can be set and is shown from the start. The Lab's picture no longer always has green in front.
 - 2026-12-27: Defaults added for practice, for adding an algorithm, for turns put back before a pair, for offering another hold, and for incomplete backups and sheets with several algorithms for a pair.
+- 2026-12-27: The owner said that the algorithms are not private and can be the app's defaults. The rule against full algorithm sheets no longer holds for this set, which is now built in.

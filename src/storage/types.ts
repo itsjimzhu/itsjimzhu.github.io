@@ -35,7 +35,11 @@ export type SettingName = (typeof SETTING_NAMES)[number];
 export const TIMINGS = ["device", "host", "uncertain"] as const;
 export type Timing = (typeof TIMINGS)[number];
 
-export const ALGORITHM_SOURCES = ["sheet", "typed", "cube"] as const;
+/**
+ * - "built-in": it came with the app, and is as it came. Once edited it is "typed".
+ * - "sheet": from a sheet that the user imported.
+ */
+export const ALGORITHM_SOURCES = ["sheet", "typed", "cube", "built-in"] as const;
 
 export interface Algorithm {
   /** A random UUID, like every id here, so that files from two devices can be merged. */

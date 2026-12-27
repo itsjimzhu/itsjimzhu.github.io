@@ -237,7 +237,8 @@ describe("replace leaves nothing old", () => {
     const rows = await transact(other, "readonly", STORES, (tx) =>
       Promise.all(STORES.map((name) => done<object[]>(tx.objectStore(name).getAll()))),
     );
-    expect(rows.map((each) => each.length)).toEqual([1, 4, 1, 3]);
+    // The hold, and the note that the built-in algorithms are not to be put in.
+    expect(rows.map((each) => each.length)).toEqual([2, 4, 1, 3]);
     for (const { id } of [...old.algorithms, ...old.sessions, ...old.attempts]) expect(JSON.stringify(rows)).not.toContain(id);
   });
 
@@ -247,7 +248,8 @@ describe("replace leaves nothing old", () => {
     const count = () => transact(db, "readonly", [name], (tx) => done(tx.objectStore(name).count()));
     expect(await count()).toBeGreaterThan(0);
     await importTraining(db, read(backup), "replace");
-    expect(await count()).toBe(0);
+    // The note that the built-in algorithms are not to be put in stays.
+    expect(await count()).toBe(name === "settings" ? 1 : 0);
   });
 
   test("not even damaged records", async () => {

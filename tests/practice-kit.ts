@@ -46,7 +46,7 @@ export async function practiceKit({ cases = CORNERS.slice(0, 12), connect = true
       db, cube, lab, clock, storage: () => storage, seed: () => 7,
       wallClock: () => new Date(startedAt + clock.now()),
       app: { version: "0.0.1", commit: null },
-      askToKeepData: async () => true, only,
+      askToKeepData: async () => true, only, builtIn: false,
     });
     opened.push(practice);
     practice.actions.refresh();

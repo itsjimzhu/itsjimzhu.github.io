@@ -4,7 +4,7 @@ import { AlgorithmForm } from "./AlgorithmForm";
 import { useBack } from "./leaving";
 import { Question, Screen, Title } from "./parts";
 
-const SOURCE = { sheet: "From your sheet", typed: "Typed", cube: "Done on the cube" } as const;
+const SOURCE = { sheet: "From your sheet", typed: "Typed", cube: "Done on the cube", "built-in": "Built in" } as const;
 
 interface PairScreenProps {
   library: LibraryController;
@@ -21,6 +21,8 @@ export function PairScreen({ library, row, buffer, bar, onBack, addOnCube }: Pai
   const [form, setForm] = useState<{ seen: Algorithm | null } | null>(null);
   const [deleting, setDeleting] = useState<Algorithm | null>(null);
   const { letters, algorithms, main } = row;
+  const builtIn = actions.builtInFor(row.case);
+  const canPutBack = builtIn !== null && !algorithms.some(({ text }) => text === builtIn);
   useBack(deleting && (() => setDeleting(null)));
 
   if (form) return <AlgorithmForm library={library} row={row} seen={form.seen} bar={bar} onClose={() => setForm(null)} />;
@@ -71,6 +73,17 @@ export function PairScreen({ library, row, buffer, bar, onBack, addOnCube }: Pai
           <button type="button" onClick={() => addOnCube(row.case)}>
             Do {letters} on the cube
           </button>
+          {canPutBack && (
+            <>
+              <p>
+                The built-in one is <span className="library-alg">{builtIn}</span>
+              </p>
+              <button type="button" onClick={() => void actions.putBackBuiltIn(row.case)}>
+                Put the built-in one back
+              </button>
+              {algorithms.length > 0 && <p className="lab-small">It becomes the main one. {algorithms.length === 1 ? "The other one stays." : "The others stay."}</p>}
+            </>
+          )}
         </section>
       }
       dock={
@@ -92,7 +105,7 @@ export function PairScreen({ library, row, buffer, bar, onBack, addOnCube }: Pai
               </>
             }
           >
-            <span className="library-alg">{deleting.text ?? "The turns from the cube"}</span> This cannot be undone.
+            <span className="library-alg">{deleting.text ?? "The turns from the cube"}</span> {builtIn !== null && deleting.text === builtIn ? "You can put it back here." : "This cannot be undone."}
           </Question>
         ) : (
           <>

@@ -31,6 +31,7 @@ const deps = (): LibraryDeps => ({
   askToKeepData: keeps,
   reload: () => {},
   pause: async () => {},
+  builtIn: false,
 });
 async function start(): Promise<Library> {
   library = new Library(deps());

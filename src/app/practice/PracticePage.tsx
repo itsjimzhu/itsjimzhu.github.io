@@ -27,6 +27,7 @@ export function PracticePage(props: PageProps) {
       seed: () => Math.floor(Math.random() * 2 ** 32),
       askToKeepData,
       only,
+      builtIn: true,
     });
     const look = () => opened.setHidden(document.hidden);
     look();
