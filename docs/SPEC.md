@@ -34,6 +34,9 @@ solving the cube. (Handover)
 - Windows Chrome is also supported. (Confirmed)
 - Target cube: GAN 12 UI. (Handover)
 - Runs entirely in the browser, with no backend or accounts. (Handover)
+- After one visit with internet, the whole app and the Mollerz page work without it. (Default)
+  - With internet, the newest version is always used on the next load. An update never waits, and two versions never mix. (Default)
+  - It can be put on the home screen as "Smart Cube Trainer", and then opens without browser bars. (Default)
 
 ### Interface
 - Having to reset the cube after a disconnect is fine. It needs no special handling. (Confirmed)
@@ -233,3 +236,4 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
 - 2026-12-27: Confirmed: the look is inspired by csTimer, design B in light, with words plus orange and blue. The timer page is the default page, with Edges, Corners and Full, a switch to alg training, and everything else in the sidebar. The spacebar or a tap starts, and the cube does the timing. Defaults added for the tabs until solves exist, the round, and the cube on that page.
 - 2026-12-27: Timed solves exist for Edges, Corners and Full, and the app opens on Solve. Defaults added for the scramble, giving up, saving and the page without a cube. Backups have a new version, and older ones still load. Confirmed: the cube on the timer page is static for now, and can be turned by the user.
 - 2026-12-27: The speed drill exists. Defaults added for its start and stop, its times, the pauses, and that it counts for nothing in spaced review.
+- 2026-12-28: Offline use exists, and the app can be put on the home screen. Defaults added for both.

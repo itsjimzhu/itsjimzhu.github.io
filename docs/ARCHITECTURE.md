@@ -277,6 +277,27 @@ What the screens take care of. Keep it so:
 - Turns are by colour. Show them with `src/algs/view.ts`.
 - A solve is saved once the cube has confirmed its last turns, also if he is scrambling again or has left the page by then. If it never does, or turns were lost, it is saved as "lost-track", without turns.
 
+## Offline use
+
+`public/sw.js` is a service worker that stores all built files on the first visit. The plugin `offline` in `vite.config.ts` gives it the list, with a hash of each file, and starts it from both pages. It does not run in development.
+
+- The pages always come from the network if there is one, checked with the server. Only files in `assets/`, whose name has a hash, come from the store. Keep it so: otherwise an update could be held back.
+- Each version has its own store, and it is used only when every file in it has the right hash. The one before is then removed.
+- To switch it off, replace the whole of `public/sw.js` with this, and change nothing else. Do not delete the file: browsers would then keep the old worker.
+
+```js
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    (async () => {
+      const ours = (await caches.keys()).filter((name) => name.startsWith("app-"));
+      await Promise.all(ours.map((name) => caches.delete(name)));
+      await self.registration.unregister();
+    })(),
+  );
+});
+```
+
 ## Dependencies
 
 `public/licences.txt` is shipped with the app. It has the licences of `ts-fsrs` and its part `srs-kit`, and a test checks that it matches the versions in use.

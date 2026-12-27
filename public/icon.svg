@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#e8eff6"/>
+  <path d="M256 86 403.2 171v170L256 426 108.8 341V171z" fill="#15171b" stroke="#15171b" stroke-width="24" stroke-linejoin="round"/>
+  <defs><path id="side" d="M0.1 0.1h.8v.8h-.8zM1.1 0.1h.8v.8h-.8zM2.1 0.1h.8v.8h-.8zM0.1 1.1h.8v.8h-.8zM1.1 1.1h.8v.8h-.8zM2.1 1.1h.8v.8h-.8zM0.1 2.1h.8v.8h-.8zM1.1 2.1h.8v.8h-.8zM2.1 2.1h.8v.8h-.8z" stroke-width=".1" stroke-linejoin="round"/></defs>
+  <use href="#side" transform="matrix(49.07 28.33 -49.07 28.33 256 86)" fill="#ffffff" stroke="#ffffff"/>
+  <use href="#side" transform="matrix(49.07 28.33 0 56.67 108.8 171)" fill="#ff7d0a" stroke="#ff7d0a"/>
+  <use href="#side" transform="matrix(49.07 -28.33 0 56.67 256 256)" fill="#45e664" stroke="#45e664"/>
+</svg>
