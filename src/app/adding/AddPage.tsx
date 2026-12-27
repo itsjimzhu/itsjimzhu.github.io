@@ -1,5 +1,4 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { firstUse } from "../../storage/builtIn";
 import { askToKeepData } from "../../storage/database";
 import { AddScreens } from "../../ui/adding/AddScreens";
 import type { PageProps } from "../page";
@@ -24,6 +23,7 @@ export function AddPage(props: PageProps) {
       },
       wanted,
       askToKeepData,
+      builtIn: true,
     });
     // Another tab may have changed something.
     const look = () => {
@@ -31,14 +31,8 @@ export function AddPage(props: PageProps) {
     };
     document.addEventListener("visibilitychange", look);
     opened.actions.refresh();
-    // Before he adds one, because the built-in ones only go into an empty list. The page need not wait for it.
-    let left = false;
-    void firstUse(db).then(({ putIn }) => {
-      if (putIn && !left) opened.actions.refresh();
-    });
     setAdding(opened);
     return () => {
-      left = true;
       document.removeEventListener("visibilitychange", look);
       opened.close();
     };

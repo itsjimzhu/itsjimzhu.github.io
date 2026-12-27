@@ -200,6 +200,10 @@ export interface ImportSummary {
   settingsRepaired: SettingName[];
   /** Built-in algorithms here that made room for the file's. None if there were others too. */
   builtInReplaced: number;
+  /** If they made room: how many of them the file does not have, so that they are gone. */
+  builtInGone: number;
+  /** If they made room: how many in the file were not here. The user may have deleted some of them here. */
+  builtInNew: number;
 }
 
 /**
@@ -240,7 +244,7 @@ async function importInto(tx: IDBTransaction, training: CheckedTraining, mode: "
   const counts = (): Counts => ({ algorithms: 0, sessions: 0, attempts: 0 });
   const summary: ImportSummary = {
     added: counts(), unchanged: counts(), kept: counts(),
-    sessionsEnded: 0, attemptsRelinked: 0, mainsKept: [], settingsKept: [], settingsRepaired: [], builtInReplaced: 0,
+    sessionsEnded: 0, attemptsRelinked: 0, mainsKept: [], settingsKept: [], settingsRepaired: [], builtInReplaced: 0, builtInGone: 0, builtInNew: 0,
   };
 
   if (mode === "replace") for (const name of STORES) tx.objectStore(name).clear();
@@ -264,13 +268,17 @@ async function importInto(tx: IDBTransaction, training: CheckedTraining, mode: "
   const moved = new Map<string, string>();
   if (here.length && training.algorithms.length && here.every(({ source }) => source === "built-in")) {
     const ids = new Set(training.algorithms.map(({ id }) => id));
-    const byText = new Map(training.algorithms.map((algorithm) => [`${algorithm.case} ${algorithm.text}`, algorithm.id]));
+    const key = (algorithm: Algorithm) => `${algorithm.case} ${algorithm.text}`;
+    const byText = new Map(training.algorithms.map((algorithm) => [key(algorithm), algorithm.id]));
+    const textsHere = new Set(here.map(key));
     for (const algorithm of here) {
       tx.objectStore("algorithms").delete(algorithm.id);
-      const twin = byText.get(`${algorithm.case} ${algorithm.text}`);
+      const twin = byText.get(key(algorithm));
+      if (!twin) summary.builtInGone++;
       if (twin && !ids.has(algorithm.id)) moved.set(algorithm.id, twin);
     }
     summary.builtInReplaced = here.length;
+    summary.builtInNew = training.algorithms.filter((algorithm) => !textsHere.has(key(algorithm))).length;
     here = [];
   }
   const algorithmsById = new Map(here.map((algorithm) => [algorithm.id, algorithm]));

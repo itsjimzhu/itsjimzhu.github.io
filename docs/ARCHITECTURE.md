@@ -159,7 +159,9 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 - Load them only with `loadBuiltIn()`, which is a dynamic import, so that they stay out of the first load.
 - A page that shows or adds algorithms calls `firstUse(db)`. It decides and saves in one transaction, so two tabs cannot both do it, and a full disk leaves nothing. While the database is open it gives the same answer again, so that each page can say what happened.
 - The row `builtIn` in the settings store says that this is done. It is no setting, and `settingsFrom` and the backup file leave it out. Never put the set in without looking at it. Loading a backup writes it too.
-- Their `source` is "built-in", which editing changes to "typed". Removing the set goes by that.
+- Their `source` is "built-in". Editing changes it to "typed", and saving a sheet that has the same one changes it to "sheet". Removing the set goes by that, so it never takes away what is in the user's sheet.
+- To save a sheet, give `saveSheet` all of `sheetItems(preview)`, not only the additions.
+- `createdAt` gives the order of a pair's algorithms, which decides the main one when the set is removed. Set it with `timeAfter`, which keeps the times of a pair apart, and sort with `byAge`. Never leave the order to the random ids.
 - They are saved without the check, to save time at the first start. That is safe only because the tests check them all, and their exact text.
 - In tests, call `declineBuiltIn(db)` first, or give the controllers `builtIn: false`, to start from an empty list.
 

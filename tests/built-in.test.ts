@@ -6,13 +6,14 @@ import { checkSheet } from "../src/algs/sheet";
 import { loadCube, type KPuzzle } from "../src/cube/state";
 import { addAlgorithm, deleteAlgorithm, editAlgorithm, listAlgorithms, setMainAlgorithm } from "../src/storage/algorithms";
 import {
-  BUILT_IN_BUFFERS, NOT_LOADED, addBuiltIn, declineBuiltIn, firstUse, isOffered, loadBuiltIn, possible, putBackBuiltIn, removeBuiltIn, type BuiltIn,
+  BUILT_IN_BUFFERS, NOT_LOADED, addBuiltIn, countOlder, declineBuiltIn, firstUse, isOffered, loadBuiltIn, possible, putBackBuiltIn, removeBuiltIn, type BuiltIn,
 } from "../src/storage/builtIn";
 import * as sheets from "../src/storage/built-in/sheets";
 import { caseOf } from "../src/storage/cases";
 import { checkAlgorithm } from "../src/storage/check";
 import { addAttempt, listAttempts, startSession } from "../src/storage/history";
 import { DEFAULT_SETTINGS, readSettings, saveSettings } from "../src/storage/settings";
+import { previewSheet, saveSheet, sheetItems } from "../src/storage/sheet";
 import { exportTraining, importTraining, previewImport, readTrainingFile } from "../src/storage/transfer";
 import type { Algorithm } from "../src/storage/types";
 import { AB, Aa, defaultLettering, freshBrowser, newAttempt, newSession, open, typed } from "./storage-helpers";
@@ -180,6 +181,18 @@ describe("the first use", () => {
     expect((await list()).every((each) => each.case.startsWith("UF>"))).toBe(true);
   });
 
+  test("another tab saves one while they are loading: nothing is put in, and they are offered", async () => {
+    const other = await open("one");
+    const load = async () => {
+      await add(Aa, AB, other);
+      return set;
+    };
+    expect(await firstUse(db, load)).toEqual(NOTHING);
+    expect(await forCase(AB)).toEqual([{ text: Aa, isMain: true, source: "typed" }]);
+    expect(await list()).toHaveLength(1);
+    expect(await isOffered(db)).toBe(true);
+  });
+
   test("other letters make no difference", async () => {
     const { lettering } = DEFAULT_SETTINGS;
     const corner = { ...lettering.corner, UBL: lettering.corner.UBR, UBR: lettering.corner.UBL };
@@ -212,6 +225,23 @@ describe("with a backup", () => {
     expect(await list()).toEqual(await list(from));
     expect(await restart()).toEqual(NOTHING);
     expect(await list()).toEqual(await list(from));
+  });
+
+  test("merging says how many come in that were not here, which may have been deleted here, and how many go", async () => {
+    await firstUse(db);
+    const older = await backup(db);
+    await deleteAlgorithm(db, (await listAlgorithms(db, AB))[0].id);
+    const counts = async (training: Awaited<ReturnType<typeof backup>>) => {
+      const { added, builtInReplaced, builtInNew, builtInGone } = await previewImport(db, training, "merge");
+      return [added.algorithms, builtInReplaced, builtInNew, builtInGone];
+    };
+    expect(await counts(older)).toEqual([818, 817, 1, 0]);
+    const small = await open("small");
+    await add(Aa, AB, small);
+    expect(await counts(await backup(small))).toEqual([1, 817, 1, 817]);
+    // With one of his own here, nothing makes room, and the usual count says that one comes in.
+    await add();
+    expect(await counts(older)).toEqual([1, 0, 0, 0]);
   });
 
   test("restored before the built-in ones were ever put in: they stay out", async () => {
@@ -317,4 +347,143 @@ describe("when he asks for it", () => {
     expect(await restart()).toEqual(NOTHING);
     expect(await list()).toHaveLength(3);
   });
+});
+
+describe("with his own sheet", () => {
+  /** All that the clock says is the same moment, as it is for a whole sheet. */
+  const stopClock = () => vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2026, 0, 31));
+  const preview = async (rows: string[][]) => {
+    const csv = rows.map((row) => row.map((cell) => `"${cell}"`).join(",")).join("\n");
+    const result = checkSheet(cube, csv, { buffer: "UFR", lettering: defaultLettering() });
+    if (!result.ok) throw new Error(result.message);
+    return previewSheet(db, cube, result.report);
+  };
+  /** One column for each text that a pair has. */
+  const forPairs = (pairs: readonly BuiltIn[], ...texts: ((text: string) => string)[]) => {
+    const [, first] = pairs[0].case.split(">");
+    return [["UFR>x>y", ...texts.map(() => first)], ...pairs.map((each) => [each.case.split(">")[2], ...texts.map((to) => to(each.text))])];
+  };
+  const pairs = () => set.filter((each) => each.case.startsWith("UFR>UBL>"));
+  const mainText = async (name: string) => (await listAlgorithms(db, name)).find(({ isMain }) => isMain)?.text;
+  const first = (text: string) => `U U' ${text}`;
+  const second = (text: string) => `D D' ${text}`;
+  const third = (text: string) => `R R' ${text}`;
+
+  test("removing the set makes the first in the sheet the main one, for every pair", async () => {
+    stopClock();
+    await firstUse(db);
+    await saveSheet(db, sheetItems(await preview(forPairs(pairs(), first, second, third))));
+    expect(await removeBuiltIn(db)).toBe(818);
+    expect(pairs()).toHaveLength(18);
+    for (const { case: name, text } of pairs()) expect(await mainText(name)).toBe(first(text));
+  });
+
+  test("one that he typed before the sheet comes first, also if the clock was put back since", async () => {
+    await firstUse(db);
+    const { case: name, text } = pairs()[0];
+    await add(third(text), name);
+    stopClock();
+    await saveSheet(db, sheetItems(await preview(forPairs(pairs(), first, second))));
+    await removeBuiltIn(db);
+    expect(await mainText(name)).toBe(third(text));
+    const times = (await listAlgorithms(db, name)).map(({ createdAt }) => createdAt);
+    expect(new Set(times).size).toBe(3);
+  });
+
+  test("the same as built-in ones: they count as his, so they stay, with their id and as the main ones", async () => {
+    await firstUse(db);
+    const before = await list();
+    const eight = set.filter(({ kind }) => kind === "corner").slice(0, 8);
+    let csv = sheets.corner;
+    for (const { text } of eight) csv = csv.replace(text, first(text));
+    const result = checkSheet(cube, csv, { buffer: "UFR", lettering: defaultLettering() });
+    if (!result.ok) throw new Error(result.message);
+    const seen = await previewSheet(db, cube, result.report);
+    expect([seen.additions.length, seen.builtIn.length, seen.unchanged.length]).toEqual([8, 370, 0]);
+    // Looking changes nothing.
+    expect(await list()).toEqual(before);
+    const { added, marked } = await saveSheet(db, sheetItems(seen));
+    expect([added.length, marked.length]).toEqual([8, 370]);
+    const now = await list();
+    expect(now).toHaveLength(826);
+    expect(now.filter(({ id }) => before.some((old) => old.id === id)).map(({ id, case: name, text, isMain }) => [id, name, text, isMain]))
+      .toEqual(before.map(({ id, case: name, text, isMain }) => [id, name, text, isMain]));
+    expect(await removeBuiltIn(db)).toBe(448);
+    const left = await listAlgorithms(db);
+    expect(left).toHaveLength(378);
+    expect(left.every(({ isMain, source }) => isMain && source === "sheet")).toBe(true);
+    for (const { case: name, text } of eight) expect(await mainText(name)).toBe(first(text));
+    const again = await previewSheet(db, cube, result.report);
+    expect([again.additions.length, again.builtIn.length, again.unchanged.length]).toEqual([0, 0, 378]);
+    expect(left.map((each) => checkAlgorithm(cube, each, each.case))).toEqual(left);
+  });
+
+  test("a built-in one that is second in the sheet stays the main one, as the app says before saving", async () => {
+    await firstUse(db);
+    await saveSheet(db, sheetItems(await preview(forPairs(pairs(), first, (text) => text))));
+    await removeBuiltIn(db);
+    for (const { case: name, text } of pairs()) expect(await mainText(name)).toBe(text);
+  });
+
+  test("twice in the sheet: marked once", async () => {
+    await firstUse(db);
+    const seen = await preview(forPairs(pairs(), (text) => text, (text) => text));
+    expect([seen.additions.length, seen.builtIn.length, seen.repeated.length]).toEqual([0, 18, 18]);
+    expect((await saveSheet(db, sheetItems(seen))).marked).toHaveLength(18);
+  });
+
+  test("another tab removes the set before he saves: his whole sheet is saved, in its order", async () => {
+    stopClock();
+    await firstUse(db);
+    const seen = await preview(forPairs(pairs(), (text) => text, first));
+    await removeBuiltIn(await open("one"));
+    const { added, marked } = await saveSheet(db, sheetItems(seen));
+    expect([added.length, marked.length]).toEqual([36, 0]);
+    for (const { case: name, text } of pairs()) expect(await mainText(name)).toBe(text);
+  });
+
+  test("another tab puts the set in before he saves: they are marked, not doubled", async () => {
+    await declineBuiltIn(db);
+    const seen = await preview(forPairs(pairs(), (text) => text));
+    await addBuiltIn(await open("one"), set, "fill");
+    expect((await saveSheet(db, sheetItems(seen))).marked).toHaveLength(18);
+    expect(await list()).toHaveLength(818);
+  });
+
+  test("the disk is full while saving: nothing is marked", async () => {
+    await firstUse(db);
+    const before = await list();
+    const seen = await preview(forPairs(pairs(), (text) => text, second));
+    const { put } = IDBObjectStore.prototype;
+    let puts = 0;
+    const spy = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, ...args) {
+      if (++puts > 20) throw new DOMException("made up", "QuotaExceededError");
+      return put.apply(this, args);
+    });
+    await expect(saveSheet(db, sheetItems(seen))).rejects.toThrow("no space left");
+    spy.mockRestore();
+    expect(await list()).toEqual(before);
+  });
+
+  test("typed in the same moment: the first one becomes the main one", async () => {
+    stopClock();
+    for (let i = 0; i < 10; i++) {
+      freshBrowser();
+      db = await open("one");
+      await putBackBuiltIn(db, set.find((each) => each.case === AB)!);
+      for (const text of [Aa, first(Aa), second(Aa)]) await add(text);
+      await removeBuiltIn(db);
+      expect(await mainText(AB)).toBe(Aa);
+    }
+  });
+});
+
+test("built-in ones from an earlier version are counted, but not edited ones or other pairs", async () => {
+  await firstUse(db);
+  const [edited] = await listAlgorithms(db, AB);
+  await editAlgorithm(db, cube, edited, Aa);
+  const later = set.slice(0, 100).map((each, i) => (i < 10 || each.case === AB ? { ...each, text: `U U' ${each.text}` } : each));
+  const others = later.filter((each, i) => each.text !== set[i].text && each.case !== AB);
+  expect(countOlder(set, await list())).toBe(0);
+  expect(countOlder(later, await list())).toBe(others.length);
 });

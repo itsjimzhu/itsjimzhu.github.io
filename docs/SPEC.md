@@ -87,9 +87,10 @@ solving the cube. (Handover)
 - They never overwrite, repeat or bring back anything. What was edited stays, and what was deleted stays deleted, also after an update of the app. (Confirmed)
 - If there are algorithms or attempts already, the set is only offered. It fills pairs that have none, or adds alternatives beside the user's own, which stay the main ones. (Default)
 - They are only for the buffers UF and UFR. With another buffer the app says so and does not add that kind. Other letters make no difference. (Default)
-- One from the set is marked as built-in until it is edited. (Default)
-- A pair's built-in algorithm can be put back as its main one, beside the others. The whole set can be removed after a question, which leaves the user's own. (Default)
-- If a backup is loaded where there are only built-in algorithms, its list takes their place, so that a new device gets the user's own list. A backup without algorithms leaves them. (Default)
+- One from the set is marked as built-in until it is edited, or until the user imports a sheet that has the same one. It then counts as the user's own, and stays the main one if it was. The app says so before and after saving. (Default)
+- One from an earlier version of the app is called that. The newer one is only offered. (Default)
+- A pair's built-in algorithm can be put back as its main one, beside the others. The whole set can be removed after a question, which leaves the user's own. If a pair then has no main one, the user's oldest becomes it: of one sheet, the first. (Default)
+- If a backup is loaded where there are only built-in algorithms, its list takes their place, so that a new device gets the user's own list. A backup without algorithms leaves them. The app says how many come in that were not here, which may be ones that the user deleted, and how many go. (Default)
 - Built-in algorithms alone are no reason to remind about a backup. (Default)
 
 ### Data

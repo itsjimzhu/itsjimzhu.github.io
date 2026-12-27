@@ -32,6 +32,16 @@ export const allAlgorithms = async (tx: IDBTransaction): Promise<Algorithm[]> =>
 export const forCase = async (tx: IDBTransaction, name: string): Promise<Algorithm[]> =>
   (await done<AlgorithmRow[]>(tx.objectStore("algorithms").index("case").getAll(name))).map(fromRow);
 
+/** Oldest first. Only algorithms from different devices can have equal times, and then the ids decide. */
+export function byAge(a: Algorithm, b: Algorithm): number {
+  if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/** When to say that a new one was saved: now, but after all that its case has. See `createdAt` in types.ts. */
+export const timeAfter = (others: readonly Algorithm[]): string =>
+  new Date(Math.max(Date.now(), ...others.map(({ createdAt }) => Date.parse(createdAt) + 1))).toISOString();
+
 async function byId(tx: IDBTransaction, id: string): Promise<Algorithm> {
   const row = await done<AlgorithmRow | undefined>(tx.objectStore("algorithms").get(id));
   if (!row) throw new StorageError("not-found");
@@ -51,10 +61,10 @@ export type NewAlgorithm =
       hold: Hold;
     };
 
-/** Throws `Invalid` if it does not do its case. */
-export function buildAlgorithm(cube: KPuzzle, given: NewAlgorithm, createdAt: string): Algorithm {
+/** Throws `Invalid` if it does not do its case. Give it its final time with `timeAfter` when it is saved. */
+export function buildAlgorithm(cube: KPuzzle, given: NewAlgorithm): Algorithm {
   const notPerformed = { faceTurns: null, turnMs: null, turnTiming: null, hold: null };
-  const whole = { ...notPerformed, ...given, id: crypto.randomUUID(), isMain: false, createdAt };
+  const whole = { ...notPerformed, ...given, id: crypto.randomUUID(), isMain: false, createdAt: timeAfter([]) };
   return checkAlgorithm(cube, whole, "The algorithm");
 }
 
@@ -64,9 +74,9 @@ export function repeatOf(algorithm: Algorithm, saved: readonly Algorithm[]): Alg
   return sameText(algorithm, saved.filter(({ id }) => id !== algorithm.id));
 }
 
-/** The one of these with the same text for the same case. One that is not from the cube comes first. */
+/** The one of these with the same text for the same case. One that is not from the cube comes first, then the oldest. */
 export function sameText(wanted: Pick<Algorithm, "case" | "text">, saved: readonly Algorithm[]): Algorithm | undefined {
-  const copies = saved.filter(({ case: name, text }) => name === wanted.case && text === wanted.text);
+  const copies = saved.filter(({ case: name, text }) => name === wanted.case && text === wanted.text).sort(byAge);
   return copies.find(({ source }) => source !== "cube") ?? copies[0];
 }
 
@@ -88,12 +98,12 @@ const CHANGED = {
 } as const;
 
 export async function addAlgorithm(db: IDBDatabase, cube: KPuzzle, given: NewAlgorithm): Promise<SaveResult> {
-  const built = resultOf(() => buildAlgorithm(cube, given, new Date().toISOString()));
+  const built = resultOf(() => buildAlgorithm(cube, given));
   if (!built.ok) return built;
   return transact(db, "readwrite", ["algorithms"], async (tx): Promise<SaveResult> => {
     const others = await forCase(tx, built.value.case);
     if (repeatOf(built.value, others)) return REPEATED;
-    const value = { ...built.value, isMain: !others.some(({ isMain }) => isMain) };
+    const value = { ...built.value, isMain: !others.some(({ isMain }) => isMain), createdAt: timeAfter(others) };
     tx.objectStore("algorithms").put(toRow(value));
     return savedAs(cube, value);
   });

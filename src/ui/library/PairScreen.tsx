@@ -23,6 +23,9 @@ export function PairScreen({ library, row, buffer, bar, onBack, addOnCube }: Pai
   const { letters, algorithms, main } = row;
   const builtIn = actions.builtInFor(row.case);
   const canPutBack = builtIn !== null && !algorithms.some(({ text }) => text === builtIn);
+  /** Put in by an earlier version of the app, which had another one for this pair. */
+  const isOlder = ({ source, text }: Algorithm) => source === "built-in" && builtIn !== null && text !== builtIn;
+  const hasOlder = algorithms.some(isOlder);
   useBack(deleting && (() => setDeleting(null)));
 
   if (form) return <AlgorithmForm library={library} row={row} seen={form.seen} bar={bar} onClose={() => setForm(null)} />;
@@ -32,7 +35,7 @@ export function PairScreen({ library, row, buffer, bar, onBack, addOnCube }: Pai
       <p className="library-alg">{algorithm.text ?? algorithm.faceTurns?.join(" ")}</p>
       <p>
         {algorithm.isMain && <strong>★ Main. </strong>}
-        {SOURCE[algorithm.source]}.{algorithm.text === null && " These are the turns as the cube reported them, by colour."}
+        {SOURCE[algorithm.source]}{isOlder(algorithm) && ", from an earlier version of the app"}.{algorithm.text === null && " These are the turns as the cube reported them, by colour."}
       </p>
       {actions.endsTurned(algorithm) && (
         <p className="lab-warn">! This leaves the whole cube turned. Turn the cube back before the next pair.</p>
@@ -76,10 +79,10 @@ export function PairScreen({ library, row, buffer, bar, onBack, addOnCube }: Pai
           {canPutBack && (
             <>
               <p>
-                The built-in one is <span className="library-alg">{builtIn}</span>
+                {hasOlder ? "The app now has another built-in one:" : "The built-in one is"} <span className="library-alg">{builtIn}</span>
               </p>
               <button type="button" onClick={() => void actions.putBackBuiltIn(row.case)}>
-                Put the built-in one back
+                {hasOlder ? "Use the newer built-in one" : "Put the built-in one back"}
               </button>
               {algorithms.length > 0 && <p className="lab-small">It becomes the main one. {algorithms.length === 1 ? "The other one stays." : "The others stay."}</p>}
             </>

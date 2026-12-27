@@ -77,6 +77,7 @@ export function sheetReport(preview: SheetPreview, lettering: Lettering): SheetR
     unreadable: refused("unreadable", "too-long"),
     samePiece: refused("same-piece"),
     alreadySaved: preview.unchanged.map((cell) => note(cell)),
+    builtIn: preview.builtIn.map(({ cell }) => note(cell)),
     repeated: preview.repeated.map(({ cell, of }) => note(cell, `The same as in cell ${note(of).cell}.`)),
     blank: preview.missing,
     headingProblems: preview.headingProblems,

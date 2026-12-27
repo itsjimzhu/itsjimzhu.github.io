@@ -5,18 +5,19 @@ import { parseAlg } from "../../algs/notation";
 import { legalPairs, namePair, type Pair } from "../../algs/pairs";
 import { sticker } from "../../algs/stickers";
 import type { KPuzzle } from "../../cube/state";
+import { byAge } from "../../storage/algorithms";
 import { caseOf, pairOf } from "../../storage/cases";
 import type { Algorithm } from "../../storage/types";
 import type { PairList, PairRow, TextCheck } from "../libraryTypes";
 
 /** The rest of an algorithm never changes. */
-const sameAlgorithm = (a: Algorithm, b: Algorithm | undefined) => a.id === b?.id && a.text === b.text && a.isMain === b.isMain;
+const sameAlgorithm = (a: Algorithm, b: Algorithm | undefined) => a.id === b?.id && a.text === b.text && a.isMain === b.isMain && a.source === b.source;
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The main one first, then the oldest first. */
 const inOrder = (a: Algorithm, b: Algorithm) =>
-  Number(b.isMain) - Number(a.isMain) || compare(a.createdAt, b.createdAt) || compare(a.id, b.id);
+  Number(b.isMain) - Number(a.isMain) || byAge(a, b);
 
 /** Rows that are the same as in `before` are the same objects, so that only changed ones are drawn again. */
 export function pairList(buffer: string, lettering: Lettering, algorithms: readonly Algorithm[], before?: PairList): PairList {

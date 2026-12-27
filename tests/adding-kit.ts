@@ -38,7 +38,7 @@ export async function addingKit({ connect = true, wanted = null, prepare }: KitO
     expect(kit.state().cube.sync).toBe("synced");
   };
   if (connect) connectCube();
-  const adding = new Adding({ db, cube, lab, clock, wanted, askToKeepData: async () => true });
+  const adding = new Adding({ db, cube, lab, clock, wanted, askToKeepData: async () => true, builtIn: false });
   adding.actions.refresh();
   await settle();
   const page = {

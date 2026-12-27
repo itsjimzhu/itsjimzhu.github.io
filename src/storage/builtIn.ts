@@ -7,7 +7,7 @@
  */
 import { readCsv } from "../algs/csv";
 import type { PieceKind } from "../algs/stickers";
-import { allAlgorithms, forCase, sameText, toRow } from "./algorithms";
+import { allAlgorithms, byAge, forCase, sameText, timeAfter, toRow } from "./algorithms";
 import { caseOf } from "./cases";
 import { StorageError, done, transact } from "./database";
 import { settingsFrom, type SettingRow } from "./settings";
@@ -120,13 +120,19 @@ async function putInFirst(db: IDBDatabase, load: () => Promise<BuiltIn[]>): Prom
       }
       // Only now are they needed.
       if (!set) return null;
-      const createdAt = new Date().toISOString();
+      const createdAt = timeAfter([]);
       const wanted = set.filter(({ kind }) => fits[kind]);
       for (const each of wanted) tx.objectStore("algorithms").put(toRow(newRow(each, true, createdAt)));
       settleBuiltIn(tx);
       return { isFinal: true, putIn: wanted.length };
     });
   return (await decide(null)) ?? (await decide(await load()))!;
+}
+
+/** How many of these are built-in ones of an earlier version of the app: `set` has another for their pair now. */
+export function countOlder(set: readonly BuiltIn[], saved: readonly Algorithm[]): number {
+  const texts = new Map(set.map((each) => [each.case, each.text]));
+  return saved.filter(({ source, case: name, text }) => source === "built-in" && texts.has(name) && texts.get(name) !== text).length;
 }
 
 export interface Possible {
@@ -152,9 +158,12 @@ export function possible(set: readonly BuiltIn[], saved: readonly Algorithm[]): 
  */
 export function addBuiltIn(db: IDBDatabase, set: readonly BuiltIn[], which: keyof Possible): Promise<number> {
   return transact(db, "readwrite", ["settings", "algorithms"], async (tx) => {
-    const wanted = possible(set, await allAlgorithms(tx))[which];
-    const createdAt = new Date().toISOString();
-    for (const each of wanted) tx.objectStore("algorithms").put(toRow(newRow(each, which === "fill", createdAt)));
+    const saved = await allAlgorithms(tx);
+    const wanted = possible(set, saved)[which];
+    for (const each of wanted) {
+      const others = saved.filter((other) => other.case === each.case);
+      tx.objectStore("algorithms").put(toRow(newRow(each, which === "fill", timeAfter(others))));
+    }
     settleBuiltIn(tx);
     return wanted.length;
   });
@@ -168,14 +177,15 @@ export function putBackBuiltIn(db: IDBDatabase, builtIn: BuiltIn): Promise<void>
     // The old main one first: the index refuses two at any moment.
     for (const other of others) if (other.isMain) store.put(toRow({ ...other, isMain: false }));
     const copy = sameText(builtIn, others);
-    store.put(toRow(copy ? { ...copy, isMain: true } : newRow(builtIn, true, new Date().toISOString())));
+    store.put(toRow(copy ? { ...copy, isMain: true } : newRow(builtIn, true, timeAfter(others))));
     settleBuiltIn(tx);
   });
 }
 
 /**
- * Deletes those that are still as they came. An edited one counts as the user's own. If a
- * pair loses its main one and has others, the oldest of them becomes it. Returns how many went.
+ * Deletes those that are still as they came. An edited one counts as the user's own, and so
+ * does one that was in an imported sheet too. If a pair loses its main one and has others, the
+ * oldest of them becomes it: of one sheet, the first. Returns how many went.
  */
 export function removeBuiltIn(db: IDBDatabase): Promise<number> {
   return transact(db, "readwrite", ["settings", "algorithms"], async (tx) => {
@@ -184,7 +194,7 @@ export function removeBuiltIn(db: IDBDatabase): Promise<number> {
     const gone = all.filter(({ source }) => source === "built-in");
     for (const { id } of gone) store.delete(id);
     const withoutMain = new Set(gone.filter(({ isMain }) => isMain).map((algorithm) => algorithm.case));
-    const own = all.filter(({ source }) => source !== "built-in").sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+    const own = all.filter(({ source }) => source !== "built-in").sort(byAge);
     for (const algorithm of own) {
       if (withoutMain.delete(algorithm.case)) store.put(toRow({ ...algorithm, isMain: true }));
     }

@@ -3,11 +3,16 @@ import { Question, many } from "./parts";
 
 /** The algorithms that come with the app: what is in the list, and what can be added or removed. */
 export function BuiltInPart({ builtIn, busy, actions, onRemove }: { builtIn: BuiltInView; busy: boolean; actions: LibraryActions; onRemove: () => void }) {
-  const { saved, fill, beside, problem } = builtIn;
+  const { saved, older, fill, beside, problem } = builtIn;
   return (
     <>
       <h2>Built-in algorithms</h2>
-      <p>The app comes with one for every pair of the buffers UFR and UF. {saved ? `${saved} of them are in your list.` : "None of them is in your list."}</p>
+      <p>The app comes with one for every pair of the buffers UFR and UF. {saved ? `${saved} in your list ${saved === 1 ? "is" : "are"} marked as built in.` : "None in your list is marked as built in."}</p>
+      {older > 0 && (
+        <p>
+          {older === saved ? (older === 1 ? "It is" : "They are") : `${older} of those ${older === 1 ? "is" : "are"}`} from an earlier version of the app, which now has {older === 1 ? "another one" : "others"} for {older === 1 ? "that pair" : "those pairs"}. Nothing changes unless you want it.
+        </p>
+      )}
       <OtherBuffers builtIn={builtIn} />
       {problem && <p className="lab-warn">! {problem}</p>}
       {fill > 0 && (
@@ -17,10 +22,10 @@ export function BuiltInPart({ builtIn, busy, actions, onRemove }: { builtIn: Bui
       )}
       {beside > 0 && (
         <button type="button" disabled={busy} onClick={() => void actions.addBuiltIn("beside")}>
-          Add {beside} beside yours
+          Add {beside} beside {older ? "those you have" : "yours"}
         </button>
       )}
-      {beside > 0 && <p className="lab-small">Your main algorithms stay the main ones.</p>}
+      {beside > 0 && <p className="lab-small">{older ? "The" : "Your"} main algorithms stay the main ones.</p>}
       {saved > 0 && (
         <button type="button" disabled={busy} onClick={onRemove}>
           Remove the built-in ones…
@@ -38,7 +43,7 @@ export function OtherBuffers({ builtIn }: { builtIn: BuiltInView }) {
   ));
 }
 
-export function RemoveQuestion({ saved, own, onYes, onNo }: { saved: number; own: number; onYes: () => void; onNo: () => void }) {
+export function RemoveQuestion({ saved, older, own, onYes, onNo }: { saved: number; older: number; own: number; onYes: () => void; onNo: () => void }) {
   return (
     <Question
       id="library-remove-built-in"
@@ -54,7 +59,7 @@ export function RemoveQuestion({ saved, own, onYes, onNo }: { saved: number; own
         </>
       }
     >
-      {own ? `Your own ${many(own, "algorithm")} and your attempts stay.` : "Your list is then empty. Your attempts stay."} Those that you edited count as your own. You can put the built-in ones back here.
+      {own ? `Your own ${many(own, "algorithm")} and your attempts stay.` : "Your list is then empty. Your attempts stay."} Those that you edited, or that were in a sheet you imported, count as your own. You can put {older ? "in the newer built-in ones" : "the built-in ones back"} here.
     </Question>
   );
 }

@@ -53,7 +53,8 @@ export const isFromFile = ({ at, print }: BackupNote): boolean => at === null &&
 export function printOf({ settings, saved }: SettingsRead, algorithms: readonly Algorithm[], counts: Counts): string {
   const text = JSON.stringify([
     saved.map((name) => settings[name]),
-    algorithms.map(({ id, text, isMain }) => [id, text, isMain]),
+    // Marking a built-in one as the user's own is a change too. Without built-in ones the text is as it always was.
+    algorithms.map(({ id, text, isMain, source }) => [id, text, isMain, ...(source === "built-in" ? [source] : [])]),
     counts,
   ]);
   let hash = 0x811c9dc5;

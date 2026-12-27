@@ -427,7 +427,7 @@ describe("every way out lets the regular checks go on", () => {
     const stop = vi.fn();
     const lab = { getState, actions, pauseChecks, followCube: (...args: Parameters<typeof followCube>) => ({ ...followCube(...args), stop }) } as unknown as typeof kit.lab;
     const { db, clock } = kit;
-    new Adding({ db, cube, lab, clock, wanted: null, askToKeepData: async () => true }).close();
+    new Adding({ db, cube, lab, clock, wanted: null, askToKeepData: async () => true, builtIn: false }).close();
     expect(stop).toHaveBeenCalledTimes(1);
   });
 

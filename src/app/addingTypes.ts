@@ -126,10 +126,15 @@ export interface AddingState {
   saving: boolean;
   /** Something he asked for could not be done. */
   problem: string | null;
+  /**
+   * The built-in algorithms: how many the app put in by itself since it was opened, and why
+   * it could not. He can add his own in any case.
+   */
+  builtIn: { putIn: number; problem: string | null };
 }
 
 export interface AddingActions {
-  /** Reads the settings and algorithms again. */
+  /** Reads the settings and algorithms again, and tries again to put in the built-in ones if that failed. */
   refresh(): void;
   changeHold(open: boolean): void;
   saveHold(hold: Hold): void;

@@ -7,13 +7,13 @@ import { checkSheet } from "../../algs/sheet";
 import type { KPuzzle } from "../../cube/state";
 import { addAlgorithm, deleteAlgorithm, editAlgorithm, listAlgorithms, setMainAlgorithm } from "../../storage/algorithms";
 import {
-  BUILT_IN_BUFFERS, NOT_LOADED, addBuiltIn, declineBuiltIn, firstUse, isOffered, loadBuiltIn, possible, putBackBuiltIn, removeBuiltIn, type BuiltIn,
+  BUILT_IN_BUFFERS, NOT_LOADED, addBuiltIn, countOlder, declineBuiltIn, firstUse, isOffered, loadBuiltIn, possible, putBackBuiltIn, removeBuiltIn, type BuiltIn,
 } from "../../storage/builtIn";
 import { pairOf } from "../../storage/cases";
 import { exportAttemptsCsv } from "../../storage/csv";
 import { STORES, StorageError, done, transact, type StorageProblem } from "../../storage/database";
 import { DEFAULT_SETTINGS, readSettings, saveSettings, type SettingsRead } from "../../storage/settings";
-import { previewSheet, saveSheet, type SheetAddition } from "../../storage/sheet";
+import { previewSheet, saveSheet, sheetItems, type SheetItem } from "../../storage/sheet";
 import {
   MAX_FILE_LENGTH, exportTraining, importTraining, previewImport, readTrainingFile, type CheckedTraining, type ImportSummary,
 } from "../../storage/transfer";
@@ -99,7 +99,7 @@ export class Library implements LibraryController {
   #reads = 0;
   #latestRead: Promise<void> = Promise.resolve();
   #asked = false;
-  #sheet: { csv: string; additions: SheetAddition[] } | null = null;
+  #sheet: { csv: string; items: SheetItem[] } | null = null;
   /** The built-in algorithms, once they are loaded. */
   #builtIn: readonly BuiltIn[] = [];
   #algorithms: readonly Algorithm[] = [];
@@ -126,7 +126,7 @@ export class Library implements LibraryController {
       },
       pairs: { edge: empty(DEFAULT_SETTINGS.edgeBuffer), corner: empty(DEFAULT_SETTINGS.cornerBuffer) },
       sheet: null,
-      builtIn: { putIn: 0, problem: null, saved: 0, otherBuffers: [], fill: 0, beside: 0, offered: false },
+      builtIn: { putIn: 0, problem: null, saved: 0, older: 0, otherBuffers: [], fill: 0, beside: 0, offered: false },
       backup: { counts: NONE, lastAt: this.#note.at, fromFile: isFromFile(this.#note), upToDate: false, due: false, keeps: null, saved: null, load: null },
     };
     this.actions = {
@@ -308,11 +308,13 @@ export class Library implements LibraryController {
   }
 
   #builtInView(base: BuiltInView, settings: Settings): BuiltInView {
-    const { fill, beside } = possible(this.#fitting(settings), this.#algorithms);
+    const set = this.#fitting(settings);
+    const { fill, beside } = possible(set, this.#algorithms);
     const buffers = [["corner", settings.cornerBuffer], ["edge", settings.edgeBuffer]] as const;
     return {
       ...base,
       saved: this.#algorithms.filter(({ source }) => source === "built-in").length,
+      older: countOlder(set, this.#algorithms),
       otherBuffers: buffers.filter(([kind, buffer]) => buffer !== BUILT_IN_BUFFERS[kind]).map(([kind, buffer]) => ({ kind, buffer, for: BUILT_IN_BUFFERS[kind] })),
       fill: fill.length,
       beside: beside.length,
@@ -323,10 +325,11 @@ export class Library implements LibraryController {
   #own = (counts: Counts, builtIn: number): Counts => ({ ...counts, algorithms: counts.algorithms - builtIn });
 
   async #addBuiltIn(which: "fill" | "beside"): Promise<void> {
+    const { older } = this.#state.builtIn;
     const count = await addBuiltIn(this.#deps.db, this.#fitting(), which);
     await this.#refresh();
     const what = `Added ${count} built-in ${count === 1 ? "algorithm" : "algorithms"}`;
-    this.#say("info", which === "fill" ? `${what}.` : `${what} beside yours. Your main ones stay.`);
+    this.#say("info", which === "fill" ? `${what}.` : older ? `${what} beside those you have. The main ones stay.` : `${what} beside yours. Your main ones stay.`);
   }
 
   async #putBack(name: string): Promise<void> {
@@ -334,7 +337,11 @@ export class Library implements LibraryController {
     if (!builtIn) return;
     await putBackBuiltIn(this.#deps.db, builtIn);
     await this.#refresh();
-    const others = this.#algorithms.filter((each) => each.case === name).length - 1;
+    const all = this.#algorithms.filter((each) => each.case === name);
+    const others = all.length - 1;
+    if (countOlder([builtIn], all)) {
+      return this.#say("info", `The newer built-in one is the main one now. ${others === 1 ? "The older one is" : "The others are"} still here.`);
+    }
     this.#say("info", `The built-in one is back, as the main one.${others ? ` ${others === 1 ? "Your other one is" : "Your others are"} still here.` : ""}`);
   }
 
@@ -354,8 +361,8 @@ export class Library implements LibraryController {
     const problem = wrongFile(csv);
     if (problem) throw new Refused(problem);
     const kind = sheetKind(csv);
-    this.#sheet = { csv, additions: [] };
-    const sheet: SheetView = { fileName: file.name, kind, asked: kind === null, report: null, saved: null };
+    this.#sheet = { csv, items: [] };
+    const sheet: SheetView = { fileName: file.name, kind, asked: kind === null, report: null, saved: null, marked: 0 };
     this.#set({ sheet: null });
     if (kind) return this.#checkSheet(sheet);
     // Ask only about a sheet that can be read as one of them.
@@ -386,16 +393,15 @@ export class Library implements LibraryController {
     }
     const preview = await previewSheet(db, cube, result.report);
     if (this.#sheet !== open) return;
-    open.additions = preview.additions;
+    open.items = sheetItems(preview);
     this.#set({ sheet: { ...sheet, report: sheetReport(preview, this.#lettering) } });
   }
 
   async #saveSheet(): Promise<void> {
     const { sheet } = this.#state;
     if (!sheet?.report || !this.#sheet || sheet.saved !== null) return;
-    const { additions } = this.#sheet;
-    const added = await saveSheet(this.#deps.db, additions);
-    this.#set({ sheet: { ...sheet, saved: added.length } });
+    const { added, marked } = await saveSheet(this.#deps.db, this.#sheet.items);
+    this.#set({ sheet: { ...sheet, saved: added.length + marked.length, marked: marked.length } });
     this.#keepData();
     await this.#refresh();
   }

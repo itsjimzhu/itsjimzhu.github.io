@@ -260,7 +260,7 @@ describe("sheet import", () => {
     expect(preview.refused.every(({ message }) => message.endsWith("."))).toBe(true);
     expect(preview.missing).toBe(1);
 
-    const added = await saveSheet(db, preview.additions);
+    const { added } = await saveSheet(db, preview.additions);
     expect(added).toHaveLength(2);
     expect(await listAlgorithms(db)).toEqual(expect.arrayContaining(added));
     expect(added.every(({ isMain, source }) => isMain && source === "sheet")).toBe(true);
@@ -270,7 +270,7 @@ describe("sheet import", () => {
     const preview = await previewSheet(db, cube, good());
     await saveSheet(db, preview.additions);
     const before = await listAlgorithms(db);
-    expect(await saveSheet(db, preview.additions)).toEqual([]);
+    expect(await saveSheet(db, preview.additions)).toEqual({ added: [], marked: [] });
     const again = await previewSheet(db, cube, good());
     expect(again.additions).toEqual([]);
     expect(again.unchanged).toHaveLength(2);
@@ -287,7 +287,7 @@ describe("sheet import", () => {
   });
 
   test("an edited one counts as typed, but only once its text changes", async () => {
-    const [first] = await saveSheet(db, (await previewSheet(db, cube, good())).additions);
+    const { added: [first] } = await saveSheet(db, (await previewSheet(db, cube, good())).additions);
     const same = await editAlgorithm(db, cube, first, first.text);
     expect(same).toMatchObject({ ok: true, value: { source: "sheet" } });
     expect(await editAlgorithm(db, cube, first, `(${first.text})`)).toMatchObject({ ok: true, value: { source: "typed" } });
@@ -303,7 +303,7 @@ describe("sheet import", () => {
     expect([repeated.additions.length, repeated.unchanged, repeated.repeated.map(({ cell, of }) => [cell.row, of.row])]).toEqual([1, [], [[3, 2]]]);
     const different = await twice(AA_BRACKET);
     expect(different.additions.map(({ becomesMain }) => becomesMain)).toEqual([true, false]);
-    const added = await saveSheet(db, different.additions);
+    const { added } = await saveSheet(db, different.additions);
     expect(added.map(({ text, isMain }) => [text, isMain])).toEqual([[Aa, true], [AA_BRACKET, false]]);
     // Once it is saved, both cells are.
     expect(await twice(Aa)).toMatchObject({ additions: [], repeated: [], unchanged: [{ row: 2 }, { row: 3 }] });
