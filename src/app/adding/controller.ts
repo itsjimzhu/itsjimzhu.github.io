@@ -92,6 +92,7 @@ export class Adding implements AddingController {
   /** The turns shown last, to keep them when an attempt fails. */
   #turns: readonly QuarterTurn[] = [];
   #hold: Hold;
+  #savingHold = false;
   #result: Result | null = null;
   #search: AbortController | null = null;
 
@@ -108,7 +109,11 @@ export class Adding implements AddingController {
     this.#taking = createTaking({ tracking: this.#following.tracking, connected: hasLiveCube(lab.getState()) });
     this.actions = {
       refresh: () => void this.#refresh(),
-      changeHold: (changingHold) => this.#set({ changingHold, problem: null }),
+      changeHold: (changingHold) => {
+        // The attempt that waits for the cube would start with the old one.
+        if (this.#savingHold || (changingHold && this.#waiting)) return;
+        this.#set({ changingHold, problem: null });
+      },
       saveHold: (hold) => void this.#saveHold(hold),
       start: () => {
         if (this.#state.saving) return;
@@ -219,15 +224,20 @@ export class Adding implements AddingController {
   }
 
   async #saveHold(hold: Hold): Promise<void> {
+    if (this.#savingHold) return;
+    this.#savingHold = true;
     let problem: string | null = null;
     try {
       const result = await saveSettings(this.#options.db, { hold }, this.#read.settings);
-      if (!result.ok) problem = result.message;
+      // Before he can start, because reading everything again takes a moment.
+      if (result.ok) this.#read = { ...this.#read, settings: result.value };
+      else problem = result.message;
     } catch (error) {
       problem = messageOf(error);
     }
+    this.#savingHold = false;
     if (this.#closed) return;
-    this.#set({ problem, ...(problem === null && { changingHold: false }) });
+    this.#set({ problem, ...(problem === null && { changingHold: false, hold, holdChosen: true }) });
     // Also after a refusal, to show what it is now.
     await this.#refresh();
   }
@@ -236,11 +246,11 @@ export class Adding implements AddingController {
 
   /** Must run inside the click, because it may connect. */
   #start(): void {
-    if (this.#state.status !== "ready" || this.#state.saving || this.#waiting) return;
+    if (this.#state.status !== "ready" || this.#state.saving || this.#state.changingHold || this.#waiting) return;
     const { lab } = this.#options;
     this.#search?.abort();
     this.#result = null;
-    this.#set({ question: null, problem: null, changingHold: false });
+    this.#set({ question: null, problem: null });
     if (isActive(this.#taking)) return this.#attempt("again");
     this.#waiting = true;
     this.#goOnWaiting();

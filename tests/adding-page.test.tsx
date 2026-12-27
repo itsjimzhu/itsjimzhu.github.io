@@ -11,6 +11,7 @@ import { addAlgorithm, listAlgorithms } from "../src/storage/algorithms";
 import { declineBuiltIn } from "../src/storage/builtIn";
 import { openDatabase } from "../src/storage/database";
 import { AddScreens } from "../src/ui/adding/AddScreens";
+import { LOOK_MS } from "../src/ui/adding/ResultScreen";
 import { otherWords } from "../src/ui/adding/words";
 import { addingKit, CORNER, HOLD } from "./adding-kit";
 import { FakeBluetooth } from "./fake-browser";
@@ -32,6 +33,9 @@ const during = (run: () => Promise<unknown>) => act(async () => void (await run(
 const said = () => screen.getByRole("status", { name: "Now" }).textContent;
 const text = () => document.body.textContent;
 const field = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: /own/ });
+
+/** Until Save works. */
+const look = () => during(() => new Promise((done) => setTimeout(done, LOOK_MS + 50)));
 
 async function show(options?: Parameters<typeof addingKit>[0]) {
   const kit = await addingKit(options);
@@ -68,6 +72,13 @@ describe("the screens", () => {
     expect(picks).toHaveLength(notations!.length);
     expect(picks.map((each) => each.getAttribute("aria-pressed"))[0]).toBe("true");
     expect(await kit.saved()).toEqual([]);
+    // A second touch where Done was, before he can have looked. One after 0.7 s was seen to save.
+    expect(LOOK_MS).toBeGreaterThanOrEqual(1000);
+    expect(button(`Save ${pair.letters}`).disabled).toBe(true);
+    tap(`Save ${pair.letters}`);
+    await during(() => kit.settle());
+    expect(await kit.saved()).toEqual([]);
+    await look();
     tap(`Save ${pair.letters}`);
     await during(() => kit.settle());
     expect(screen.getByRole("heading", { name: `✓ ${pair.letters} is saved` })).toBeTruthy();
@@ -81,6 +92,7 @@ describe("the screens", () => {
     const { kit } = await show();
     await during(() => kit.take(kit.turnsFor(CORNER)));
     const { letters } = kit.result.pair;
+    await look();
     fireEvent.change(field(), { target: { value: "R U" } });
     expect(text()).toContain("! This does something other than what was done on the cube.");
     expect(button(`Save ${letters}`).disabled).toBe(true);
@@ -89,6 +101,26 @@ describe("the screens", () => {
     fireEvent.change(field(), { target: { value: `${ALGS.get(CORNER)} y` } });
     expect(text()).toContain("leaves the whole cube turned");
     expect(button(`Save ${letters}`).disabled).toBe(false);
+  });
+
+  test("the hold: the colour in front is used at once, Start is off until then, and the result names it", async () => {
+    const { kit } = await show();
+    const pick = (label: string, colour: string) => fireEvent.click(within(screen.getByRole("group", { name: label })).getByRole("button", { name: colour }));
+    tap("Change");
+    expect(button("Choose the hold first").disabled).toBe(true);
+    pick("On top", "Yellow");
+    expect(within(screen.getByRole("group", { name: "In front" })).queryByRole("button", { pressed: true })).toBeNull();
+    expect(button("Choose the hold first").disabled).toBe(true);
+    await during(async () => (pick("In front", "Green"), await kit.settle()));
+    const hold = { top: "D", front: "F" } as const;
+    expect(kit.view.hold).toEqual(hold);
+    tap("Start");
+    act(() => kit.clock.advance(200));
+    expect(text()).toContain("Yellow on top, green in front");
+    act(() => kit.turn(turnsOf(ALGS.get(CORNER)!, hold)));
+    await during(() => kit.finish());
+    expect(kit.result.pair.case).toBe(CORNER);
+    expect(text()).toContain(`Hold: yellow on top, green in front. If you held it another way, ${kit.result.pair.letters} is wrong`);
   });
 
   test("not a pair: what happened, and one tap to try again", async () => {
@@ -140,6 +172,7 @@ describe("the screens", () => {
     const group = within(screen.getByRole("group", { name: "Main algorithm" }));
     expect(group.getAllByRole("button").map((each) => each.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
     fireEvent.click(group.getByRole("button", { name: "The new one" }));
+    await look();
     tap(`Save ${letters}`);
     await during(() => kit.settle());
     expect(text()).toContain(`It is the main algorithm for ${letters}.`);

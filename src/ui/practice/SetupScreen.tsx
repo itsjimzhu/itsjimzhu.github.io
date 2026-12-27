@@ -48,8 +48,8 @@ export function SetupScreen({ state, actions, lab, leave }: SetupScreenProps) {
         <Unsaved saving={saving} actions={actions} />
         <ChoiceButtons label="Corners or edges" options={KINDS} value={choice.kind} onChoose={actions.setKind} />
         <div className="lab-actions">
-          <button type="button" className="lab-primary" disabled={chosen.length === 0 || (!connected && !supported)} onClick={() => actions.start()}>
-            {chosen.length === 0 ? "Choose pairs first" : `${connected || !supported ? "Start" : "Connect and start"}: ${many(chosen.length, "pair")}`}
+          <button type="button" className="lab-primary" disabled={chosen.length === 0 || setup.changingHold || (!connected && !supported)} onClick={() => actions.start()}>
+            {chosen.length === 0 ? "Choose pairs first" : setup.changingHold ? "Choose the hold first" : `${connected || !supported ? "Start" : "Connect and start"}: ${many(chosen.length, "pair")}`}
           </button>
         </div>
       </footer>
