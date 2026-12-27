@@ -18,8 +18,8 @@ export interface PageExit {
    */
   goTo(page: PageName, detail?: string): void;
   /**
-   * `check` is called when the user is about to leave, by the back gesture, `leave` or another
-   * address. Return true to let him go. To keep him, return false after closing what is open,
+   * `check` is called when the user is about to leave, by the back gesture, `leave`, the menu or
+   * another address, with the page he goes to. Return true to let him go. To keep him, return false after closing what is open,
    * or after showing a question that calls `leaveAnyway`.
    *
    * Returns the function that ends it: call it in the effect's cleanup. Of several checks the
@@ -27,7 +27,7 @@ export interface PageExit {
    * prompt, before any check. A reload or closing the tab is not covered: see
    * `warnBeforeLosing` in browser.ts.
    */
-  beforeLeave(check: () => boolean): () => void;
+  beforeLeave(check: (to: PageName) => boolean): () => void;
 }
 
 /** The cube, for a page that needs it. */

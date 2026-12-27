@@ -1,6 +1,8 @@
 import type { DrillView, PracticeActions, SavingView, Trouble } from "../../app/practiceTypes";
 import type { LabController } from "../../app/types";
 import { CubeConnection } from "../lab/CubeConnection";
+import { LiveCube } from "../timer/LiveCube";
+import { PressHint } from "../timer/press";
 import { Unsaved } from "./parts";
 import { aboutWords, feedbackWords, holdWords, many } from "./words";
 
@@ -11,10 +13,14 @@ interface DrillScreenProps {
   saving: SavingView;
   actions: PracticeActions;
   lab: LabController;
+  /** Space or a finger is down on the middle. */
+  pressed: boolean;
 }
 
 /** These need something done to the cube, so they show its status and buttons. */
 const WITH_CUBE: readonly (Trouble | null)[] = ["disconnected", "not-answering", "unnumbered"];
+
+export const isBlocked = ({ trouble }: DrillView) => WITH_CUBE.includes(trouble);
 
 const WAITING: Partial<Record<Trouble, string>> = {
   returning: "Welcome back. Checking the cube…",
@@ -25,10 +31,10 @@ const WAITING: Partial<Record<Trouble, string>> = {
  * The pair, as large as the screen allows, and little else. Every part keeps its place and
  * size whatever it says, so that nothing moves when feedback appears.
  */
-export function DrillScreen({ drill, problem, saving, actions, lab }: DrillScreenProps) {
+export function DrillScreen({ drill, problem, saving, actions, lab, pressed }: DrillScreenProps) {
   const { phase, trouble, prompt, hold } = drill;
-  if (phase === "paused") return <Paused drill={drill} problem={problem} saving={saving} actions={actions} />;
-  const blocked = WITH_CUBE.includes(trouble);
+  if (phase === "paused") return <Paused drill={drill} problem={problem} saving={saving} actions={actions} pressed={pressed} />;
+  const blocked = isBlocked(drill);
   return (
     <>
       <Last drill={drill} />
@@ -42,11 +48,13 @@ export function DrillScreen({ drill, problem, saving, actions, lab }: DrillScree
         </div>
       ) : (
         <>
-          <main className="practice-pair">
+          <main className="practice-pair" data-press={prompt ? true : undefined} data-pressed={pressed}>
+            <LiveCube lab={lab} hold={hold} />
             <p className="practice-letters" aria-live="polite">
               {prompt?.letters}
             </p>
             {!prompt && <p className="practice-waiting">{trouble ? WAITING[trouble] : ""}</p>}
+            {prompt && <PressHint pressed={pressed} text="Tap or space: pause" />}
           </main>
           <About drill={drill} saving={saving} />
         </>
@@ -54,22 +62,18 @@ export function DrillScreen({ drill, problem, saving, actions, lab }: DrillScree
       <footer className="lab-dock practice-dock">
         {blocked || !prompt ? (
           <div className="practice-keys">
-            <span />
-            <button key="finish" type="button" onClick={() => actions.finish()}>
-              {endWord(drill)}
+            <button key="stop" type="button" onClick={() => actions.finish()}>
+              Stop
             </button>
           </div>
         ) : (
           <Keys drill={drill} actions={actions} />
         )}
       </footer>
-      <h1 className="lab-hidden">Practice, {holdWords(hold)}</h1>
+      <h1 className="lab-hidden">Alg training, {holdWords(hold)}</h1>
     </>
   );
 }
-
-/** A round that ends by itself is stopped before its end. */
-const endWord = ({ round }: DrillView) => (round === "free" ? "Finish" : "Stop");
 
 function Last({ drill }: { drill: DrillView }) {
   const { feedback, right, done, left } = drill;
@@ -111,7 +115,7 @@ function About({ drill, saving }: { drill: DrillView; saving: SavingView }) {
   return (
     <div className="practice-about" role="status" aria-label="This pair">
       {/* A button here would push the letters away. It is on the next screen, and every new attempt tries again. */}
-      {unsaved > 0 && <p>! {unsaved} not saved. Tap Pause to see why.</p>}
+      {unsaved > 0 && <p>! {unsaved} not saved. Pause to see why.</p>}
       {words && <p>{words}</p>}
       {prompt?.shown && (
         <>
@@ -128,9 +132,9 @@ function Keys({ drill, actions }: { drill: DrillView; actions: PracticeActions }
   const { retry, round } = drill;
   const { number, shown } = drill.prompt!;
   return (
-    <div className="practice-keys" data-round={round}>
+    <div className="practice-keys">
       <button type="button" disabled={shown} onClick={() => actions.showAlgorithm(number)}>
-        Show algorithm
+        Show
       </button>
       <button type="button" onClick={() => actions.skip(number)}>
         {round === "sort" ? "Don't know" : "Skip"}
@@ -138,28 +142,24 @@ function Keys({ drill, actions }: { drill: DrillView; actions: PracticeActions }
       <button type="button" disabled={!retry} onClick={() => retry && actions.retry(number, retry.action)}>
         Retry{retry ? ` ${retry.letters}` : ""}
       </button>
-      <button type="button" onClick={() => actions.pause()}>
-        Pause
+      <button type="button" onClick={() => actions.finish()}>
+        Stop
       </button>
-      {round !== "free" && (
-        <button type="button" onClick={() => actions.finish()}>
-          Stop
-        </button>
-      )}
     </div>
   );
 }
 
-function Paused({ drill, problem, saving, actions }: Omit<DrillScreenProps, "lab">) {
+function Paused({ drill, problem, saving, actions, pressed }: Omit<DrillScreenProps, "lab">) {
   const { pausedIdle, trouble, hold, otherHold } = drill;
   return (
     <>
       <Last drill={drill} />
-      <main className="practice-paused">
+      <main className="practice-paused" data-press data-pressed={pressed}>
         <h1>Paused</h1>
+        <PressHint pressed={pressed} text="Tap or press space" />
         {pausedIdle && <p>Nothing was turned for a while.</p>}
         <p>{trouble === "disconnected" ? "The cube is not connected. Resume connects it." : "You may turn the cube. It counts for nothing until you go on."}</p>
-        <p>{drill.round === "free" ? "Practice goes on until you tap Finish." : `${many(drill.left ?? 0, "pair")} left in this round.`}</p>
+        <p>{drill.round === "free" ? "Practice goes on until you tap Stop." : `${many(drill.left ?? 0, "pair")} left in this round.`}</p>
         <p>{holdWords(hold)}</p>
         {otherHold && (
           <div className="practice-box" data-ask="true">
@@ -179,8 +179,8 @@ function Paused({ drill, problem, saving, actions }: Omit<DrillScreenProps, "lab
       <footer className="lab-dock practice-dock">
         <Unsaved saving={saving} actions={actions} />
         <div className="practice-keys">
-          <button key="finish" type="button" onClick={() => actions.finish()}>
-            {endWord(drill)}
+          <button key="stop" type="button" onClick={() => actions.finish()}>
+            Stop
           </button>
           <button key="resume" type="button" className="lab-primary" onClick={() => actions.resume()}>
             Resume

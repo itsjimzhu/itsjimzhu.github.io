@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 const list = () => waitFor(() => expect(screen.getByRole("searchbox").closest("[hidden]")).toBeNull());
-const home = () => screen.findByRole("link", { name: "Open the Smart Cube Lab" });
+const home = () => screen.findByRole("link", { name: "Lab" });
 const tap = async (name: string | RegExp) => void fireEvent.click(await screen.findByRole("button", { name }));
 const tab = (name: string) => fireEvent.click(within(screen.getByRole("navigation", { name: "Sections" })).getByRole("button", { name }));
 const pair = () => screen.findByRole("heading", { name: "Pair AB" });

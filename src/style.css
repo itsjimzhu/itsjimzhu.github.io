@@ -1,10 +1,7 @@
+@import "./look.css";
+
 /* Pulling down to refresh would disconnect the cube, which stays connected on every page. */
 :root { overscroll-behavior-y: none; }
-:root { font-family: system-ui, sans-serif; color: #111; background: #fff; }
+body { margin: 0; }
 main { max-width: 32rem; margin: 0 auto; padding: 1.5rem; }
-ul { list-style: none; padding: 0; }
-li { padding: 0.75rem; margin-bottom: 0.5rem; border-left: 0.4rem solid; background: #f3f4f6; }
-li[data-ok="true"] { border-color: #0057b8; }
-li[data-ok="false"] { border-color: #d95f02; }
-button { width: 100%; min-height: 3.5rem; font-size: 1.1rem; }
-.big-link { display: block; box-sizing: border-box; min-height: 3.5rem; padding: 1rem; font-size: 1.1rem; font-weight: 600; text-align: center; color: #fff; background: #0057b8; border-radius: 0.6rem; }
+button { width: 100%; min-height: 3.5rem; font: inherit; font-weight: 600; color: var(--ink); background: none; border: 2px solid var(--line); border-radius: var(--corner); }

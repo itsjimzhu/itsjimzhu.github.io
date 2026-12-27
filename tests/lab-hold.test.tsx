@@ -326,7 +326,7 @@ describe("in the app", () => {
     history.replaceState(null, "", "/");
     render(<StrictMode><App /></StrictMode>);
     const enter = async () => {
-      fireEvent.click(await screen.findByRole("link", { name: "Open the Smart Cube Lab" }));
+      fireEvent.click(await screen.findByRole("link", { name: "Lab" }));
       await waitFor(() => expect(button("Change orientation").disabled).toBe(false));
       tap("Change orientation");
     };
@@ -336,10 +336,10 @@ describe("in the app", () => {
     await waitFor(() => expect(location.hash).toBe("#lab"));
     tap("Change orientation");
     tap("Home, leave the Lab");
-    await screen.findByRole("link", { name: "Open the Smart Cube Lab" });
+    await screen.findByRole("link", { name: "Lab" });
     await enter();
     tap("Keep it as it is");
     history.back();
-    await screen.findByRole("link", { name: "Open the Smart Cube Lab" });
+    await screen.findByRole("link", { name: "Lab" });
   });
 });

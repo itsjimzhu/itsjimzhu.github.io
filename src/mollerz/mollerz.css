@@ -1,9 +1,9 @@
-:root { font-family: system-ui, sans-serif; line-height: 1.4; color: #111; background: #fff; }
+:root { line-height: 1.4; }
 body { margin: 0; }
 main { max-width: 72rem; margin: 0 auto; padding: 1rem; }
 h1 { margin: 0.5rem 0; font-size: 1.6rem; overflow-wrap: anywhere; }
-a { color: #0057b8; }
-a:not([href]) { color: #4b5563; }
+a { color: var(--go); }
+a:not([href]) { color: var(--quiet); }
 [hidden] { display: none !important; }
 
 .tap { display: inline-block; padding: 0.7rem 0; }
@@ -12,17 +12,17 @@ summary { padding: 0.7rem 0; cursor: pointer; }
 details ul { padding-left: 1.25rem; }
 label { display: block; margin-bottom: 0.25rem; font-weight: 600; }
 /* At least 16px, or phones may zoom in when it is tapped. */
-input { box-sizing: border-box; width: 100%; max-width: 30rem; min-height: 3rem; padding: 0 0.75rem; font: inherit; border: 1px solid #6b7280; border-radius: 0.25rem; }
+input { box-sizing: border-box; width: 100%; max-width: 30rem; min-height: 3rem; padding: 0 0.75rem; font: inherit; color: inherit; background: var(--field); border: 2px solid var(--line); border-radius: var(--corner); }
 footer { margin-top: 2rem; font-size: 0.9rem; overflow-wrap: anywhere; }
 
 table { width: 100%; border-collapse: collapse; }
 th { text-align: left; }
 /* Keeps a focused link clear of the sticky headings. */
 .id a { scroll-margin-top: 5.5rem; }
-.tier th { padding: 0.6rem 0.5rem; font-size: 1.1rem; background: #e5e7eb; }
+.tier th { padding: 0.6rem 0.5rem; font-size: 1.1rem; background: var(--panel); }
 .achievement { white-space: nowrap; }
-.achievement[data-done="true"] { color: #0057b8; }
-.achievement[data-done="false"] { color: #a34700; }
+.achievement[data-done="true"] { color: var(--go); }
+.achievement[data-done="false"] { color: var(--wait); }
 
 /* Phones: each member is a small card with labelled values. */
 @media (max-width: 55.99rem) {
@@ -30,7 +30,7 @@ th { text-align: left; }
   /* Hidden from view, but still there for screen readers. */
   thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   /* The five values share a line, or wrap when the text is large. */
-  tbody tr { display: flex; flex-wrap: wrap; padding: 0.6rem 0; border-bottom: 1px solid #d1d5db; }
+  tbody tr { display: flex; flex-wrap: wrap; padding: 0.6rem 0; border-bottom: 1px solid var(--key); }
   tbody tr.tier { display: block; position: sticky; top: 0; padding: 0; }
   .tier th { display: block; }
   th, td { padding: 0; }
@@ -39,15 +39,15 @@ th { text-align: left; }
   .id a { display: inline-block; padding: 0.7rem 0; }
   .country { flex: 1 1 60%; padding: 0.7rem 0; }
   .achievement { flex: 0 0 max(20%, 3.5rem); font-size: 0.9rem; }
-  .achievement::before { display: block; font-size: 0.75rem; color: #4b5563; content: attr(data-label); }
+  .achievement::before { display: block; font-size: 0.75rem; color: var(--quiet); content: attr(data-label); }
   /* The empty alternative text stops screen readers repeating the column name. */
   .achievement::before { content: attr(data-label) / ""; }
 }
 
 @media (min-width: 56rem) {
-  thead th { position: sticky; top: 0; vertical-align: bottom; background: #fff; box-shadow: 0 1px #6b7280; }
+  thead th { position: sticky; top: 0; vertical-align: bottom; background: var(--page); box-shadow: 0 1px var(--line); }
   th, td { padding: 0.5rem; }
-  tbody tr:not(.tier) { border-bottom: 1px solid #d1d5db; }
+  tbody tr:not(.tier) { border-bottom: 1px solid var(--key); }
   /* The column names can take several lines when the text is large. */
   .id a { scroll-margin-top: 7.5rem; }
   /* Keeps the tier heading clear of the sticky column names after a jump. */

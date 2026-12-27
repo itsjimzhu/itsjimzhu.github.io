@@ -19,24 +19,25 @@ interface LibraryScreensProps extends LibraryExit {
   library: LibraryController;
   /** Goes to the page for adding one by doing it, for this case or for any. */
   addOnCube: (name: string | null) => void;
+  opensWith?: Tab;
 }
 
 /**
  * Algorithms, sheet import, settings and backups. It fills the height of the screen, so
  * give it the whole page. What is tapped often is at the bottom, within reach of a thumb.
  */
-export function LibraryScreens({ library, leaveAnyway, beforeLeave, addOnCube }: LibraryScreensProps) {
+export function LibraryScreens({ library, leaveAnyway, beforeLeave, addOnCube, opensWith }: LibraryScreensProps) {
   const { status } = useLibrary(library);
   return (
     <LeavingProvider leaveAnyway={leaveAnyway} beforeLeave={beforeLeave} active={status !== "closed"}>
-      <Sections library={library} addOnCube={addOnCube} />
+      <Sections library={library} addOnCube={addOnCube} opensWith={opensWith} />
     </LeavingProvider>
   );
 }
 
-function Sections({ library, addOnCube }: Pick<LibraryScreensProps, "library" | "addOnCube">) {
+function Sections({ library, addOnCube, opensWith = "algorithms" }: Pick<LibraryScreensProps, "library" | "addOnCube" | "opensWith">) {
   const goHome = useGoHome();
-  const [tab, setTab] = useState<Tab>("algorithms");
+  const [tab, setTab] = useState<Tab>(opensWith);
   const [kind, setKind] = useState<PieceKind>("corner");
   const { status, trouble, message, busy, pairs, backup } = useLibrary(library);
   const page = useRef<HTMLDivElement>(null);

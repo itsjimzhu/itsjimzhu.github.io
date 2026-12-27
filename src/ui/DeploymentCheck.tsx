@@ -42,9 +42,10 @@ export function DeploymentCheck() {
   }
 
   return (
-    <>
+    <div className="lab-help">
+      <h3>Deployment check</h3>
       <p>
-        Deployment check. Build <code>{BUILD}</code>
+        Build <code>{BUILD}</code>
       </p>
       <ul>
         {checks.map(({ label, ok }) => (
@@ -56,7 +57,7 @@ export function DeploymentCheck() {
       <button type="button" disabled={!("bluetooth" in navigator)} onClick={() => void findCube()}>
         Find my cube
       </button>
-      <p role="status">{result}</p>
-    </>
+      <p role="status" aria-label="Found cube">{result}</p>
+    </div>
   );
 }

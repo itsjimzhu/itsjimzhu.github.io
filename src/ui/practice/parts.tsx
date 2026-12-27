@@ -3,14 +3,15 @@ import { many } from "./words";
 
 interface ChoiceButtonsProps<T extends string | number | boolean | null> {
   label: string;
+  className?: string;
   options: readonly (readonly [T, string])[];
   value: T;
   onChoose: (value: T) => void;
 }
 
-export function ChoiceButtons<T extends string | number | boolean | null>({ label, options, value, onChoose }: ChoiceButtonsProps<T>) {
+export function ChoiceButtons<T extends string | number | boolean | null>({ label, className = "lab-choices", options, value, onChoose }: ChoiceButtonsProps<T>) {
   return (
-    <div className="lab-choices" role="group" aria-label={label}>
+    <div className={className} role="group" aria-label={label}>
       {options.map(([name, text]) => (
         <button key={String(name)} type="button" aria-pressed={name === value} onClick={() => onChoose(name)}>
           {text}

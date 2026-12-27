@@ -15,7 +15,7 @@ import { DOUBLE_TAP_MS } from "../src/ui/lab/taps";
 
 // Vitest gives an empty string for CSS imports, so read the file itself. The app has no types for Node.
 const { readFileSync } = await vi.importActual<{ readFileSync(path: string, encoding: "utf8"): string }>("node:fs");
-const css = readFileSync("src/ui/cube/cube.css", "utf8") + readFileSync("src/ui/lab/lab.css", "utf8");
+const css = readFileSync("src/look.css", "utf8") + readFileSync("src/ui/cube/cube.css", "utf8") + readFileSync("src/ui/lab/lab.css", "utf8");
 
 beforeEach(() => {
   const style = document.createElement("style");

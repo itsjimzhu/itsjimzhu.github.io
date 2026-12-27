@@ -7,7 +7,8 @@ interface NeedsProps<Parts> {
   shared: Shared;
   /** The page's heading while it is not there yet. */
   title: string;
-  leave: () => void;
+  /** For the Home button. The home page itself has none. */
+  leave?: () => void;
   children: (parts: Parts) => ReactNode;
 }
 
@@ -20,9 +21,11 @@ export function NeedsCube({ shared, title, leave, children }: NeedsProps<CubePar
     <main>
       <h1>{title}</h1>
       <p role="status">{cubeFailed ? `${what} could not be loaded. Check your connection, then reload the page.` : "Loading…"}</p>
-      <button type="button" onClick={leave}>
-        Home
-      </button>
+      {leave && (
+        <button type="button" onClick={leave}>
+          Home
+        </button>
+      )}
     </main>
   );
 }
@@ -54,9 +57,11 @@ export function NeedsDatabase({ shared, title, leave, children }: NeedsProps<IDB
           </button>
         </p>
       )}
-      <button type="button" onClick={leave}>
-        Home
-      </button>
+      {leave && (
+        <button type="button" onClick={leave}>
+          Home
+        </button>
+      )}
     </main>
   );
 }

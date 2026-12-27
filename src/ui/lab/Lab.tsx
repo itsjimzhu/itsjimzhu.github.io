@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { HoldController } from "../../app/holdTypes";
 import type { LabController } from "../../app/types";
 import { CubePanel, TurnPad } from "./CubePanel";
@@ -21,9 +21,10 @@ type Tab = keyof typeof TABS;
 /**
  * The Smart Cube Lab. It fills the height of the screen, so give it the whole page.
  * A phone shows one panel at a time. A wide screen shows the cube beside the others.
- * Everything to tap often is at the bottom, within reach of a thumb.
+ * Everything to tap often is at the bottom, within reach of a thumb. `children` come last in the
+ * panel with the cube: keep them the same element, or that panel renders with every tap.
  */
-export function Lab({ lab, holding, exit }: { lab: LabController; holding: HoldController; exit?: LabExit }) {
+export function Lab({ lab, holding, exit, children }: { lab: LabController; holding: HoldController; exit?: LabExit; children?: ReactNode }) {
   const [tab, setTab] = useState<Tab>("cube");
   const [choosingHold, setChoosingHold] = useState(false);
   const show = useCallback((name: Tab) => {
@@ -41,7 +42,9 @@ export function Lab({ lab, holding, exit }: { lab: LabController; holding: HoldC
       <div className="lab-screen" data-tab={tab} inert={macPrompt !== null || exit?.asking}>
         <StatusHeader lab={lab} cause={trouble.cause} breaks={trouble.breaks} onCloseNotice={trouble.close} onLeave={exit?.leave} />
         <div className="lab-panels">
-          <CubePanel lab={lab} holding={holding} choosingHold={choosingHold} onChooseHold={setChoosingHold} onForgetMac={forgetMac} />
+          <CubePanel lab={lab} holding={holding} choosingHold={choosingHold} onChooseHold={setChoosingHold} onForgetMac={forgetMac}>
+            {children}
+          </CubePanel>
           <LogPanel lab={lab} holding={holding} />
           <RecordPanel lab={lab} cause={trouble.recordingCause} />
           <ReplayPanel lab={lab} />

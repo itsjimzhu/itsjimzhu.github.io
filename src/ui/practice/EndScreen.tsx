@@ -1,15 +1,14 @@
 import type { EndView, PracticeActions, SavingView } from "../../app/practiceTypes";
-import { HomeButton, Unsaved } from "./parts";
+import { Unsaved } from "./parts";
 import { countWords, many, seconds } from "./words";
 
 interface EndScreenProps {
   end: EndView;
   saving: SavingView;
   actions: PracticeActions;
-  leave: () => void;
 }
 
-export function EndScreen({ end, saving, actions, leave }: EndScreenProps) {
+export function EndScreen({ end, saving, actions }: EndScreenProps) {
   const { done, right, recallMs, executionMs, onePair, again, settling, round, asked } = end;
   const nothing = done === 0 && asked === 0 && countWords(end).length === 0;
   return (
@@ -20,7 +19,6 @@ export function EndScreen({ end, saving, actions, leave }: EndScreenProps) {
             <h1>{nothing ? "Nothing done yet" : round === "free" ? `${right} of ${done} right` : roundTitle(end)}</h1>
             <p role="status">{settling ? "Checking the last one with the cube…" : saving.problem === null && !nothing ? "Everything is saved." : ""}</p>
           </div>
-          <HomeButton leave={leave} />
         </div>
       </header>
       <div className="lab-panels">

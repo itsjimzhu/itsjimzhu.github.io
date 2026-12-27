@@ -103,7 +103,7 @@ test("after a change of orientation only the pairs that are left are asked", asy
 
 test("the screens say what is due, that it ends, and what comes tomorrow", async () => {
   const kit = await practiceKit({ cases: SIX.slice(0, 2), which: "today" });
-  render(<PracticeScreens practice={kit.practice} lab={kit.lab} leave={() => {}} asking={false} stay={() => {}} leaveAnyway={() => {}} />);
+  render(<PracticeScreens practice={kit.practice} lab={kit.lab} asking={false} stay={() => {}} leaveAnyway={() => {}} />);
   const during = (run: () => Promise<unknown>) => act(async () => void (await run()));
   const tap = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
   const words = () => document.body.textContent!;

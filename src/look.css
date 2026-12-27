@@ -1,0 +1,27 @@
+/*
+ * The look of every page: light, with colours in steps. Blue says go, orange says wait or careful,
+ * always with a word, a sign or a filled shape too. No red against green.
+ */
+:root {
+  --page: #e8eff6;
+  --panel: #d2e0ee;
+  --key: #bad0e6;
+  --line: #54708d;
+  --ink: #0d141c;
+  --quiet: #3b4c5e;
+  --go: #0057b8;
+  --on-go: #ffffff;
+  --wait: #a34400;
+  --wait-pale: #fdeee0;
+  --field: #ffffff;
+  --small: 0.95rem;
+  --text: 1.1rem;
+  --title: 1.35rem;
+  --gap: 0.5rem;
+  --edge: 0.75rem;
+  --corner: 0.4rem;
+  font-family: system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--page);
+  color-scheme: light;
+}
