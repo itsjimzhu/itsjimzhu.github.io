@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Timed solves on the home page, in the whole app with the real solver. The cube, its address and the solves are made up.
 import { act, cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { IDBFactory } from "fake-indexeddb";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -150,6 +151,41 @@ test.each([
   giveUp();
   await waitFor(() => expect(number()).toBe("DNF"));
   await waitFor(async () => expect((await saved()).filter(({ moves }) => moves.length === 0)).toMatchObject([{ outcome: "given-up", solveMs: null }]));
+});
+
+test("with the cube connection open, space presses the button that has the focus, and starts nothing behind it on either tab", async () => {
+  await connected();
+  await scrambled();
+  const user = userEvent.setup();
+  const button = (name: string) => screen.getByRole("button", { name });
+  const dialog = () => screen.queryByRole("dialog", { name: "Your cube" });
+  /** With real key presses, which also press the button that has the focus. */
+  const press = async () => {
+    await pause(550);
+    await user.keyboard(" ");
+    await pause(50);
+  };
+  const open = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "✓ Cube connected" }));
+    expect(document.activeElement).toBe(button("Close"));
+  };
+  for (const tab of ["Solve", "Alg training"]) {
+    fireEvent.click(button(tab));
+    await screen.findByText("Tap or press space");
+    await open();
+    await press();
+    await waitFor(() => expect(dialog()).toBeNull());
+    await waitFor(() => expect(location.hash).toBe(""));
+    expect(screen.getByText("Tap or press space")).toBeTruthy();
+  }
+  await open();
+  button("Disconnect").focus();
+  await press();
+  await waitFor(() => expect(cube.gatt.connected).toBe(false));
+  expect([location.hash, dialog() !== null]).toEqual(["#cube", true]);
+  fireEvent.click(button("Close"));
+  await waitFor(() => expect(location.hash).toBe(""));
+  expect(screen.getByText("Tap or press space")).toBeTruthy();
 });
 
 test("the cube is turned by dragging, which starts nothing and is remembered, and Reset puts it back", async () => {

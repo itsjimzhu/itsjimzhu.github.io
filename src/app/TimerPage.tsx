@@ -24,6 +24,7 @@ export function TimerPage({ shared, pages, tab, onTab }: TimerPageProps) {
   const [inRound, setInRound] = useState(false);
   const isAlgs = tab === "algs" || page === "practice";
   const menuOpen = page === "menu";
+  const cubeOpen = page === "cube";
   useEffect(() => shared.needCube(), [shared]);
 
   /** The second tap of a double tap on another page was not meant for what is here now. */
@@ -41,12 +42,12 @@ export function TimerPage({ shared, pages, tab, onTab }: TimerPageProps) {
   return (
     <div className="timer" onClickCapture={dropSecondTap}>
       {!inRound && <Menu open={menuOpen} onClose={leaveAnyway} onGo={open} />}
-      <div className="timer-main" inert={menuOpen}>
+      <div className="timer-main" inert={menuOpen || cubeOpen}>
         {!inRound && (
           <header className="timer-top">
             <div className="timer-bar">
               <MenuButton onOpen={() => open("menu")} />
-              {cube && page !== "cube" && <CubeButton lab={cube.lab} onOpen={() => open("cube")} />}
+              {cube && !cubeOpen && <CubeButton lab={cube.lab} onOpen={() => open("cube")} />}
             </div>
             <Tabs tab={isAlgs ? "algs" : "solve"} onTab={choose} />
           </header>
@@ -69,7 +70,7 @@ export function TimerPage({ shared, pages, tab, onTab }: TimerPageProps) {
           </NeedsDatabase>
         )}
       </div>
-      {cube && !inRound && <CubeSheet lab={cube.lab} open={page === "cube"} onClose={leaveAnyway} />}
+      {cube && !inRound && <CubeSheet lab={cube.lab} open={cubeOpen} onClose={leaveAnyway} />}
     </div>
   );
 }
