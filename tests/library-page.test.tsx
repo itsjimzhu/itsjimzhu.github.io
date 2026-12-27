@@ -21,6 +21,13 @@ import { AA_BRACKET, AA_TURNED, AB, Aa, Ab, BA, freshBrowser, newAttempt, newSes
 configure({ asyncUtilTimeout: 8000 });
 vi.setConfig({ testTimeout: 30_000 });
 
+/**
+ * Between two looks at the page. The made-up database needs one round of the event loop for each
+ * algorithm. If a look at hundreds of rows takes longer than the usual 50 ms, as on a busy machine,
+ * every round has one, and saving hundreds then takes minutes. A change of the page is seen at once anyway.
+ */
+const PATIENT = { interval: 500 };
+
 let cube: KPuzzle;
 let db: IDBDatabase;
 let saved: string[];
@@ -45,9 +52,9 @@ afterEach(() => {
 });
 
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
-const tap = async (name: string | RegExp) => void fireEvent.click(await screen.findByRole("button", { name }));
+const tap = async (name: string | RegExp) => void fireEvent.click(await screen.findByRole("button", { name }, PATIENT));
 const tab = (name: string) => fireEvent.click(within(screen.getByRole("navigation", { name: "Sections" })).getByRole("button", { name }));
-const seen = (text: string | RegExp) => screen.findByText(text);
+const seen = (text: string | RegExp) => screen.findByText(text, undefined, PATIENT);
 const problem = () => screen.getByRole("alert", { name: "Problem" }).textContent;
 const rows = () => [...document.querySelectorAll<HTMLElement>(".library-rows button")];
 const choose = (label: string, text: string, name: string) =>
