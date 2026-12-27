@@ -5,7 +5,7 @@ import { useLab } from "../lab/useLab";
 import { LiveCube } from "../timer/LiveCube";
 import { PressHint } from "../timer/press";
 import { HoldPart } from "./HoldPart";
-import { ChoiceButtons, Unsaved } from "./parts";
+import { ChoiceButtons, PairList, Unsaved } from "./parts";
 import { dayWords, many } from "./words";
 
 interface SetupScreenProps {
@@ -131,7 +131,7 @@ function Pairs({ setup, actions }: { setup: SetupView; actions: PracticeActions 
   const options = [
     ["today", "Today"],
     ["all", "All"],
-    ["letters", "First letter"],
+    ["letters", hasNames(setup) ? "First sticker" : "First letter"],
     ["picked", "By hand"],
     ...(missed || which === "missed" ? ([["missed", `Missed: ${missed ?? "…"}`]] as const) : []),
     ...(timed || which === "slowest" ? ([["slowest", "Slowest"]] as const) : []),
@@ -198,7 +198,7 @@ function Pairs({ setup, actions }: { setup: SetupView; actions: PracticeActions 
             <strong>{many(chosen.length, "pair")}</strong>
             {fresh > 0 && `, ${fresh} not got right yet`}
           </p>
-          <p className="practice-list">{chosen.slice(0, 60).map(({ letters }) => letters).join("  ")}{chosen.length > 60 && " …"}</p>
+          <PairList pairs={chosen} most={60} />
           <p>{GOES_ON}</p>
         </div>
       )}
@@ -259,11 +259,14 @@ function LeavesTurned({ turned }: { turned: readonly string[] }) {
   );
 }
 
+/** Sticker names instead of letters. They need more room. */
+const hasNames = ({ firsts }: SetupView) => firsts.some(({ sticker, letter }) => sticker === letter);
+
 function Letters({ setup, actions }: { setup: SetupView; actions: PracticeActions }) {
   const { firsts, choice } = setup;
   const chosen = choice.letters[choice.kind];
   return (
-    <div className="practice-grid" role="group" aria-label="First letters">
+    <div className="practice-grid" data-names={hasNames(setup)} role="group" aria-label="First letters">
       {firsts.map(({ sticker, letter }) => (
         <button key={sticker} type="button" aria-pressed={chosen.includes(sticker)} onClick={() => actions.toggleLetter(sticker)}>
           {letter}
@@ -282,8 +285,8 @@ function ByHand({ setup, pairs, actions }: { setup: SetupView; pairs: readonly P
   const count = (sticker: string) => pairs.filter((each) => each.first === sticker && picked.has(each.case)).length;
   return (
     <>
-      <h3>First letter</h3>
-      <div className="practice-grid" role="group" aria-label="Open a first letter">
+      <h3>First {hasNames(setup) ? "sticker" : "letter"}</h3>
+      <div className="practice-grid" data-names={hasNames(setup)} role="group" aria-label="Open a first letter">
         {firsts.map(({ sticker, letter }) => (
           <button key={sticker} type="button" aria-current={sticker === first.sticker ? "true" : undefined} aria-label={`${letter}, ${count(sticker)} picked`} onClick={() => setOpen(sticker)}>
             {letter}
@@ -292,7 +295,7 @@ function ByHand({ setup, pairs, actions }: { setup: SetupView; pairs: readonly P
         ))}
       </div>
       <h3>Pairs with {first.letter}</h3>
-      <div className="practice-grid" role="group" aria-label={`Pairs with ${first.letter}`}>
+      <div className="practice-grid" data-names={hasNames(setup) && "pairs"} role="group" aria-label={`Pairs with ${first.letter}`}>
         {pairs.filter((each) => each.first === first.sticker).map((each) => (
           <button key={each.case} type="button" aria-pressed={picked.has(each.case)} onClick={() => actions.togglePair(each.case)}>
             {each.letters}

@@ -129,6 +129,8 @@ function readSheet(cube: KPuzzle, csv: string, { buffer, lettering }: SheetOptio
     if (!given.length && hasAlgs) headingProblems.push(`${where} has algorithms but no heading.`);
     given.forEach((text, i) => {
       const shown = text.slice(0, 20);
+      // Without letters of his own, those beside the names say nothing.
+      if (!names[i] && best && lettering.hasNames && [...text].length === 1) return;
       if (!names[i]) headingProblems.push(`${where}: "${shown}" is not a ${kind} sticker or letter.`);
       else if (names[i] !== best) headingProblems.push(`${where}: "${shown}" means ${names[i]}, but the other heading says ${best}.`);
     });
@@ -154,7 +156,8 @@ function readSheet(cube: KPuzzle, csv: string, { buffer, lettering }: SheetOptio
     const names = [...headings.values()].filter((name) => name !== null);
     if (!names.length) {
       const place = what === "columns" ? "row 1. Delete any title or blank rows above them." : "column A. Delete any title or blank columns before them.";
-      return { ok: false, message: `None of the ${what} has a heading that is a ${kind} sticker or letter. The headings must be in ${place}` };
+      const letters = lettering.hasNames ? " If the headings are letters, choose those letters under Settings first." : "";
+      return { ok: false, message: `None of the ${what} has a heading that is a ${kind} sticker or letter. The headings must be in ${place}${letters}` };
     }
     for (const name of new Set(names)) {
       const count = names.filter((other) => other === name).length;

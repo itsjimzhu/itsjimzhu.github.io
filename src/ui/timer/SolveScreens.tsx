@@ -142,7 +142,7 @@ export function Pairs({ pairs, onSave }: { pairs: readonly PairTime[]; onSave: (
           {pairs.map(({ letters, gapMs, turningMs, fresh }, i) => (
             <Fragment key={i}>
               <tr>
-                <td>{letters ?? "Other"}</td>
+                <td className="timer-pair">{letters ?? "Other"}</td>
                 <td>{timeText(gapMs)}</td>
                 <td>{timeText(turningMs)}</td>
               </tr>

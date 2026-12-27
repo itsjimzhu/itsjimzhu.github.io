@@ -88,7 +88,6 @@ export interface SettingsView {
   damaged: readonly SettingName[];
   /** In the order of the default lettering: by face, then clockwise. */
   stickers: Record<PieceKind, readonly string[]>;
-  usualLettering: LetteringScheme;
 }
 
 export interface CellNote {

@@ -83,6 +83,13 @@ solving the cube. (Handover)
 - Lettering: A to X, four letters per face in the order U F R B L D, clockwise on each face from its top left. D is read after an x2. The sticker is named by its own face first. (Confirmed)
   - Edges: UB UR UF UL = ABCD, FU FR FD FL = EFGH, RU RB RD RF = IJKL, BU BL BD BR = MNOP, LU LF LD LB = QRST, DF DR DB DL = UVWX
   - Corners: UBL UBR UFR UFL = ABCD, FUL FUR FDR FDL = EFGH, RUF RUB RDB RDF = IJKL, BUR BUL BDL BDR = MNOP, LUB LUF LDF LDB = QRST, DFL DFR DBR DBL = UVWX
+- Before the page is shared, others can switch from the owner's lettering to Speffz, or to sticker names instead of letters, such as UFR-DBL or LU-DR. (Confirmed)
+  - Speffz is A to X in the same way on each face, with the faces in the order U L F R B D, as on [its wiki page](https://www.speedsolving.com/wiki/index.php/Speffz). (Default)
+  - Settings has three ready choices, Speffz, U F R B L D and Sticker names, each with an example. The owner's stays the one for who has not chosen. Single letters can still be edited, and that shows as "Your own letters". (Default)
+  - With sticker names a pair is shown as its two targets, without the buffer, everywhere that letters are shown. (Default)
+  - A choice is used at once and changes only how pairs are called, so no progress is lost. The user's own letters are replaced only after a question, because the app does not keep them. (Default)
+  - A pair is found by typing its names, with or without a hyphen. In a sheet, names as headings always work. Letters as headings are read with the letters chosen in Settings. (Default)
+  - "Say the pairs" spells the names, such as "U B L, D B L". (Default)
 - Letter pair AB means the cycle buffer to A to B: the piece in the buffer goes to A, the piece at A goes to B, and the piece at B goes to the buffer. (Confirmed)
 - A new algorithm or commutator can be added to training by doing it on the smart cube. The app notes the moves and saves them. (Confirmed)
   - The app works out the pair from the start and end states, and saves only after the user confirms. It saves nothing if moves may have been missed. (Default)
@@ -249,3 +256,4 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
 - 2026-12-27: Statistics exist. Defaults added for the two parts, the averages, the two weeks and the order of the pairs.
 - 2026-12-27: Confirmed: pairs in a solve are recognised without an algorithm sheet, and new algorithms are offered after it. Defaults added for how pairs are told apart, and for when an algorithm is offered and how it is saved.
 - 2026-12-27: Defaults added: two pairs that share a letter are told apart, and an algorithm without a commutator notation is not offered. The speed drill's average of 5 is now the WCA one.
+- 2026-12-28: Confirmed: a choice between the owner's letters, Speffz and sticker names. Defaults added for the choices in Settings, finding pairs, sheets and speech.

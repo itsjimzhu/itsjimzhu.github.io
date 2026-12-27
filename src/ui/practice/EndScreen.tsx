@@ -1,5 +1,5 @@
 import type { EndView, PracticeActions, SavingView, SpeedView } from "../../app/practiceTypes";
-import { Pause, Unsaved } from "./parts";
+import { PairList, Pause, Unsaved } from "./parts";
 import { countWords, many, seconds } from "./words";
 
 interface EndScreenProps {
@@ -46,7 +46,7 @@ export function EndScreen({ end, saving, actions }: EndScreenProps) {
               <h2>
                 {round === "free" ? "To practise again" : round === "sort" ? "New to you" : "Missed or skipped on the way"}: {again.length}
               </h2>
-              <p className="practice-list">{again.map(({ letters }) => letters).join("  ")}</p>
+              <PairList pairs={again} />
             </>
           )}
           {again.length === 0 && done > 0 && round !== "sort" && <p>No pair was missed.</p>}

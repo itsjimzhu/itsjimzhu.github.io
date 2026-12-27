@@ -126,7 +126,6 @@ export class Library implements LibraryController {
         chosen: [],
         damaged: [],
         stickers: { edge: Object.keys(DEFAULT_SCHEME.edge), corner: Object.keys(DEFAULT_SCHEME.corner) },
-        usualLettering: DEFAULT_SCHEME,
       },
       pairs: { edge: empty(DEFAULT_SETTINGS.edgeBuffer), corner: empty(DEFAULT_SETTINGS.cornerBuffer) },
       sheet: null,

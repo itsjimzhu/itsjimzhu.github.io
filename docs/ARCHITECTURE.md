@@ -14,7 +14,7 @@ A static web app: everything runs in the browser. Requirements are in [SPEC.md](
 | `src/storage/` | Saved settings, algorithms, sessions, attempts and solves, the built-in algorithms, sheet import, and export files | `algs`, `cube` |
 | `src/learn/` | The logic for adding an algorithm by doing it on the cube | `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, and `timing.ts` in `training` |
 | `src/solves/` | The logic of timed solves: scrambles, following one, timing, and the pairs that were done | `cubing`, `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, `types.ts` in `storage`, and `timing.ts` in `training` |
-| `src/ui/` | React screens, one folder per area, with their own styles | `react`, `react-dom`, `cubing`, `cube`, `src/checks.ts`, the contracts below, `hold.ts` and `view.ts` in `algs`, and `storage/types.ts` for the algorithm screens |
+| `src/ui/` | React screens, one folder per area, with their own styles | `react`, `react-dom`, `cubing`, `cube`, `src/checks.ts`, the contracts below, `hold.ts`, `lettering.ts`, `stickers.ts` and `view.ts` in `algs`, and `storage/types.ts` for the algorithm screens |
 | `src/app/` | The controller and `App.tsx`, which join the others together | everything above |
 | `src/mollerz/` | The Mollerz memberships page: its data, code and styles | nothing |
 
