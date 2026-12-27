@@ -10,7 +10,7 @@ import { inverseCase } from "../src/training/cases";
 import { addingKit, CORNER, EDGE, HOLD, type AddingKit } from "./adding-kit";
 import { ANSWER_MS, cube } from "./lab-kit";
 import { ALGS, settle } from "./practice-kit";
-import { undo } from "./training-helpers";
+import { turnsOf, undo } from "./training-helpers";
 
 afterEach(() => void vi.restoreAllMocks());
 
@@ -511,6 +511,74 @@ test("the hold is that of the settings when he starts, and can be changed before
   await settle();
   kit.turn(["R"]);
   expect(kit.stage("doing")).toMatchObject({ hold: { top: "U", front: "F" }, turns: { text: "R" } });
+});
+
+test("nothing starts while a hold is being chosen or saved, and the new one is used from the moment it is shown", async () => {
+  const kit = await addingKit();
+  const { actions } = kit.adding;
+  const green = { top: "U", front: "F" } as const;
+  actions.changeHold(true);
+  actions.start();
+  expect(kit.view).toMatchObject({ stage: { name: "ready", waiting: false }, changingHold: true });
+  actions.saveHold(green);
+  actions.start();
+  actions.changeHold(false);
+  expect(kit.view).toMatchObject({ stage: { name: "ready", waiting: false }, changingHold: true, hold: HOLD });
+  const unsubscribe = kit.adding.subscribe(() => {
+    if (kit.view.changingHold) return;
+    unsubscribe();
+    expect(kit.view.hold).toEqual(green);
+    actions.start();
+  });
+  await settle();
+  kit.clock.advance(200);
+  kit.turn(turnsOf(ALGS.get(CORNER)!, green));
+  await kit.finish();
+  expect(kit.result).toMatchObject({ hold: green, pair: { case: CORNER } });
+});
+
+test("a hold that cannot be saved: he is told, and nothing starts until it is settled", async () => {
+  const kit = await addingKit();
+  const { actions } = kit.adding;
+  vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
+    throw new DOMException("synthetic", "QuotaExceededError");
+  });
+  actions.changeHold(true);
+  actions.saveHold({ top: "U", front: "F" });
+  await settle();
+  actions.start();
+  expect(kit.view).toMatchObject({ stage: { name: "ready", waiting: false }, changingHold: true, hold: HOLD, problem: expect.stringContaining("no space") });
+  actions.changeHold(false);
+  kit.go();
+  expect(kit.stage("doing").hold).toEqual(HOLD);
+  vi.restoreAllMocks();
+});
+
+test("while Start waits for the cube, the hold cannot be opened, because it would start with the old one", async () => {
+  const kit = await addingKit({ connect: false });
+  kit.adding.actions.start();
+  kit.adding.actions.changeHold(true);
+  expect(kit.view).toMatchObject({ stage: { name: "ready", waiting: true }, changingHold: false });
+});
+
+test("a late answer to a request from before Start is not taken for the state at Start", async () => {
+  const kit = await addingKit();
+  kit.device.answers = false;
+  kit.turn(["R"]);
+  // The regular checks ask after the turn, and get nothing for so long that they give up.
+  const { length } = kit.device.sent;
+  kit.clock.advance(4500);
+  const before = kit.device.sent.length - length;
+  expect(before).toBeGreaterThan(0);
+  kit.adding.actions.start();
+  // Each of those may still be answered, and that answer may be older than Start.
+  for (let i = 0; i < before; i++) {
+    kit.device.report();
+    expect(kit.phase).toBe("wait");
+  }
+  kit.device.answers = true;
+  kit.clock.advance(8000);
+  expect(kit.phase).toBe("go");
 });
 
 test("states that nobody asked for, once a second as the owner's cube sends them, do no harm", async () => {

@@ -74,14 +74,18 @@ describe("setting up", () => {
     const pickColour = (label: string, colour: string) =>
       fireEvent.click([...screen.getByRole("group", { name: label }).querySelectorAll("button")].find((each) => each.textContent === colour)!);
     tap("Change");
+    // Nothing starts while it is open, so no colour can look chosen without being used.
+    expect(button("Choose the hold first").disabled).toBe(true);
     pickColour("On top", "Orange");
-    expect(button("Choose the front").disabled).toBe(true);
+    expect(screen.getByRole("group", { name: "In front" }).querySelector('[aria-pressed="true"]')).toBeNull();
+    expect(button("Choose the hold first").disabled).toBe(true);
     const front = screen.getByRole("group", { name: "In front" }).textContent;
     expect(front).not.toMatch(/Orange|Red/);
-    pickColour("In front", "Blue");
-    await during(async () => (tap("Use orange on top, blue in front"), kit.saved()));
+    await during(async () => (pickColour("In front", "Blue"), kit.saved()));
     expect(kit.view.setup.hold).toEqual({ top: "L", front: "B" });
     expect(screen.getByText("Orange on top, blue in front")).toBeTruthy();
+    await start(kit);
+    expect(kit.drill.hold).toEqual({ top: "L", front: "B" });
   });
 
   test("without algorithms it sends him to import them", async () => {

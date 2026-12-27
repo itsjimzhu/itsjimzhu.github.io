@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import type { AddingActions, AddingState, AddPair, Notation, ResultView } from "../../app/addingTypes";
 import { holdWords, many } from "../practice/words";
 import { Title } from "../library/parts";
@@ -13,9 +13,17 @@ interface ResultScreenProps {
   practise: (pair: AddPair) => void;
 }
 
+/** Save is where Done was, so a second touch there must not save what he has not looked at yet. */
+export const LOOK_MS = 1000;
+
 /** Which pair it is, how to write it down, and Save. Nothing is saved before that. */
 export function ResultScreen({ state, result, actions, leave, practise }: ResultScreenProps) {
   const { wanted, saving, problem } = state;
+  const [looked, setLooked] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLooked(true), LOOK_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
   const { pair, hold, turns, cancelling, turnedSince, asked, same, others, canSave } = result;
   return (
     <Frame
@@ -36,7 +44,7 @@ export function ResultScreen({ state, result, actions, leave, practise }: Result
               <button key="again" type="button" disabled={saving} onClick={() => actions.start()}>
                 Again
               </button>
-              <button key="save" type="button" className="lab-primary" disabled={!canSave || saving} onClick={() => actions.save()}>
+              <button key="save" type="button" className="lab-primary" disabled={!looked || !canSave || saving} onClick={() => actions.save()}>
                 {saving ? "Saving…" : `Save ${pair.letters}`}
               </button>
             </div>

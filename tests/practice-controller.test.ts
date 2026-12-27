@@ -80,6 +80,29 @@ describe("setting up", () => {
     expect(kit.drill.hold).toEqual({ top: "D", front: "B" });
   });
 
+  test("nothing starts while a hold is being chosen or saved, and the new one is used from the moment it is shown", async () => {
+    const kit = await practiceKit();
+    const { actions } = kit.practice;
+    actions.changeHold(true);
+    actions.start();
+    expect(kit.view.stage).toBe("setup");
+    actions.saveHold({ top: "D", front: "B" });
+    actions.start();
+    // Too late to cancel.
+    actions.changeHold(false);
+    expect(kit.view).toMatchObject({ stage: "setup", setup: { changingHold: true, hold: WHITE_ORANGE } });
+    // Starts as soon as the screen shows it, before everything is read again.
+    const unsubscribe = kit.practice.subscribe(() => {
+      if (kit.view.stage !== "setup" || kit.view.setup.changingHold) return;
+      unsubscribe();
+      expect(kit.view.setup.hold).toEqual({ top: "D", front: "B" });
+      actions.start();
+    });
+    await settle();
+    await kit.pass(20);
+    expect(kit.drill.hold).toEqual({ top: "D", front: "B" });
+  });
+
   test("a hold that cannot be saved is said, and the editor stays open", async () => {
     const kit = await practiceKit({ connect: false });
     vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
