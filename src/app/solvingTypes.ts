@@ -23,6 +23,12 @@ export interface NewAlgorithm {
 export interface PairTime {
   /** Null for turns that fit no pair. */
   letters: string | null;
+  /** The letters, or such as "Parity BA", "Twist UFR, UFL", "Flip UF, UB" or "Other". */
+  name: string;
+  /** Counts pairs and "Other", as the review does. Null for the rest. */
+  number: number | null;
+  /** In a full solve, where its edges or its corners begin, and how long they took. */
+  section: { kind: "edge" | "corner"; ms: number } | null;
   turningMs: number | null;
   /** Null before the first. */
   gapMs: number | null;
@@ -36,6 +42,8 @@ export interface ResultView {
   memoMs: number | null;
   solveMs: number | null;
   pairs: readonly PairTime[];
+  /** After a DNF: the one change that would have solved it, or what is left. Null if there is nothing to say. */
+  review: string | null;
 }
 
 export interface SolvingState {

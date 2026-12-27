@@ -137,7 +137,7 @@ solving the cube. (Handover)
 
 ### More ways to practise
 
-Requested by the owner, in the order in which they are built. Spoken pairs, timed solves, the speed drill and statistics exist.
+Requested by the owner, in the order in which they are built. Spoken pairs, timed solves, the speed drill, statistics and the review of a solve exist.
 - Spoken pairs: the app says the two letters of each new pair, and "DNF" for a mistake, and nothing else. (Confirmed)
   - It is a switch on the practice setup screen, off at first and remembered in that browser. It is hidden if the browser cannot speak. (Default)
   - A new message cuts off the old one. The recall starts when the pair is shown, as without speech. (Default)
@@ -161,7 +161,7 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
   - Edges, Corners and Full work the same way. The next turn of the scramble is shown, and after a wrong turn the one that takes it back. After more than one wrong turn there is a new scramble. (Default)
   - When the scramble is done, space or a tap starts the memo, and the first turn starts the solve. Meanwhile only the time, the word Memo or Solve, the cube and a Stop button are shown. (Default)
   - Stop, Escape or back ends it as a DNF, also in the memo. The pairs that were done are shown. So does a lost connection. (Default)
-  - Turns that fit no pair are called "Other", such as a twist, a flip, parity or a mistake. (Default)
+  - Turns that fit no pair are called "Other", such as a mistake. A twist, a flip and parity have their own names. (Default)
   - Every solve is saved, also a DNF, and is in the backup. The pairs are worked out again from its turns. (Default)
   - The pairs are recognised whatever algorithms the user knows, and without pauses. No algorithm sheet is needed. (Confirmed)
   - If the cube ends solved, pairs that bring pieces home count for more than pauses. After a mistake only the turns and the pauses decide. (Default)
@@ -171,6 +171,13 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
   - It is not offered if a turn was taken back at once, if the pair brought no piece home, or if no commutator notation is found for it. (Default)
   - Without a cube the page only offers to connect one. (Default)
 - Full blind solve review: memo and execution, the commutators done with their times, and where a failed solve went wrong. (Confirmed)
+  - It is on the result screen, and on any older solve opened in Statistics. It is worked out from the saved turns, and nothing more is saved. (Default)
+  - Named besides the pairs: parity, with the letters of the corner and the edge that change places with the buffers, two or three corners twisted in place, and two or four edges flipped in place. (Default)
+  - Pairs and "Other" are numbered. In Full, edges and corners have a heading each with their time, pauses included. Parity counts to the part in which it was done. (Default)
+  - After a DNF one sentence names the one change that would have solved the cube: another pair, one too many, one missing, or the same for parity, a twist or a flip. The app says what would have solved it, not why it went wrong, because the cube cannot know. (Default)
+  - Of several such changes it takes the one after which the pairs bring the most pieces home. Then the inverse comes first, then one other letter, then the rest. (Default)
+  - If several are equally good, or none fits, it does not guess and says what is left on the cube, such as "Left: 3 corners". (Default)
+  - If one missing, doubled or reversed turn broke an algorithm, that turn is named. After a slice in that algorithm only the pair is named, because the faces then have other names in the user's hands. (Default)
 - No syncing between devices for now. (Confirmed)
 
 ### Built-in algorithms
@@ -249,3 +256,4 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
 - 2026-12-27: Statistics exist. Defaults added for the two parts, the averages, the two weeks and the order of the pairs.
 - 2026-12-27: Confirmed: pairs in a solve are recognised without an algorithm sheet, and new algorithms are offered after it. Defaults added for how pairs are told apart, and for when an algorithm is offered and how it is saved.
 - 2026-12-27: Defaults added: two pairs that share a letter are told apart, and an algorithm without a commutator notation is not offered. The speed drill's average of 5 is now the WCA one.
+- 2026-12-28: The review of a solve exists. Defaults added for the names of parity, twists and flips, for the time of edges and of corners, and for the sentence after a DNF.

@@ -211,7 +211,7 @@ interface SolveProps {
 
 /** One solve, with what its result screen said. */
 function Solve({ row, kind, openSolve, onDelete, onBack }: SolveProps) {
-  const [{ outcome, memoMs, solveMs, pairs, scramble, fromSolved }] = useState(() => openSolve(row.id));
+  const [{ outcome, memoMs, solveMs, pairs, review, scramble, fromSolved }] = useState(() => openSolve(row.id));
   const [deleting, setDeleting] = useState(false);
   useBack(onBack);
   useBack(deleting ? () => setDeleting(false) : null);
@@ -227,6 +227,7 @@ function Solve({ row, kind, openSolve, onDelete, onBack }: SolveProps) {
             Memo {timeText(memoMs)}, solve {timeText(solveMs)}
           </p>
           {outcome === "lost-track" && <p>! Some turns did not arrive, so the pairs are not known.</p>}
+          {review && <p className="timer-review">{review}</p>}
           <h3>Scramble</h3>
           <p className="statistics-scramble">{scramble.join(" ")}</p>
           {!fromSolved && <p className="lab-small">The cube was not solved before this scramble, so from a solved cube it leads to something else.</p>}

@@ -111,7 +111,7 @@ function Solve({ state, lab, pressed, giveUp }: { state: SolvingState; lab: LabC
 }
 
 function Result({ result, pressed, onSave }: { result: ResultView; pressed: boolean; onSave: (index: number) => void }) {
-  const { outcome, memoMs, solveMs, pairs } = result;
+  const { outcome, memoMs, solveMs, pairs, review } = result;
   return (
     <>
       <div className="timer-total">
@@ -120,6 +120,7 @@ function Result({ result, pressed, onSave }: { result: ResultView; pressed: bool
           Memo {timeText(memoMs)}, solve {timeText(solveMs)}
         </p>
         {outcome === "lost-track" && <p>! Some turns did not arrive, so the pairs are not known.</p>}
+        {review && <p className="timer-review">{review}</p>}
         <PressHint pressed={pressed} text="Tap or press space: next scramble" />
       </div>
       {pairs.length > 0 && <Pairs pairs={pairs} onSave={onSave} />}
@@ -139,10 +140,16 @@ export function Pairs({ pairs, onSave }: { pairs: readonly PairTime[]; onSave: (
           </tr>
         </thead>
         <tbody>
-          {pairs.map(({ letters, gapMs, turningMs, fresh }, i) => (
+          {pairs.map(({ letters, name, number, section, gapMs, turningMs, fresh }, i) => (
             <Fragment key={i}>
+              {section && (
+                <tr className="timer-section">
+                  <td colSpan={2}>{section.kind === "edge" ? "Edges" : "Corners"}</td>
+                  <td>{timeText(section.ms)}</td>
+                </tr>
+              )}
               <tr>
-                <td>{letters ?? "Other"}</td>
+                <td data-number={number ?? ""}>{name}</td>
                 <td>{timeText(gapMs)}</td>
                 <td>{timeText(turningMs)}</td>
               </tr>
