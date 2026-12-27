@@ -104,7 +104,7 @@ test("saving leaves nothing to ask about", async () => {
   fireEvent.change(box(), { target: { value: `U U' ${Aa}` } });
   await tap("Save");
   await pair();
-  expect(reloadAsks()).toBe(false);
+  await waitFor(() => expect(reloadAsks()).toBe(false));
   await back();
   await list();
 });
