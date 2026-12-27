@@ -1,0 +1,54 @@
+import type { PracticeActions, SavingView } from "../../app/practiceTypes";
+import { many } from "./words";
+
+interface ChoiceButtonsProps<T extends string | number | boolean | null> {
+  label: string;
+  options: readonly (readonly [T, string])[];
+  value: T;
+  onChoose: (value: T) => void;
+}
+
+export function ChoiceButtons<T extends string | number | boolean | null>({ label, options, value, onChoose }: ChoiceButtonsProps<T>) {
+  return (
+    <div className="lab-choices" role="group" aria-label={label}>
+      {options.map(([name, text]) => (
+        <button key={String(name)} type="button" aria-pressed={name === value} onClick={() => onChoose(name)}>
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Says that saving fails, without stopping anything. */
+export function Unsaved({ saving, actions }: { saving: SavingView; actions: PracticeActions }) {
+  const { problem, waiting, lost } = saving;
+  if (problem === null && lost === 0) return null;
+  return (
+    <div className="lab-message practice-unsaved" data-kind="problem">
+      <div role="alert" aria-label="Saving">
+        {problem !== null && (
+          <p>
+            ! {many(waiting, "attempt")} not saved. {problem}
+          </p>
+        )}
+        {lost > 0 && <p>! {many(lost, "attempt")} could not be saved. That is a fault in the app.</p>}
+      </div>
+      {problem !== null && (
+        <button type="button" onClick={() => actions.saveAgain()}>
+          Save again
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function HomeButton({ leave }: { leave: () => void }) {
+  return (
+    <button type="button" aria-label="Home" onClick={leave}>
+      <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+        <path d="M3 11.5 12 4l9 7.5M6 9.5V20h12V9.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" />
+      </svg>
+    </button>
+  );
+}

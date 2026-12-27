@@ -4,6 +4,7 @@ import { BluetoothCube } from "../device/bluetooth";
 import type { Clock } from "../device/simulated";
 import { hasLiveCube, hasUnsavedRecording, SmartCubeLab } from "./lab";
 import { createMacStore } from "./macStore";
+import { saveFile } from "./saveFile";
 
 /** Wrapped, because browsers refuse these functions when called on another object. */
 const clock: Clock = {
@@ -12,16 +13,6 @@ const clock: Clock = {
   clearTimeout: (id) => window.clearTimeout(id),
 };
 
-function saveFile(name: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  // The browser may still be reading it.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
-
 function nextFrame(callback: () => void): () => void {
   const id = requestAnimationFrame(callback);
   return () => cancelAnimationFrame(id);
@@ -29,10 +20,12 @@ function nextFrame(callback: () => void): () => void {
 
 export interface OpenLab {
   lab: SmartCubeLab;
+  /** Whether the page shown uses the cube. The screen is kept awake only then. True at first. */
+  useScreen: (used: boolean) => void;
   close: () => void;
 }
 
-/** The real Lab, which also follows the page being hidden, reloaded or closed. */
+/** The real controller, which also follows the page being hidden, reloaded or closed. */
 export function openLab(cube: KPuzzle): OpenLab {
   const lab = new SmartCubeLab({
     cube,
@@ -43,12 +36,14 @@ export function openLab(cube: KPuzzle): OpenLab {
     createBluetoothCube: () => new BluetoothCube(),
     simulated: { batteryPercent: 80, gyro: { intervalMs: 20 } },
     mac: createMacStore(() => localStorage),
-    saveFile,
+    saveFile: (name, text) => saveFile(name, "application/json", text),
     nextFrame,
   });
-  const stop = [followVisibility(lab), warnBeforeLosing(lab), keepAwake(lab)];
+  const screen = keepAwake(lab);
+  const stop = [followVisibility(lab), warnBeforeLosing(lab), screen.stop];
   return {
     lab,
+    useScreen: screen.use,
     close() {
       for (const each of stop) each();
       lab.close();
@@ -83,18 +78,19 @@ function warnBeforeLosing(lab: SmartCubeLab): () => void {
 /**
  * Turning a cube does not count as using the phone, so the screen would go off. The
  * browser lets go of the lock when the page is hidden, and may refuse one, for example
- * with a low battery. The Lab works without it.
+ * with a low battery. The app works without it.
  */
-function keepAwake(lab: SmartCubeLab): () => void {
-  if (!("wakeLock" in navigator)) return () => {};
+function keepAwake(lab: SmartCubeLab): { use: (used: boolean) => void; stop: () => void } {
+  if (!("wakeLock" in navigator)) return { use: () => {}, stop: () => {} };
   let lock: WakeLockSentinel | null = null;
   let asking = false;
   /** Until something changes, so as not to ask at every event. */
   let refused = false;
+  let used = true;
   let closed = false;
   const wanted = () => {
     const state = lab.getState();
-    return !closed && !document.hidden && (hasLiveCube(state) || state.recording.status === "recording");
+    return used && !closed && !document.hidden && (hasLiveCube(state) || state.recording.status === "recording");
   };
   const release = () => {
     const old = lock;
@@ -125,10 +121,16 @@ function keepAwake(lab: SmartCubeLab): () => void {
   };
   const unsubscribe = lab.subscribe(update);
   document.addEventListener("visibilitychange", update);
-  return () => {
-    closed = true;
-    unsubscribe();
-    document.removeEventListener("visibilitychange", update);
-    release();
+  return {
+    use(now) {
+      used = now;
+      update();
+    },
+    stop() {
+      closed = true;
+      unsubscribe();
+      document.removeEventListener("visibilitychange", update);
+      release();
+    },
   };
 }

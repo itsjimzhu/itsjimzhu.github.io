@@ -221,6 +221,8 @@ export class FakeGanCube {
   asked = 0;
   state: FakeCharacteristic | null = null;
   serial = 0;
+  /** The time that a Gen3 or Gen4 cube gives each turn. It stands still unless this is replaced. */
+  now = () => 100;
   /** Every turn. The first one has serial 1. */
   readonly done: QuarterTurn[] = [];
   #cube;
@@ -273,7 +275,9 @@ export class FakeGanCube {
     const at = this.generation === 3 ? 8 : 0;
     const head: Field[] = this.generation === 3 ? [[0, 8, 0x55], [8, 8, 1], [16, 8, 7]] : [[0, 8, 1], [8, 8, 7]];
     const serial: Field[] = [[at + 48, 8, this.serial], [at + 56, 8, this.serial >> 8]];
-    this.#notify([...head, [at + 16, 8, 100], ...serial, [at + 64, 2, prime], [at + 66, 6, face]]);
+    const time = Math.round(this.now());
+    const times = [0, 8, 16, 24].map((shift): Field => [at + 16 + shift, 8, (time >> shift) & 255]);
+    this.#notify([...head, ...times, ...serial, [at + 64, 2, prime], [at + 66, 6, face]]);
   }
 
   receive(encrypted: Uint8Array) {
@@ -290,8 +294,9 @@ export class FakeGanCube {
     if (wantsHistory && this.sendsHistory) setTimeout(() => this.#sendHistory(message[2], message[4]), 20);
   }
 
-  /** Half a byte for each turn, going back from `serial`. */
+  /** Half a byte for each turn, going back from `serial`. That is one byte, and can be the turn after the last. */
   #sendHistory(serial: number, count: number) {
+    const last = this.serial + ((serial - this.serial + 128) & 255) - 128;
     const at = this.generation === 3 ? 32 : 24;
     const type: Field[] = this.generation === 3 ? [[0, 8, 0x55], [8, 8, 6]] : [[0, 8, 0xd1]];
     this.#notify([
@@ -299,7 +304,7 @@ export class FakeGanCube {
       [at - 16, 8, count / 2 + 1],
       [at - 8, 8, serial],
       ...Array.from({ length: count }, (_, i): Field => {
-        const move = this.done[serial - i - 1];
+        const move = this.done[last - i - 1];
         // 7 is no face, so the driver leaves it out.
         if (!move) return [at + 4 * i, 4, 15];
         return [at + 4 * i, 4, [1, 5, 3, 0, 4, 2]["URFDLB".indexOf(move[0])] * 2 + (move.endsWith("'") ? 1 : 0)];

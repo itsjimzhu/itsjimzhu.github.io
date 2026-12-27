@@ -121,13 +121,21 @@ export interface FaceletsEvent extends EventBase {
   /**
    * The state includes every move up to this serial. The snapshot can arrive before
    * some of those moves, or late, after moves with a higher serial.
+   * GAN cubes have a fault: for the state after move 255 they give 0. Pass that on too.
    */
   deviceSerial: number | null;
 }
 
 export interface GyroEvent extends EventBase {
   type: "gyro";
-  /** Raw and uncalibrated. GAN axes: +x red, +y blue, +z white, right-handed. */
+  /**
+   * Raw and uncalibrated. GAN axes: +x red, +y blue, +z white, right-handed. It turns the
+   * cube's axes into the room's, and which way the room's lie is not known.
+   *
+   * On "gan-gen4" samples come in pairs, about every 90 ms, and the second of a pair is
+   * usually the older one, by about 10 ms. So there are about 11 looks a second, not 21. To
+   * follow the cube use the first of each pair, or it twitches backwards.
+   */
   quaternion: { x: number; y: number; z: number; w: number };
   /** Driver units, which are undocumented. */
   angularVelocity: { x: number; y: number; z: number } | null;

@@ -83,8 +83,12 @@ export function remember(old: Memory, { connection, cube, recording }: LabState)
   return shallowEqual(old, next) ? old : next;
 }
 
+/** Outlives the screen, because the cube does. Or a closed notice would be back on returning. */
+const kept = new WeakMap<LabController, Memory>();
+
 export function useTrouble(lab: LabController) {
-  const [memory, setMemory] = useState(() => remember(NOTHING, lab.getState()));
+  const [memory, setMemory] = useState(() => remember(kept.get(lab) ?? NOTHING, lab.getState()));
+  useEffect(() => void kept.set(lab, memory), [lab, memory]);
   useEffect(() => {
     // Every update is looked at, even those that are never drawn.
     const update = () => {

@@ -8,7 +8,7 @@ a:not([href]) { color: #4b5563; }
 
 .tap { display: inline-block; padding: 0.7rem 0; }
 #counts { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin: 0; padding: 0; list-style: none; font-weight: 600; }
-summary { padding: 0.6rem 0; cursor: pointer; }
+summary { padding: 0.7rem 0; cursor: pointer; }
 details ul { padding-left: 1.25rem; }
 label { display: block; margin-bottom: 0.25rem; font-weight: 600; }
 /* At least 16px, or phones may zoom in when it is tapped. */
@@ -36,8 +36,8 @@ th { text-align: left; }
   th, td { padding: 0; }
   tbody th { flex: 0 0 100%; box-sizing: border-box; overflow-wrap: anywhere; }
   .id { flex: 0 0 40%; }
-  .id a { display: inline-block; padding: 0.5rem 0; }
-  .country { flex: 1 1 60%; padding: 0.5rem 0; }
+  .id a { display: inline-block; padding: 0.7rem 0; }
+  .country { flex: 1 1 60%; padding: 0.7rem 0; }
   .achievement { flex: 0 0 max(20%, 3.5rem); font-size: 0.9rem; }
   .achievement::before { display: block; font-size: 0.75rem; color: #4b5563; content: attr(data-label); }
   /* The empty alternative text stops screen readers repeating the column name. */

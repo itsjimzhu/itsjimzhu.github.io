@@ -12,8 +12,10 @@ import { SOLVED_FACELETS } from "../src/cube/facelets";
 import type { QuarterTurn } from "../src/cube/moves";
 import { loadCube } from "../src/cube/state";
 import { Lab } from "../src/ui/lab/Lab";
+import { createFakeHold } from "../src/ui/lab/preview/fakeHold";
 import { FakeBluetooth } from "./fake-browser";
 import { FAKE_MAC, FAKE_NAME, FakeGanCube } from "./fake-gan-cube";
+import { picture } from "./picture-kit";
 
 const puzzle = await loadCube();
 const WRONG_MAC = "11:22:33:44:55:66"; // synthetic
@@ -26,6 +28,8 @@ let printed: unknown[][];
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
+  // Drawing hundreds of turns frame by frame is slow in jsdom. tests/cube-3d.test.tsx looks at that.
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
   saved = [];
   printed = [];
   for (const method of ["log", "info", "warn", "error", "debug", "trace"] as const) {
@@ -43,6 +47,7 @@ afterEach(() => {
   open.close();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "bluetooth");
 });
 
@@ -50,7 +55,7 @@ function show() {
   open = openLab(puzzle);
   seen = [];
   open.lab.subscribe(() => seen.push(open.lab.getState()));
-  render(<Lab lab={open.lab} />);
+  render(<Lab lab={open.lab} holding={createFakeHold()} />);
 }
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
@@ -67,8 +72,6 @@ const status = () => screen.getByRole("status", { name: "Cube status" }).textCon
 const notice = () => screen.getByRole("alert", { name: "Tracking notice" }).textContent;
 const problem = () => screen.getAllByRole("alert", { name: "Problem" }).map((alert) => alert.textContent).join();
 const fact = (name: string) => screen.getAllByText(name)[0].nextSibling?.textContent;
-/** The stickers on screen, in the order of cube/facelets.ts. */
-const picture = () => document.querySelector(".lab-net")!.textContent;
 const state = () => open.lab.getState();
 
 async function savedFile(): Promise<{ text: string; capture: CaptureFile }> {
@@ -134,7 +137,8 @@ test("simulated cube: connect, turn, record, save, load and replay to the same e
   expect(fact("Moves")).toBe("3");
   await tap("Leave");
   expect(status()).toContain("This browser cannot connect to a cube");
-  expect(picture()).toBe("");
+  // Only the centres.
+  expect(picture()).toBe("URFDLB");
   expect(printed).toEqual([]);
 });
 
@@ -259,6 +263,17 @@ describe("made-up GAN cube on the real library", () => {
     expect(cube.asked - asked).toBeGreaterThanOrEqual(5);
     expect(state().cube).toMatchObject({ moveCount: 200, missedMoves: 0, discontinuities: 0, sync: "synced" });
     expect(state().log.events.flatMap((event) => (event.type === "move" ? [event.move] : []))).toEqual(cube.done);
+    expect(picture()).toBe(cube.facelets);
+  });
+
+  // The count that the cube sends starts again after 255.
+  test.each([3, 4] as const)("Gen%i: turns lost after the 256th are still sent again", async (generation) => {
+    useCube(generation);
+    cube.sendsHistory = true;
+    await connectFirst();
+    for (let i = 0; i < 300; i++) await turn(i % 2 ? "R" : "U", { lose: i > 250 && i % 5 === 0 });
+    await pass(3000);
+    expect(state().cube).toMatchObject({ moveCount: 300, missedMoves: 0, discontinuities: 0, sync: "synced" });
     expect(picture()).toBe(cube.facelets);
   });
 

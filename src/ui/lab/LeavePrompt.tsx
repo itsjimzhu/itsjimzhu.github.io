@@ -2,10 +2,12 @@ import type { LabController } from "../../app/types";
 import { fileUnseen } from "./StartRecording";
 import { useLab } from "./useLab";
 
-/** The way out of the Lab. The page decides, because the back gesture leads there too. */
+/** The way out of the Lab. src/app/LabPage.tsx decides, because the back gesture leads there too. */
 export interface LabExit {
   /** Goes to the app's home, or sets `asking` if a recording would be lost. */
   leave: () => void;
+  /** The back gesture calls `close` before it leaves. Returns the function that ends it. */
+  closeFirst: (close: () => void) => () => void;
   asking: boolean;
   stay: () => void;
   leaveAnyway: () => void;
@@ -28,8 +30,8 @@ export function LeavePrompt({ lab, exit }: { lab: LabController; exit: LabExit }
         <p id="lab-leave-why">
           {running && "A recording is running, and it is not saved."}
           {sent && "The app cannot see it. If it is not there, stay here and save again."}
-          {!running && !sent && "Your last recording is not saved."} Leaving the Lab throws it away
-          and disconnects the cube.
+          {!running && !sent && "Your last recording is not saved."} Leaving the Lab throws it
+          away.
         </p>
         <div className="lab-actions">
           <button key="stay" type="button" className="lab-primary" autoFocus onClick={exit.stay}>

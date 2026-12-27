@@ -3,9 +3,10 @@
 The living record of what this app is for and how it should behave. Read it before
 starting work, and update it in the same PR as any change to a requirement.
 
-This repo is public. Never record cube MAC addresses, personal details, raw
-captures or full personal algorithm sheets here. The one exception is the short
-test recordings described under Data.
+This repo is public. Never record cube MAC addresses, personal details or raw
+captures here. The one exception is the short test recordings described under Data.
+The owner's algorithm sheets are not private: they are in the repo, with the owner's
+approval of 2026-12-27, as the app's built-in algorithms.
 
 Status labels: **Confirmed** = stated or tested by the owner. **Handover** = from the
 project handover, not yet discussed further. **Default** = chosen by the developer, open to change.
@@ -30,6 +31,28 @@ solving the cube. (Handover)
 ### Interface
 - Usable one-handed in portrait, with prompts readable at a glance. (Handover)
 - Colourblind-friendly: prefer blue/orange, and never rely on red versus green alone. Pair colour with text or icons. (Handover)
+- The live cube is a 3D render. (Confirmed)
+  - It looks like a stickerless cube, with top, front and right showing, and its sides turn as they are turned. (Default)
+  - Without a gyro it stands in the solving orientation. It can be dragged to see the other sides, and Reset puts it back. When it starts to follow a gyro, a drag ends. (Default)
+  - With a gyro it follows the user's hands, about 1/8 of a second late. Reset puts it in the solving orientation, and following can be switched off. (Default)
+  - The gyro only turns the picture. It never changes the cube's state, the solving orientation, a judgement or a recording. The screen says that the position is approximate, and drift is not corrected silently. (Default)
+  - The flat picture, with all six sides at once, is one tap away. The choice is remembered in that browser. (Default)
+- The sticker colours match a production GAN cube, and are not dull. This comes before the largest difference in brightness between them. (Confirmed)
+  - They are vivid, close to those measured in product pictures, and the same everywhere in the app. Where there is room, green is kept away from orange and yellow for red-green colour blindness. (Default)
+- The picture of the cube has only colours, without letters on the stickers. (Confirmed)
+  - Screen readers still get a description of all six sides in the solving orientation, the same for the 3D and the flat picture. (Default)
+- The app says "solving orientation" or "orientation" for how the cube is held to solve it, never "hold". (Confirmed)
+  - "Hold the cube still" stays, because that is an instruction. (Default)
+- The solving orientation can be set, and the picture shows the cube in it from the start. (Confirmed)
+  - It is the same setting as for practice, in the whole app. The Lab can change it too, in two taps. (Default)
+  - It is only a way of looking. Tracking, recordings and exports stay as the cube reports them. (Default)
+  - The Lab names turns in that orientation, and gives the cube's own names in the details. Files keep the cube's own names. (Default)
+  - Without saved data the Lab uses the usual orientation and says so. (Default)
+- The back gesture first closes what is open on a page, and typed text that can still be saved is not lost without a question, also on a reload. (Default)
+- The cube stays connected on every page until the user disconnects it, connects another or closes the app. (Default)
+- The home page says when a cube is connected, and can disconnect it. (Default)
+- The simulated cube and replays exist only in the Lab, and end when it is left. (Default)
+- The screen is kept awake only on pages that use the cube. (Default)
 
 ### Training
 - Judge attempts by the full cube state, not by matching move notation, so any correct algorithm counts. (Handover)
@@ -43,20 +66,60 @@ solving the cube. (Handover)
 - A new algorithm or commutator can be added to training by doing it on the smart cube. The app notes the moves and saves them. (Confirmed)
   - The app works out the pair from the start and end states, and saves only after the user confirms. It saves nothing if moves may have been missed. (Default)
   - The face turns the cube reported are the saved record. Any slice, wide-move or bracket notation shown with them must have the same effect. (Default)
+  - It can be started from any state of the cube. The app says when to go. (Default)
+  - If a pair has algorithms already, a new one is added beside them, and the main one changes only if the user chooses that. (Default)
+  - An algorithm with the same turns as a saved one is not saved again. (Default)
+  - Save works only after the result has been shown for a second, because it is where Done was. (Default)
+  - A finished algorithm that is not saved is not lost without a question. (Default)
+  - A pair that was just added can be practised at once, and the user's own choice of pairs is kept. (Default)
+  - A commutator that the app suggests may be worded differently from how the owner would write it. (Confirmed)
 - Buffers and lettering are settings, with the values above as defaults. (Default)
+- The owner's solving orientation is white on top and orange in front. (Confirmed)
+  - The solving orientation is a setting, and that is its starting value. The cube reports turns by colour, so pairs can only be judged in a known orientation. (Default)
+  - The app asks the user to confirm the solving orientation, and says which one it assumes until then. (Default)
+- An attempt is accepted at the first exact match. (Default)
+- After a false start and a pause, an attempt may also be judged from the paused state. It then counts as correct and is marked as recovered. (Confirmed)
+- Undoing a mistake is not an attempt. If a second mistake cannot be told apart from undoing the first, the app shows "Undone" and does not count it. (Confirmed)
+- Turns that are put back before a pair are not in its times: turning time starts at the first turn of the pair. The recall lasts until then, but is not compared with others. A false start that is not put back is marked as before. (Default)
+- New pairs keep coming while missed ones wait to return, without a limit. (Confirmed)
+- Practice suggests 15 pairs at a time, those never got right first. It goes on until the user stops it. (Default)
+- An attempt with the algorithm shown is not counted as right. (Default)
+- Hiding the page or locking the phone pauses practice, and it goes on by itself. (Default)
+- A pause of 1 second decides what was done. The longest one measured inside an algorithm was 864 ms. (Default)
+- The solving orientation that is shown as chosen is the one that is used. The colour in front is chosen last and is used at once, and nothing starts before that. (Default)
+- If three wrong pairs in a row are all right in one other orientation, the app says so and offers that one. It never changes it by itself. (Default)
+- Algorithms and history are stored by sticker name, and letters are added for display and export. (Default)
 - After a pause in an incorrect attempt, identify what was actually done, such as the inverse cycle. (Default)
+
+### Built-in algorithms
+- The owner's 818 checked algorithms are the app's defaults: 378 for corners from UFR and 440 for edges from UF. So practice works at once, without importing anything. (Confirmed)
+- If nothing was ever saved, they are put in by themselves, in one step, when Practice, Algorithms or Add an algorithm is first opened, and the app says so in one line. (Default)
+- They never overwrite, repeat or bring back anything. What was edited stays, and what was deleted stays deleted, also after an update of the app. (Confirmed)
+- If there are algorithms or attempts already, the set is only offered. It fills pairs that have none, or adds alternatives beside the user's own, which stay the main ones. (Default)
+- They are only for the buffers UF and UFR. With another buffer the app says so and does not add that kind. Other letters make no difference. (Default)
+- One from the set is marked as built-in until it is edited, or until the user imports a sheet that has the same one. It then counts as the user's own, and stays the main one if it was. The app says so before and after saving. (Default)
+- One from an earlier version of the app is called that. The newer one is only offered. (Default)
+- A pair's built-in algorithm can be put back as its main one, beside the others. The whole set can be removed after a question, which leaves the user's own. If a pair then has no main one, the user's oldest becomes it: of one sheet, the first. (Default)
+- If a backup is loaded where there are only built-in algorithms, its list takes their place, so that a new device gets the user's own list. A backup without algorithms leaves them. The app says how many come in that were not here, which may be ones that the user deleted, and how many go. (Default)
+- Built-in algorithms alone are no reason to remind about a backup. (Default)
 
 ### Data
 - History stays on the device, with export and import. PC and phone histories are separate. (Handover)
 - Exports should be easy to analyse in Python. (Handover)
 - Algorithm sheets are imported as CSV grids, one for corners and one for edges. The column is the first letter of the pair, the row is the second, and same-piece cells are blank. (Confirmed) Two header rows and two header columns give the sticker names, then the letters. The buffer's own letters are left out.
 - Sheet import checks every algorithm against its pair and lists the ones that do something else. It never changes them silently. (Default)
+- If a sheet has several algorithms for a pair, the first becomes the main one unless the pair has one already, and the app says so before saving. (Default)
+- A backup that had to leave out damaged data does not count as complete. (Default)
+- Before a backup is loaded, the app says what will be added, kept or deleted. (Default)
+- The app reminds about backups at most once a week, and only if something changed. (Default)
 - The MAC address is entered in the app, stored only in that browser, and left out of exports. (Default)
 - Short cube recordings may be committed as test data in `tests/fixtures/recorded/`, with the MAC address and device name removed. The owner approves each one before it is added. (Confirmed) The hardware name is removed too, because it can contain part of the MAC address. (Default)
 
 ### Side page: Mollerz memberships
 - A page lists every WCA competitor with a Platinum, Opal or Diamond Mollerz membership, with their WCA ID. The app's home page links to it. (Confirmed)
 - It replaces [the original list](https://sam596.github.io/WCA-Stats/mollerzmembership/Bronze), which is no longer updated, and keeps its rules. (Confirmed)
+- Face Turning Octahedron counts from 2 January 2027, when it becomes an official event. A table from an older export does not have it, and the page says so. (Confirmed)
+- Clock stops counting after the World Championship in July 2027. (Confirmed)
 - The table is a saved snapshot made from the WCA results export. The page shows the export date and the WCA's attribution. (Default)
 - Names, countries and WCA IDs on this page are public WCA results, so they are an exception to the rule above on personal details. (Default)
 
@@ -83,3 +146,13 @@ solving the cube. (Handover)
 - 2026-12-27: Buffers, lettering, pair direction and algorithm sheet layout confirmed.
 - 2026-12-27: Adding an algorithm by doing it on the cube requested.
 - 2026-12-27: Mollerz membership side page requested.
+- 2026-12-27: Solving orientation confirmed as white on top and orange in front. It was assumed to be green in front.
+- 2026-12-27: Confirmed: recovered attempts count as correct, "Undone" for a mistake that looks like undoing, no limit on new pairs, and commutators in other words.
+- 2026-12-27: Face Turning Octahedron counts for Mollerz memberships from 2 January 2027, and Clock until the World Championship in July 2027.
+- 2026-12-27: Defaults added for confirming the solving orientation, backups, leaving a page, and the cube and screen between pages.
+- 2026-12-27: After trying the Lab with the real cube: only colours on the picture, and a solving orientation that can be set and is shown from the start. The Lab's picture no longer always has green in front.
+- 2026-12-27: Defaults added for practice, for adding an algorithm, for turns put back before a pair, for offering another orientation, and for incomplete backups and sheets with several algorithms for a pair.
+- 2026-12-27: Confirmed: the app says "solving orientation" or "orientation", not "hold". The CSV export uses it too.
+- 2026-12-27: A 3D render of the live cube, and the colours of a production GAN cube, requested. The vivid colours replace the darkened ones that were chosen for their difference in brightness. Defaults added for following the gyro, Reset and the flat picture.
+- 2026-12-27: The owner said that the algorithms are not private and can be the app's defaults. The rule against full algorithm sheets no longer applies to this set, which is now built in.
+- 2026-12-27: Default added for the 3D cube: a drag ends when it starts to follow a gyro. The sentence on where the colours come from is corrected.

@@ -1,3 +1,5 @@
+/* Pulling down to refresh would disconnect the cube, which stays connected on every page. */
+:root { overscroll-behavior-y: none; }
 :root { font-family: system-ui, sans-serif; color: #111; background: #fff; }
 main { max-width: 32rem; margin: 0 auto; padding: 1.5rem; }
 ul { list-style: none; padding: 0; }

@@ -33,6 +33,17 @@
  * - A still cube keeps sending the same serial. So the fourth snapshot in a row with one
  *   serial is adopted even if that reads as older: the serials went round unnoticed.
  *
+ * Snapshots with serial 0. GAN cubes have a fault: a snapshot sent while the counter is at
+ * 255 says 0. So one that says 0 can include move 0, or end at move 255. Its stickers
+ * decide, and they cannot fit both, because every quarter turn changes the permutation's parity.
+ * - If it is our state after move 255, it counts as 255 and confirms that like any other.
+ * - If we cannot tell yet, as with the first one after connecting or one that overtook its
+ *   moves, both readings are followed, each as its own tracking: see `others`. The result
+ *   shows the one with the fewest breaks, then one in sync, then one that could use the move.
+ *   The first reading that later moves or snapshots prove right replaces the rest.
+ * - So a break is reported only if no reading avoids it. Until one is proven, "synced" can be
+ *   one move off: after a first snapshot that says 0, move 0 is taken to be a new one.
+ *
  * What can still go unnoticed, if the connection stays up and no event comes meanwhile:
  * - After 224 to 255 lost moves, the next event can pass for an old one. "Synced" can then
  *   be wrong until a later event disagrees, or until the fourth snapshot of a still cube.
@@ -49,7 +60,7 @@
  * next snapshot disagrees, so "synced" is weaker and `missedMoves` stays null. Even
  * then the moves themselves are unproven, so `movesBetween` never gives a list.
  */
-import { invertMove } from "../cube/moves";
+import { invertMove, isQuarterTurn, OUTER_MOVES } from "../cube/moves";
 import { applyMove, applyMoves, parseFacelets, statesEqual, type CubeState, type KPuzzle } from "../cube/state";
 import type {
   ConnectionEvent,
@@ -125,6 +136,8 @@ interface Memory {
   readonly confirmed: boolean;
   /** The last snapshot if it read as older than `newest`, and how many in a row had its serial. */
   readonly older: { readonly serial: number; readonly count: number } | null;
+  /** The other ways to read a snapshot that says 0, until it is clear which is right. They have none themselves. */
+  readonly others: readonly Tracking[];
 }
 
 type Held = ReadonlyMap<number, MoveEvent>;
@@ -156,6 +169,8 @@ const TRUSTED_BACK = 32;
 const BELIEVED = 4;
 /** At least this many moves are kept, and at most twice as many. */
 const MOVES_KEPT = 1000;
+/** Only a limit on the work. More than two readings need a second doubtful snapshot before the first is settled. */
+const MOST_READINGS = 4;
 
 /** Never throws: a start state that is not a real cube gives "unknown". */
 export function startTracking(cube: KPuzzle, start?: TrackingStart): Tracking {
@@ -179,6 +194,7 @@ export function startTracking(cube: KPuzzle, start?: TrackingStart): Tracking {
       log: null,
       confirmed: false,
       older: null,
+      others: [],
     },
   };
   if (!start?.startState) return empty;
@@ -186,8 +202,12 @@ export function startTracking(cube: KPuzzle, start?: TrackingStart): Tracking {
   const parsed = parseFacelets(cube, facelets);
   if (!parsed.ok) return { ...empty, reason: "invalid-facelets" };
   const at = deviceSerial === null ? null : deviceSerial & 255;
-  const memory = { ...empty.memory, live: true, at, newest: at, log: at === null ? null : newLog(at) };
-  return update(empty, { state: parsed.state, source, status: "synced", reason: "snapshot" }, memory);
+  const startAt = (at: number | null, others: readonly Tracking[]) => {
+    const memory = { ...empty.memory, live: true, at, newest: at, log: at === null ? null : newLog(at), others };
+    return update(empty, { state: parsed.state, source, status: "synced", reason: "snapshot" }, memory);
+  };
+  // What the cube itself sent as 0 can be 255, here too.
+  return startAt(at, at === 0 && source === "device" ? [startAt(-1, [])] : []);
 }
 
 /** Returns the same object if the event changes nothing. */
@@ -196,10 +216,10 @@ export function track(tracking: Tracking, event: DeviceEvent): Tracking {
     case "connection":
       return onConnection(tracking, event);
     case "move":
-      return onMove(tracking, event);
+      return follow(tracking, event);
     case "facelets":
       // Other sources are software's own reckoning, so they prove nothing.
-      return event.source === "device" ? onSnapshot(tracking, event) : tracking;
+      return event.source === "device" ? follow(tracking, event) : tracking;
     default:
       return tracking;
   }
@@ -255,6 +275,17 @@ export type IncompleteReason =
  * an earlier confirmed point can still say "complete", and that list ends at that point.
  */
 export function movesBetween(first: Tracking, second: Tracking): MovesBetween {
+  // `second` continues one reading of `first`, not always the one that was shown then.
+  const readings = [first, ...first.memory.others.filter(({ state }) => statesEqual(state!, first.state!))];
+  const lists = readings.map((reading) => listBetween(reading, second));
+  return (
+    lists.find(({ status }) => status !== "incomplete") ??
+    lists.find((list) => list.status === "incomplete" && list.reason === "awaiting-moves") ??
+    lists[0]
+  );
+}
+
+function listBetween(first: Tracking, second: Tracking): MovesBetween {
   const incomplete = (reason: IncompleteReason): MovesBetween => ({ status: "incomplete", reason });
   if (first.status !== "synced" || second.status !== "synced") return incomplete("not-synced");
   const { at: from, log: firstLog } = first.memory;
@@ -273,6 +304,87 @@ export function movesBetween(first: Tracking, second: Tracking): MovesBetween {
 function onConnection(t: Tracking, event: ConnectionEvent): Tracking {
   if (t.state) return cutOff(t, "disconnected");
   return cutOff(t, event.status === "connecting" ? t.reason : event.status);
+}
+
+/** Gives the event to every reading, and shows the best one. Mostly there is only one. */
+function follow(t: Tracking, event: MoveEvent | FaceletsEvent): Tracking {
+  const before = [t, ...t.memory.others];
+  let readings = before.flatMap((old) =>
+    (event.type === "move" ? [onMove(old, event)] : readSnapshot(old, event)).map((now) => ({ old, now })),
+  );
+  if (readings.length === 1) return readings[0].now;
+
+  // By a snapshot that agrees, or by the last awaited move if it leads to the snapshot before it.
+  const hasCaughtUp = ({ old, now }: (typeof readings)[number]) =>
+    old.memory.behind !== null && now.memory.behind === null && now.memory.at === old.memory.at && now.discontinuities === old.discontinuities;
+  const proven = readings.filter((reading) => (event.type === "move" ? hasCaughtUp(reading) : agrees(reading.old, event)));
+  // One reading can take a serial for an old one where another sees that many moves were lost.
+  const far = readings.filter(({ old, now }) =>
+    event.type === "move"
+      ? old.memory.live && !now.memory.live
+      : event.deviceSerial !== null && unwrap(event.deviceSerial, old.memory) === null,
+  );
+  if (proven.length > 0) readings = proven;
+  else if (far.length > 0) readings = far;
+  const faults = ({ old, now }: (typeof readings)[number]) => [
+    now.discontinuities,
+    now.status === "synced" ? 0 : 1,
+    event.type === "move" && now.state === old.state ? 1 : 0,
+  ];
+  // Sorting is stable, so of equals the one shown before stays.
+  readings.sort((a, b) => {
+    const [x, y] = [faults(a), faults(b)];
+    return x.map((value, i) => value - y[i]).find((difference) => difference !== 0) ?? 0;
+  });
+  const kept: Tracking[] = [];
+  for (const { now } of readings) {
+    // The move that it lacks can no longer come. If it was really lost, the others will show it.
+    const hopeless = now.memory.dropped > 0 && kept[0]?.status === "synced";
+    if (!hopeless && kept.length < MOST_READINGS && !kept.some((other) => isSame(other, now))) kept.push(now);
+  }
+  if (kept.length === before.length && kept.every((now, i) => now === before[i])) return t;
+  const [best, ...others] = kept.map((now) => (now.memory.others.length > 0 ? update(now, {}, { others: [] }) : now));
+  return others.length > 0 ? update(best, {}, { others }) : best;
+}
+
+/** Whether nothing that happens from now on can tell these two apart. */
+function isSame(a: Tracking, b: Tracking): boolean {
+  if (!a.memory.live || !b.memory.live) return a.memory.live === b.memory.live;
+  const isSettled = ({ memory }: Tracking) => memory.behind === null && memory.held.size === 0;
+  return a.serial === b.serial && isSettled(a) && isSettled(b) && statesEqual(a.state!, b.state!);
+}
+
+/** Usually one result. Two if the snapshot says 0 and it is not clear yet whether that is 255. */
+function readSnapshot(t: Tracking, event: FaceletsEvent): Tracking[] {
+  const asSent = onSnapshot(t, event);
+  if (event.deviceSerial === null || (event.deviceSerial & 255) !== 0) return [asSent];
+  const { cube, at, log } = t.memory;
+  const parsed = parseFacelets(cube, event.facelets);
+  if (!parsed.ok) return [asSent];
+  const oneEarlier = onSnapshot(t, event, 1);
+  const serial = unwrap(event.deviceSerial, t.memory);
+  if (at !== null && serial !== null && serial <= at + 1) {
+    if (agrees(t, event, 1)) return [oneEarlier];
+    // We have the state after move 0, so unless it was adopted as a new start, it is that one or
+    // wrong. But if we do not have the move itself, the snapshot can also be from just before it.
+    const canBeEarlier = serial <= at && stateAt(t, serial - 1) === null && isOneTurnBefore(parsed.state, stateAt(t, serial));
+    if (serial <= at && !canBeEarlier && asSent.memory.log?.numbering === log?.numbering) return [asSent];
+  }
+  return [asSent, oneEarlier];
+}
+
+const isOneTurnBefore = (state: CubeState, next: CubeState | null) =>
+  next !== null && OUTER_MOVES.filter(isQuarterTurn).some((move) => statesEqual(applyMove(state, move), next));
+
+/** Whether the snapshot is a state that we know the cube was in, at its serial or `early` moves before. */
+function agrees(t: Tracking, event: FaceletsEvent, early?: 0 | 1): boolean {
+  const { cube, at } = t.memory;
+  const parsed = parseFacelets(cube, event.facelets);
+  const says = event.deviceSerial === null ? null : unwrap(event.deviceSerial, t.memory);
+  if (!parsed.ok || at === null || says === null) return false;
+  if (early === undefined) return agrees(t, event, 0) || ((says & 255) === 0 && agrees(t, event, 1));
+  const known = says - early <= at ? stateAt(t, says - early) : null;
+  return known !== null && statesEqual(known, parsed.state);
 }
 
 function onMove(t: Tracking, event: MoveEvent): Tracking {
@@ -342,10 +454,12 @@ function catchUp(t: Tracking, behind: Run, serial: number, event: MoveEvent): Tr
   );
 }
 
-function onSnapshot(t: Tracking, { facelets, deviceSerial }: FaceletsEvent): Tracking {
+/** `early` is 1 to read a snapshot that says 0 as 255. */
+function onSnapshot(t: Tracking, { facelets, deviceSerial }: FaceletsEvent, early: 0 | 1 = 0): Tracking {
   const { cube, live, at, newest, held, behind, log } = t.memory;
   const parsed = parseFacelets(cube, facelets);
-  const serial = deviceSerial === null ? null : unwrap(deviceSerial, t.memory);
+  const says = deviceSerial === null ? null : unwrap(deviceSerial, t.memory);
+  const serial = says === null ? null : says - early;
   const readsAsOlder = live && at !== null && serial !== null && serial < at;
   if (!parsed.ok) {
     if (readsAsOlder) return unconfirm(update(t, { snapshotMatched: null }, {}));
@@ -354,11 +468,12 @@ function onSnapshot(t: Tracking, { facelets, deviceSerial }: FaceletsEvent): Tra
   }
   const { state } = parsed;
 
-  const older = serial === null || newest === null || serial >= newest ? null : { serial, count: 1 };
-  if (older && t.memory.older?.serial === serial) older.count += t.memory.older.count;
+  // By what it says, so that both readings of one snapshot count alike.
+  const older = says === null || newest === null || says >= newest ? null : { serial: says, count: 1 };
+  if (older && t.memory.older?.serial === says) older.count += t.memory.older.count;
   if (deviceSerial !== null && (serial === null || (older && older.count >= BELIEVED))) {
     // Too far from what we have for anything held to be joined to it.
-    const fresh = deviceSerial & 255;
+    const fresh = (deviceSerial & 255) - early;
     return adopt(t, state, fresh, { log: newLog(fresh), broke: t.state !== null, matched: null });
   }
 
@@ -369,7 +484,7 @@ function onSnapshot(t: Tracking, { facelets, deviceSerial }: FaceletsEvent): Tra
   if (at === null || serial === null) {
     // No serials to compare, so take it to be of this moment.
     const matched = held.size > 0 ? null : statesEqual(t.state!, state);
-    const fresh = deviceSerial === null ? null : deviceSerial & 255;
+    const fresh = deviceSerial === null ? null : (deviceSerial & 255) - early;
     const broke = !matched || behind !== null;
     return adopt(t, state, fresh, { log: fresh === null ? null : newLog(fresh), broke, matched });
   }
@@ -456,6 +571,7 @@ function cutOff(t: Tracking, reason: SyncReason | null): Tracking {
       log: null,
       confirmed: false,
       older: null,
+      others: [],
     },
   );
 }

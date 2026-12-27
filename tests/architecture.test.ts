@@ -11,11 +11,15 @@ const sources = import.meta.glob<string>("../src/**/*.{ts,tsx}", {
 /** Folder: what its files may import, as other src folders or packages. */
 const allowed: Record<string, string[]> = {
   cube: ["cubing"],
+  algs: ["cubing", "cube"],
   device: ["cube"],
   capture: ["cube", "device"],
-  ui: ["app/types", "capture/types", "device/types", "cube", "checks", "react", "react-dom", "cubing"],
+  training: ["device/types", "device/tracker", "storage/types", "storage/cases", "storage/trainer", "algs", "cube"],
+  storage: ["algs", "cube"],
+  learn: ["device/types", "device/tracker", "training/timing", "algs", "cube"],
+  ui: ["app/types", "app/holdTypes", "app/libraryTypes", "app/practiceTypes", "app/addingTypes", "capture/types", "device/types", "storage/types", "algs/hold", "algs/view", "cube", "checks", "react", "react-dom", "cubing"],
   mollerz: [],
-  app: ["ui", "capture", "device", "cube", "checks", "react", "react-dom", "cubing"],
+  app: ["ui", "capture", "learn", "training", "device", "storage", "algs", "cube", "checks", "react", "react-dom", "cubing"],
 };
 
 /** The only files directly in src/, and what they may import. */
@@ -55,7 +59,25 @@ test("the rules catch the imports they are meant to", () => {
   expect(violations("cube/x.ts", 'import { useState } from "react";')).toHaveLength(1);
   expect(violations("device/types.ts", 'import type { A } from "smartcube-web-bluetooth";')).toHaveLength(1);
   expect(violations("device/bluetooth.ts", 'import { a } from "smartcube-web-bluetooth";')).toEqual([]);
+  expect(violations("algs/x.ts", 'import type { A } from "../device/types";')).toHaveLength(1);
+  expect(violations("algs/x.ts", 'import { loadCube } from "../cube/state";')).toEqual([]);
+  expect(violations("training/x.ts", 'import { track } from "../device/tracker";')).toEqual([]);
+  expect(violations("training/x.ts", 'import { a } from "../device/bluetooth";')).toHaveLength(1);
+  expect(violations("training/x.ts", 'import type { A } from "../storage/types";')).toEqual([]);
+  expect(violations("training/x.ts", 'import { a } from "../storage/database";')).toHaveLength(1);
+  expect(violations("storage/x.ts", 'import { a } from "../training/settings";')).toHaveLength(1);
+  expect(violations("training/x.ts", 'import type { KPuzzle } from "cubing/kpuzzle";')).toHaveLength(1);
+  expect(violations("storage/x.ts", 'import type { A } from "../device/types";')).toHaveLength(1);
+  expect(violations("storage/x.ts", 'import { parseAlg } from "../algs/notation";')).toEqual([]);
+  expect(violations("learn/x.ts", 'import { track } from "../device/tracker";')).toEqual([]);
+  expect(violations("learn/x.ts", 'import { timeMoves } from "../training/timing";')).toEqual([]);
+  expect(violations("learn/x.ts", 'import { step } from "../training/session";')).toHaveLength(1);
+  expect(violations("learn/x.ts", 'import type { A } from "../storage/types";')).toHaveLength(1);
+  expect(violations("learn/x.ts", 'import { a } from "../device/bluetooth";')).toHaveLength(1);
   expect(violations("ui/x.tsx", 'import { a } from "../device/bluetooth";')).toHaveLength(1);
+  expect(violations("ui/x.tsx", 'import { a } from "../algs/view";')).toEqual([]);
+  expect(violations("ui/x.tsx", 'import { a } from "../algs/effect";')).toHaveLength(1);
+  expect(violations("ui/x.tsx", 'import { a } from "../app/hold";')).toHaveLength(1);
   expect(violations("capture/x.ts", 'const a = await import("../ui/x");')).toHaveLength(1);
   expect(violations("device/replay.ts", 'import type { A } from "../capture/types";')).toHaveLength(1);
   expect(violations("capture/replay.ts", 'import type { A } from "../device/types";')).toEqual([]);

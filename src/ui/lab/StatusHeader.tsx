@@ -5,7 +5,7 @@ import { describeStatus, statusInputs, type Awaiting, type Tone } from "./status
 import { CAUSE_TEXT, type Cause } from "./trouble";
 import { useLab } from "./useLab";
 
-const ICONS: Record<Tone, string> = { good: "✓", busy: "…", problem: "!", idle: "○" };
+export const ICONS: Record<Tone, string> = { good: "✓", busy: "…", problem: "!", idle: "○" };
 
 const SYNC_TEXT = { synced: "✓ In sync", lost: "! Out of sync", unknown: "? State not known" } as const;
 
@@ -25,7 +25,7 @@ const ARRIVING_DELAY_MS = 500;
 /** Moves that are still coming take far less than this. */
 export const MISSING_DELAY_MS = 3000;
 
-function useAwaiting(waiting: boolean): Awaiting {
+export function useAwaiting(waiting: boolean): Awaiting {
   const [awaiting, setAwaiting] = useState<Awaiting>(waiting ? "soon" : "moment");
   useEffect(() => {
     if (!waiting) return setAwaiting("moment");

@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { LabController, LabMacPrompt } from "../../app/types";
 import { MessageBar } from "./MessageBar";
+import { useLab } from "./useLab";
 
 /** Follows the GAN MAC address FAQ: https://gist.github.com/afedotov/52057533a8b27a0277598160c384ae71 */
 export function MacHelp({ connecting, deviceName }: { connecting?: boolean; deviceName?: string | null }) {
@@ -18,6 +19,18 @@ export function MacHelp({ connecting, deviceName }: { connecting?: boolean; devi
       <p>If that page does not work on your phone, the free Android app nRF Connect can also scan and show the address.</p>
     </div>
   );
+}
+
+/** What was typed, kept only until it works, so that the next prompt can show it. */
+export function useTypedMac(lab: LabController) {
+  const connected = useLab(lab, (state) => state.connection.status === "connected");
+  const [lastMac, setLastMac] = useState("");
+  if (connected && lastMac) setLastMac("");
+  const forgetMac = useCallback(() => {
+    setLastMac("");
+    lab.actions.forgetMac();
+  }, [lab]);
+  return { lastMac: lastMac || (lab.rememberedMac() ?? ""), setLastMac, forgetMac };
 }
 
 interface MacPromptProps {
@@ -71,7 +84,7 @@ export function MacPrompt({ lab, prompt, lastMac, onTypeMac }: MacPromptProps) {
           </p>
           <p>
             <strong>Do not have it?</strong> Tap Cancel first, find and copy the address, then connect again. The steps are
-            below, and on the Cube screen after you cancel.
+            below, and under “Find your cube's MAC address” after you cancel.
           </p>
         </div>
         <label className="lab-field">

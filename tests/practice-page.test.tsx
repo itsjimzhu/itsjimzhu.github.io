@@ -1,0 +1,343 @@
+// @vitest-environment jsdom
+// The practice screens with their real controller, a made-up cube and pretend time. All synthetic.
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
+import { StrictMode } from "react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { App } from "../src/app/App";
+import { madeUpAlgorithms } from "../src/app/library/preview/madeUp";
+import { addAlgorithm } from "../src/storage/algorithms";
+import { openDatabase } from "../src/storage/database";
+import { listAttempts } from "../src/storage/history";
+import { PracticeScreens } from "../src/ui/practice/PracticeScreens";
+import { countWords, feedbackWords } from "../src/ui/practice/words";
+import { inverseCase } from "../src/training/cases";
+import { cube } from "./lab-kit";
+import { FakeBluetooth } from "./fake-browser";
+import { FAKE_MAC, FakeGanCube } from "./fake-gan-cube";
+import { ALGS, practiceKit, type Kit } from "./practice-kit";
+import { turnsOf, WHITE_GREEN } from "./training-helpers";
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(navigator, "bluetooth");
+});
+
+const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
+const tap = (name: string | RegExp) => fireEvent.click(button(name));
+const last = () => screen.getByRole("status", { name: "Last pair" }).textContent;
+const about = () => screen.getByRole("status", { name: "This pair" }).textContent;
+const letters = () => document.querySelector(".practice-letters")?.textContent;
+
+async function show(options?: Parameters<typeof practiceKit>[0]) {
+  const kit = await practiceKit(options);
+  render(<PracticeScreens practice={kit.practice} lab={kit.lab} leave={() => {}} asking={false} stay={() => {}} leaveAnyway={() => {}} />);
+  return { kit };
+}
+const during = (run: () => Promise<unknown>) => act(async () => void (await run()));
+async function start(kit: Kit) {
+  tap(/^(Connect and start|Start)/);
+  await during(() => kit.pass(600));
+}
+
+describe("setting up", () => {
+  test("shows what will be done and in which hold, and the start button says how many", async () => {
+    const { kit } = await show();
+    expect(screen.getByText("White on top, orange in front")).toBeTruthy();
+    expect(button("Start: 12 pairs").disabled).toBe(false);
+    tap("First letter");
+    expect(button("Choose pairs first").disabled).toBe(true);
+    const { letter } = kit.view.setup.firsts[0];
+    tap(letter);
+    expect(button(letter).getAttribute("aria-pressed")).toBe("true");
+    tap("By hand");
+    tap(kit.view.setup.pairs[0].letters);
+    expect(button("Start: 1 pair")).toBeTruthy();
+    tap("Clear the picked pairs");
+    expect(button("Choose pairs first")).toBeTruthy();
+  });
+
+  test("says that practice goes on until he stops", async () => {
+    const { kit } = await show();
+    expect(document.body.textContent).toContain("Practice goes on until you stop: tap Pause, then Finish.");
+    await start(kit);
+    await during(() => kit.right());
+    expect(screen.getByLabelText("1 right of 1").textContent).toBe("1 of 1right");
+    tap("Pause");
+    expect(document.body.textContent).toContain("Practice goes on until you tap Finish.");
+  });
+
+  test("the hold is changed by colours, and an impossible one cannot be chosen", async () => {
+    const { kit } = await show();
+    const pickColour = (label: string, colour: string) =>
+      fireEvent.click([...screen.getByRole("group", { name: label }).querySelectorAll("button")].find((each) => each.textContent === colour)!);
+    tap("Change");
+    // Nothing starts while it is open, so no colour can look chosen without being used.
+    expect(button("Choose the orientation first").disabled).toBe(true);
+    pickColour("On top", "Orange");
+    expect(screen.getByRole("group", { name: "In front" }).querySelector('[aria-pressed="true"]')).toBeNull();
+    expect(button("Choose the orientation first").disabled).toBe(true);
+    const front = screen.getByRole("group", { name: "In front" }).textContent;
+    expect(front).not.toMatch(/Orange|Red/);
+    await during(async () => (pickColour("In front", "Blue"), kit.saved()));
+    expect(kit.view.setup.hold).toEqual({ top: "L", front: "B" });
+    expect(screen.getByText("Orange on top, blue in front")).toBeTruthy();
+    await start(kit);
+    expect(kit.drill.hold).toEqual({ top: "L", front: "B" });
+  });
+
+  test("without algorithms it sends him to where he can put them in", async () => {
+    await show({ cases: [] });
+    expect(screen.getByRole("link", { name: "Open Algorithms" }).getAttribute("href")).toBe("#algorithms");
+    expect(button("Choose pairs first").disabled).toBe(true);
+  });
+
+  test("nothing on the page offers the simulated cube", async () => {
+    const { kit } = await show({ connect: false });
+    expect(document.body.textContent).not.toMatch(/simulated/i);
+    await start(kit);
+    expect(document.body.textContent).not.toMatch(/simulated/i);
+  });
+});
+
+describe("drilling", () => {
+  test("says in words what he did, with the next pair at once", async () => {
+    const { kit } = await show();
+    await start(kit);
+    const asked = letters();
+    expect(asked).toHaveLength(2);
+    await during(() => kit.right());
+    expect(last()).toMatch(new RegExp(`^${asked} correct\\d+\\.\\d\\d s, after \\d`));
+    expect(letters()).not.toBe(asked);
+    const missed = letters()!;
+    await during(() => kit.wrong());
+    expect(last()).toBe(`You did ${missed[1]}${missed[0]}, not ${missed}That is the inverse.`);
+    expect(button(`Retry ${missed}`).disabled).toBe(false);
+    const wrong = kit.practice.getState().setup.pairs.find((each) => each.letters === missed)!.case;
+    await during(() => kit.undoLast(kit.turnsFor(inverseCase(wrong))));
+    expect(last()).toContain("Undone");
+    expect(screen.getByLabelText("1 right of 2").textContent).toBe("1 of 2right");
+  });
+
+  test("the algorithm on request, then skip, then something that is no pair", async () => {
+    const { kit } = await show();
+    await start(kit);
+    expect(about()).toBe("");
+    const name = kit.asked;
+    tap("Show algorithm");
+    expect(about()).toBe(ALGS.get(name));
+    expect(button("Show algorithm").disabled).toBe(true);
+    const skipped = letters();
+    tap("Skip");
+    expect(last()).toContain(`${skipped} skipped`);
+    await during(() => kit.pass(600));
+    await during(async () => (kit.turn(["F", "R", "B"]), await kit.pass(1200)));
+    expect(about()).toContain(`Not ${letters()} so far. Go on, or tap Retry ${letters()}.`);
+    expect(about()).toContain("white on top, orange in front");
+  });
+
+  test("a turn put back first is not in the time, and it says so", async () => {
+    const { kit } = await show();
+    await start(kit);
+    const [asked, turns] = [letters(), kit.turnsFor(kit.asked)];
+    await during(async () => (kit.turn(["U", "U'"]), await kit.pass(2000), kit.turn(turns), await kit.pass(100)));
+    expect(last()).toBe(`${asked} correct${(((turns.length - 1) * 60) / 1000).toFixed(2)} s, without what you put back`);
+  });
+
+  test("held another way: after three it says so on the drill screen, and the pause screen offers to change it", async () => {
+    const { kit } = await show();
+    await start(kit);
+    for (let i = 0; i < 3; i++) {
+      expect(about()).not.toContain("are right with");
+      await during(async () => (kit.turn(turnsOf(ALGS.get(kit.asked)!, WHITE_GREEN)), await kit.pass(1700)));
+      if (i < 2) await during(async () => (tap(/^Skip/), await kit.pass(600)));
+    }
+    expect(about()).toBe("Your last few pairs are right with white on top, green in front. Tap Pause to change the orientation.");
+    tap("Pause");
+    expect(screen.getByText("White on top, orange in front")).toBeTruthy();
+    await during(async () => (tap("Use white on top, green in front"), await kit.saved(), await kit.pass(600)));
+    expect(letters()).toHaveLength(2);
+    expect(kit.drill.hold).toEqual(WHITE_GREEN);
+  });
+
+  test("after an algorithm that leaves the cube turned, it says to turn it back and how", async () => {
+    const { kit } = await show({ cases: [] });
+    const [[name, text], [other, second]] = [...ALGS];
+    await during(async () => {
+      await addAlgorithm(kit.db, cube, { source: "typed", case: name, text: `${text} y` });
+      await addAlgorithm(kit.db, cube, { source: "typed", case: other, text: `${second} y` });
+      kit.practice.actions.refresh();
+      await kit.saved();
+    });
+    expect(document.body.textContent).toContain("leave the whole cube turned");
+    await start(kit);
+    await during(() => kit.right());
+    expect(about()).toBe("! Turn the cube back: white on top, orange in front.");
+  });
+
+  test("pause, resume, finish, and the pairs to practise again", async () => {
+    const { kit } = await show();
+    await start(kit);
+    const missed = letters();
+    await during(() => kit.wrong());
+    tap("Pause");
+    expect(screen.getByRole("heading", { name: "Paused" })).toBeTruthy();
+    expect(letters()).toBeUndefined();
+    tap("Resume");
+    await during(() => kit.right());
+    tap("Pause");
+    await during(() => kit.pass(600));
+    tap("Finish");
+    await during(() => kit.pass(200));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1 of 2 right");
+    expect(screen.getByText("Everything is saved.")).toBeTruthy();
+    tap(`Practise ${missed} again`);
+    await during(() => kit.pass(100));
+    expect(letters()).toBe(missed);
+  });
+
+  test("a lost connection shows the way back, and the pair returns", async () => {
+    const { kit } = await show();
+    await start(kit);
+    act(() => kit.device.end("lost"));
+    expect(screen.getByRole("status", { name: "Cube status" }).textContent).toContain("Connection lost");
+    expect(letters()).toBeUndefined();
+    tap("Connect cube");
+    await during(() => kit.connected());
+    expect(letters()).toHaveLength(2);
+  });
+
+  test("saving that fails is said while practice goes on", async () => {
+    const { kit } = await show();
+    await start(kit);
+    const put = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
+      throw new DOMException("synthetic", "QuotaExceededError");
+    });
+    await during(async () => (await kit.right(), await kit.saved()));
+    expect(letters()).toHaveLength(2);
+    expect(about()).toContain("1 not saved. Tap Pause");
+    tap("Pause");
+    expect(screen.getByRole("alert", { name: "Saving" }).textContent).toContain("1 attempt not saved. There is no space left");
+    put.mockRestore();
+    await during(async () => (tap("Save again"), await kit.saved()));
+    expect(screen.queryByRole("alert", { name: "Saving" })).toBeNull();
+  });
+});
+
+describe("words", () => {
+  const said = (feedback: object) => feedbackWords({ id: 1, ...feedback } as Parameters<typeof feedbackWords>[0]);
+  test("every kind has its own sign and title", () => {
+    const right = { kind: "correct", letters: "AB", recovered: false, hinted: false, putBack: false, executionMs: 1234, recallMs: null, turned: false };
+    const kinds = [
+      right,
+      { ...right, recovered: true },
+      { kind: "incorrect", letters: "AB", did: "CD", inverse: false },
+      { kind: "skipped", letters: "AB" },
+      { kind: "undone", letters: "AB", maybeMistake: true },
+      { kind: "invalid", letters: "AB", reason: "connection", takenBack: false, count: 1 },
+    ].map(said);
+    expect(new Set(kinds.map(({ sign }) => sign)).size).toBe(kinds.length);
+    expect(kinds.every(({ title }) => title !== "")).toBe(true);
+    expect(said({ kind: "invalid", letters: "AB", reason: "unconfirmed", takenBack: true, count: 1 }).title).toBe("AB does not count after all");
+    expect(said({ kind: "invalid", letters: "AB", reason: "unconfirmed", takenBack: true, count: 3 }).title).toBe("The last 3 do not count");
+  });
+  test("the end says how each kind was counted", () => {
+    const none = { done: 1, right: 1, recovered: 0, turnedBefore: 0, hinted: 0, skipped: 0, notCounted: 0, recallMs: null, executionMs: null, onePair: false, again: [], settling: false };
+    expect(countWords(none)).toEqual([]);
+    expect(countWords({ ...none, recovered: 1, turnedBefore: 5, hinted: 2, skipped: 3, notCounted: 4 })).toHaveLength(5);
+  });
+});
+
+/** The whole app, with the real Bluetooth library and browser clock. */
+describe("in the app", () => {
+  let gan: FakeGanCube;
+  beforeEach(async () => {
+    history.pushState(null, "", "/");
+    localStorage.clear();
+    globalThis.indexedDB = new IDBFactory();
+    const db = await openDatabase();
+    for (const [name, text] of [...madeUpAlgorithms(cube, "UFR")].slice(0, 12)) await addAlgorithm(db, cube, { source: "typed", case: name, text });
+    db.close();
+    vi.useFakeTimers();
+    gan = new FakeGanCube(4, cube, { canListen: false });
+    gan.connectMs = 5;
+    Object.defineProperty(navigator, "bluetooth", { configurable: true, value: Object.assign(new FakeBluetooth(async () => gan.device), { getAvailability: async () => true }) });
+  });
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  test("leaving asks first if attempts could not be saved, also on a reload", async () => {
+    history.replaceState(null, "", "/#practice");
+    render(<StrictMode><App /></StrictMode>);
+    await pass(200);
+    tap("Connect and start: 12 pairs");
+    await pass(100);
+    fireEvent.change(screen.getByRole("textbox", { name: "MAC address" }), { target: { value: FAKE_MAC } });
+    tap("Connect");
+    await pass(2000);
+    const put = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
+      throw new DOMException("synthetic", "QuotaExceededError");
+    });
+    const reload = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(reload()).toBe(false);
+    tap("Skip");
+    await pass(500);
+    expect(reload()).toBe(true);
+    history.back();
+    await pass(500);
+    tap("Home");
+    await pass(100);
+    expect(screen.getByRole("alertdialog").textContent).toContain("Not saved yet: 1");
+    tap("Stay here");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    tap("Home");
+    await pass(100);
+    tap("Leave and lose it");
+    await pass(500);
+    expect(screen.getByRole("link", { name: "Practise 3-style" })).toBeTruthy();
+    expect(reload()).toBe(false);
+    put.mockRestore();
+  });
+
+  test("from home to a saved attempt, then back ends the drill, and back again leads home", async () => {
+    render(<StrictMode><App /></StrictMode>);
+    await pass(100);
+    fireEvent.click(screen.getByRole("link", { name: "Practise 3-style" }));
+    await pass(200);
+    tap("Connect and start: 12 pairs");
+    await pass(100);
+    fireEvent.change(screen.getByRole("textbox", { name: "MAC address" }), { target: { value: FAKE_MAC } });
+    tap("Connect");
+    await pass(2000);
+    const asked = letters()!;
+    const db = await Promise.all([openDatabase(), pass(50)]).then(([opened]) => opened);
+    const [name, text] = [...madeUpAlgorithms(cube, "UFR")].slice(0, 12).find(([each]) => last() !== null && caseLetters(each) === asked)!;
+    // The app's assumed hold.
+    const { readSettings } = await import("../src/storage/settings");
+    const { settings } = await Promise.all([readSettings(db), pass(50)]).then(([read]) => read);
+    for (const move of turnsOf(text, settings.hold)) {
+      act(() => gan.turn(move));
+      await pass(60);
+    }
+    await pass(300);
+    expect(last()).toContain(`${asked} correct`);
+    history.back();
+    await pass(300);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1 of 1 right");
+    expect(location.hash).toBe("#practice");
+    history.back();
+    await pass(2000);
+    expect(screen.getByRole("link", { name: "Practise 3-style" })).toBeTruthy();
+    const attempts = await Promise.all([listAttempts(db), pass(50)]).then(([all]) => all);
+    expect(attempts).toMatchObject([{ case: name, outcome: "correct" }]);
+    db.close();
+  });
+});
+
+const STICKERS = "UBL UBR UFR UFL FUL FUR FDR FDL RUF RUB RDB RDF BUR BUL BDL BDR LUB LUF LDF LDB DFL DFR DBR DBL".split(" ");
+const caseLetters = (name: string) => name.split(">").slice(1).map((each) => String.fromCharCode(65 + STICKERS.indexOf(each))).join("");

@@ -5,46 +5,10 @@ import { CHECK_AFTER_TURN_MS, CHECK_MS, CONFIRM_MS, hasUnsavedRecording, PAUSE_M
 import { MAC_KEY } from "../src/app/macStore";
 import { STATE_REQUEST_TIMEOUT_MS } from "../src/app/types";
 import { readCapture } from "../src/capture/file";
-import type { QuarterTurn } from "../src/cube/moves";
-import { applyMove, solvedState, toFacelets } from "../src/cube/state";
 import { movesBetween } from "../src/device/tracker";
-import type { CubeCommand } from "../src/device/types";
-import { cube, fileOf, INFO, ScriptedCube, settle, setUp } from "./lab-kit";
+import { ANSWER_MS, AnsweringCube, fileOf, INFO, settle, setUp } from "./lab-kit";
 
 const MAC = "AA:BB:CC:DD:EE:01"; // synthetic
-const ANSWER_MS = 40;
-
-/** Has a real state, loses turns when told to, and answers after `ANSWER_MS`. */
-class AnsweringCube extends ScriptedCube {
-  truth = solvedState(cube);
-  serial = 0;
-  answers = true;
-  /** Requests sent and not answered yet, and the most there ever were. */
-  open = 0;
-  mostOpen = 0;
-  get facelets() {
-    return toFacelets(this.truth);
-  }
-  override async send(command: CubeCommand) {
-    this.sent.push(command);
-    if (command === "requestFacelets" && this.answers && this.answer.status === "sent") {
-      this.mostOpen = Math.max(this.mostOpen, ++this.open);
-      this.clock.setTimeout(() => {
-        this.open--;
-        if (this.status === "connected") this.report();
-      }, ANSWER_MS);
-    }
-    return this.answer;
-  }
-  report() {
-    this.emit({ type: "facelets", facelets: this.facelets, source: "device", deviceSerial: this.serial & 255 });
-  }
-  turn(move: QuarterTurn, { lose = false } = {}) {
-    this.truth = applyMove(this.truth, move);
-    this.serial++;
-    if (!lose) this.emit({ type: "move", move, hostMoveMs: this.clock.now(), deviceSerial: this.serial & 255 });
-  }
-}
 
 /** Connected and in sync, with the first answer just in. */
 function start() {

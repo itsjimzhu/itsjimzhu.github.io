@@ -8,7 +8,8 @@
     "test": "vitest run",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "build:lab-preview": "vite build --config vite.lab-preview.config.ts"
+    "build:lab-preview": "vite build --config vite.lab-preview.config.ts",
+    "build:library-preview": "vite build --config vite.library-preview.config.ts"
   },
   "devDependencies": {
     "@testing-library/react": "16.3.3",
@@ -17,6 +18,7 @@
     "@types/react-dom": "19.3.0",
     "@types/web-bluetooth": "0.0.22",
     "@vitejs/plugin-react": "6.4.0",
+    "fake-indexeddb": "6.2.9",
     "jsdom": "31.3.0",
     "typescript": "7.1.2",
     "vite": "8.4.6",

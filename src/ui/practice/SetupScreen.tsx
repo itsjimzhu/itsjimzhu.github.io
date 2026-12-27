@@ -1,0 +1,246 @@
+import { useState } from "react";
+import { SIZES, TIME_LIMITS, type BuiltInHere, type PairChip, type PracticeActions, type PracticeState, type SetupView } from "../../app/practiceTypes";
+import type { LabController } from "../../app/types";
+import { CubeConnection } from "../lab/CubeConnection";
+import { useLab } from "../lab/useLab";
+import { HoldPart } from "./HoldPart";
+import { ChoiceButtons, HomeButton, Unsaved } from "./parts";
+import { many } from "./words";
+
+interface SetupScreenProps {
+  state: PracticeState;
+  actions: PracticeActions;
+  lab: LabController;
+  leave: () => void;
+}
+
+const KINDS = [["corner", "Corners"], ["edge", "Edges"]] as const;
+/** More new pairs than this at once come back too late to learn them. */
+const MANY_NEW = 20;
+const GOES_ON = "Practice goes on until you stop: tap Pause, then Finish.";
+
+export function SetupScreen({ state, actions, lab, leave }: SetupScreenProps) {
+  const { setup, problem, saving } = state;
+  const { choice, pairs, chosen } = setup;
+  const connected = useLab(lab, ({ connection }) => connection.status !== "disconnected");
+  const supported = useLab(lab, ({ bluetoothSupported }) => bluetoothSupported);
+  return (
+    <>
+      <header className="lab-header" data-tone="good">
+        <div className="lab-top">
+          <div className="practice-heading">
+            <h1>Practice</h1>
+            <p>{many(pairs.length, `${choice.kind} pair`)} with an algorithm</p>
+          </div>
+          <HomeButton leave={leave} />
+        </div>
+      </header>
+      <div className="lab-panels">
+        <section className="lab-panel" aria-label="What to practise">
+          {setup.builtIn.putIn > 0 && pairs.length > 0 && <p>The app put in its {setup.builtIn.putIn} built-in algorithms, so you can start at once.</p>}
+          {pairs.length === 0 ? <NoAlgorithms kind={choice.kind} {...setup.builtIn} actions={actions} /> : <Pairs setup={setup} actions={actions} />}
+          <HoldPart key={String(setup.changingHold)} {...setup} otherwise="every pair is judged wrong" actions={actions} problem={problem} />
+          {pairs.length > 0 && <OptionsPart setup={setup} actions={actions} />}
+          <CubeConnection lab={lab} />
+        </section>
+      </div>
+      <footer className="lab-dock">
+        <Unsaved saving={saving} actions={actions} />
+        <ChoiceButtons label="Corners or edges" options={KINDS} value={choice.kind} onChoose={actions.setKind} />
+        <div className="lab-actions">
+          <button type="button" className="lab-primary" disabled={chosen.length === 0 || setup.changingHold || (!connected && !supported)} onClick={() => actions.start()}>
+            {chosen.length === 0 ? "Choose pairs first" : setup.changingHold ? "Choose the orientation first" : `${connected || !supported ? "Start" : "Connect and start"}: ${many(chosen.length, "pair")}`}
+          </button>
+        </div>
+      </footer>
+    </>
+  );
+}
+
+function NoAlgorithms({ kind, problem, otherBuffer, actions }: BuiltInHere & { kind: "corner" | "edge"; actions: PracticeActions }) {
+  const kinds = kind === "corner" ? "corners" : "edges";
+  return (
+    <div className="practice-box">
+      <p>There are no algorithms for {kinds} here.</p>
+      {problem && (
+        <>
+          <p className="lab-warn" role="alert">
+            ! {problem}
+          </p>
+          <button type="button" onClick={() => actions.refresh()}>
+            Try again
+          </button>
+        </>
+      )}
+      {otherBuffer ? (
+        <p>
+          The built-in ones are for the buffer {otherBuffer.for}, and yours is {otherBuffer.buffer}. Under Algorithms you can add or import your own, or change the buffer.
+        </p>
+      ) : (
+        <p>Under Algorithms you can put in the built-in ones, or add or import your own.</p>
+      )}
+      <a className="practice-link" href="#algorithms">
+        Open Algorithms
+      </a>
+    </div>
+  );
+}
+
+function Pairs({ setup, actions }: { setup: SetupView; actions: PracticeActions }) {
+  const { choice, pairs, missed, timed, chosen, only, matching, fresh, turned, without } = setup;
+  const { which, size } = choice;
+  const options = [
+    ["all", "All"],
+    ["letters", "First letter"],
+    ["picked", "By hand"],
+    ...(missed || which === "missed" ? ([["missed", `Missed: ${missed ?? "…"}`]] as const) : []),
+    ...(timed || which === "slowest" ? ([["slowest", "Slowest"]] as const) : []),
+  ] as const;
+  if (only) {
+    return (
+      <>
+        <h2>Only {only.letters}</h2>
+        <div className="practice-box">
+          <p>{GOES_ON}</p>
+          <p>Your own choice of pairs is kept for next time.</p>
+          <div className="lab-actions">
+            <button type="button" onClick={() => actions.chooseOwn()}>
+              Back to my own choice
+            </button>
+          </div>
+        </div>
+        <LeavesTurned turned={turned} />
+      </>
+    );
+  }
+  return (
+    <>
+      <h2>Which pairs</h2>
+      <ChoiceButtons label="Which pairs" options={options} value={which} onChoose={actions.setWhich} />
+      {which === "letters" && <Letters setup={setup} actions={actions} />}
+      {which === "picked" && <ByHand setup={setup} pairs={pairs} actions={actions} />}
+      {which === "missed" && missed === 0 && <p>No pair was missed in its last few attempts.</p>}
+      {which === "slowest" && timed === 0 && <p>No pair has a time yet.</p>}
+      {which !== "picked" && (
+        <>
+          <h3>How many at a time</h3>
+          <ChoiceButtons
+            label="How many at a time"
+            options={SIZES.filter((each) => each !== null || which !== "slowest").map((each) => [each, each === null ? "No limit" : String(each)] as const)}
+            value={size === null && which === "slowest" ? 20 : size}
+            onChoose={actions.setSize}
+          />
+        </>
+      )}
+      {which !== "picked" && size !== null && matching > chosen.length && (which === "all" || which === "letters") && (
+        <p className="lab-small">First the ones you have not got right yet, then those you did longest ago.</p>
+      )}
+      {fresh > MANY_NEW && <p className="lab-warn">! {fresh} of these are new to you. Take 10 to 20 at a time: in a long list, a missed pair comes back late.</p>}
+      {chosen.length > 0 && (
+        <div className="practice-box">
+          <p>
+            <strong>{many(chosen.length, "pair")}</strong>
+            {fresh > 0 && `, ${fresh} not got right yet`}
+          </p>
+          <p className="practice-list">{chosen.slice(0, 60).map(({ letters }) => letters).join("  ")}{chosen.length > 60 && " …"}</p>
+          <p>{GOES_ON}</p>
+        </div>
+      )}
+      <LeavesTurned turned={turned} />
+      {without > 0 && <p className="lab-small">{many(without, "pair")} without an algorithm cannot be chosen.</p>}
+    </>
+  );
+}
+
+function LeavesTurned({ turned }: { turned: readonly string[] }) {
+  if (turned.length === 0) return null;
+  return (
+    <p className="lab-warn">
+      ! {turned.length > 8 ? `${turned.length} of these algorithms leave` : `The ${turned.length === 1 ? "algorithm" : "algorithms"} for ${turned.join(", ")} ${turned.length === 1 ? "leaves" : "leave"}`} the
+      whole cube turned. Turn it back afterwards, or the next pair is judged wrong.
+    </p>
+  );
+}
+
+function Letters({ setup, actions }: { setup: SetupView; actions: PracticeActions }) {
+  const { firsts, choice } = setup;
+  const chosen = choice.letters[choice.kind];
+  return (
+    <div className="practice-grid" role="group" aria-label="First letters">
+      {firsts.map(({ sticker, letter }) => (
+        <button key={sticker} type="button" aria-pressed={chosen.includes(sticker)} onClick={() => actions.toggleLetter(sticker)}>
+          {letter}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** First the letter, then its pairs, because hundreds at once are too many to look through. */
+function ByHand({ setup, pairs, actions }: { setup: SetupView; pairs: readonly PairChip[]; actions: PracticeActions }) {
+  const { firsts, choice } = setup;
+  const [open, setOpen] = useState<string | null>(null);
+  const first = firsts.find(({ sticker }) => sticker === open) ?? firsts[0];
+  const picked = new Set(choice.picked[choice.kind]);
+  const count = (sticker: string) => pairs.filter((each) => each.first === sticker && picked.has(each.case)).length;
+  return (
+    <>
+      <h3>First letter</h3>
+      <div className="practice-grid" role="group" aria-label="Open a first letter">
+        {firsts.map(({ sticker, letter }) => (
+          <button key={sticker} type="button" aria-current={sticker === first.sticker ? "true" : undefined} aria-label={`${letter}, ${count(sticker)} picked`} onClick={() => setOpen(sticker)}>
+            {letter}
+            {count(sticker) > 0 && <small>{count(sticker)}</small>}
+          </button>
+        ))}
+      </div>
+      <h3>Pairs with {first.letter}</h3>
+      <div className="practice-grid" role="group" aria-label={`Pairs with ${first.letter}`}>
+        {pairs.filter((each) => each.first === first.sticker).map((each) => (
+          <button key={each.case} type="button" aria-pressed={picked.has(each.case)} onClick={() => actions.togglePair(each.case)}>
+            {each.letters}
+          </button>
+        ))}
+      </div>
+      {picked.size > 0 && (
+        <button type="button" className="practice-small" onClick={() => actions.clearPicked()}>
+          Clear the picked pairs
+        </button>
+      )}
+    </>
+  );
+}
+
+function OptionsPart({ setup, actions }: { setup: SetupView; actions: PracticeActions }) {
+  const { patience, timeLimitS, besideInverse } = setup.options;
+  return (
+    <details className="lab-details">
+      <summary>More settings</summary>
+      <div className="practice-options">
+        <h3>If you stop inside an algorithm, wait</h3>
+        <ChoiceButtons
+          label="Wait before judging"
+          options={[["short", "0.7 s"], ["medium", "1 s"], ["long", "1.5 s"]] as const}
+          value={patience}
+          onChoose={(value) => actions.setOptions({ patience: value })}
+        />
+        <p className="lab-small">Choose longer if the app says that you did another pair before you had finished.</p>
+        <h3>Time limit for each pair</h3>
+        <ChoiceButtons
+          label="Time limit"
+          options={TIME_LIMITS.map((each) => [each, each === null ? "None" : `${each} s`] as const)}
+          value={timeLimitS}
+          onChoose={(value) => actions.setOptions({ timeLimitS: value })}
+        />
+        <h3>Each pair with its inverse</h3>
+        <ChoiceButtons
+          label="With its inverse"
+          options={[[false, "No"], [true, "Yes"]] as const}
+          value={besideInverse}
+          onChoose={(value) => actions.setOptions({ besideInverse: value })}
+        />
+        <p className="lab-small">After AB comes BA, also if you did not choose it.</p>
+      </div>
+    </details>
+  );
+}

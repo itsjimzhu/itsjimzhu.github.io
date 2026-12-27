@@ -1,3 +1,5 @@
+import type { Hold } from "../../algs/hold";
+import { turnAsHeld } from "../../algs/view";
 import type { DeviceEvent } from "../../device/types";
 
 /** 75000 becomes "1:15". */
@@ -24,8 +26,8 @@ const SOURCE = {
   unknown: "State, source not known",
 } as const;
 
-/** One line for the event log. */
-export function describeEvent(event: DeviceEvent): string {
+/** One line for the event log. A turn is named as it is in the hold. */
+export function describeEvent(event: DeviceEvent, hold: Hold): string {
   switch (event.type) {
     case "connection":
       if (event.status === "disconnected") return event.reason ? ENDED[event.reason] : "Disconnected";
@@ -33,7 +35,7 @@ export function describeEvent(event: DeviceEvent): string {
     case "info":
       return "Cube details updated";
     case "move":
-      return `Move ${event.move}${event.hostMoveMs === null ? " (recovered late)" : ""}`;
+      return `Move ${turnAsHeld(event.move, hold)}${event.hostMoveMs === null ? " (recovered late)" : ""}`;
     case "facelets":
       return SOURCE[event.source];
     case "battery":
