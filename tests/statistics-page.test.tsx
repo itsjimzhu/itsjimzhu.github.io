@@ -69,7 +69,7 @@ test("a solve opens with its scramble and pairs, back closes it, and it is delet
   expect(within(opened).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["VT", "–", ((turns.length - 1) / 10).toFixed(2)]);
   history.back();
   await waitFor(() => expect(screen.queryByRole("region", { name: "Solve" })).toBeNull());
-  expect(location.hash).toBe("#statistics");
+  await waitFor(() => expect(location.hash).toBe("#statistics"));
 
   tap(/^30.00/);
   tap("Delete");
@@ -100,5 +100,5 @@ test("the pairs in three orders, and a pair's own page and back", async () => {
   await screen.findByRole("heading", { name: "Pair LO" });
   history.back();
   await waitFor(() => expect(screen.queryByRole("heading", { name: "Pair LO" })).toBeNull());
-  expect([location.hash, rows()]).toEqual(["#statistics", ["LO"]]);
+  await waitFor(() => expect([location.hash, rows()]).toEqual(["#statistics", ["LO"]]));
 });
