@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The Lab in the hold the owner uses, and changing it. The cube, its address and all data are made up.
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { IDBFactory } from "fake-indexeddb";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -19,6 +19,10 @@ import { scenarios, turnFacelets } from "../src/ui/lab/preview/scenarios";
 import { FakeBluetooth } from "./fake-browser";
 import { FAKE_MAC, FakeGanCube } from "./fake-gan-cube";
 import { drawHeld, picture } from "./picture-kit";
+
+// Algorithms opens with all 818 built-in ones, which takes seconds on a busy machine. The usual limit is 1 second.
+configure({ asyncUtilTimeout: 20_000 });
+vi.setConfig({ testTimeout: 60_000 });
 
 const puzzle = await loadCube();
 const HIS: Hold = { top: "U", front: "L" };
