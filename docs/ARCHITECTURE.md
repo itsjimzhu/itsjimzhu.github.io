@@ -13,6 +13,7 @@ A static web app: everything runs in the browser. Requirements are in [SPEC.md](
 | `src/training/` | The trainer's logic: choosing cases, judging attempts, timing them, and when each pair comes back | `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, `types.ts`, `cases.ts`, `order.ts` and `trainer.ts` in `storage`, and `ts-fsrs/models/fsrs-6` |
 | `src/storage/` | Saved settings, algorithms, sessions and attempts, the built-in algorithms, sheet import, and export files | `algs`, `cube` |
 | `src/learn/` | The logic for adding an algorithm by doing it on the cube | `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, and `timing.ts` in `training` |
+| `src/solves/` | The logic of timed solves: scrambles, following one, timing, and the pairs that were done | `cubing`, `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, and `timing.ts` in `training` |
 | `src/ui/` | React screens, one folder per area, with their own styles | `react`, `react-dom`, `cubing`, `cube`, `src/checks.ts`, the contracts below, `hold.ts` and `view.ts` in `algs`, and `storage/types.ts` for the algorithm screens |
 | `src/app/` | The controller and `App.tsx`, which join the others together | everything above |
 | `src/mollerz/` | The Mollerz memberships page: its data, code and styles | nothing |
@@ -261,6 +262,16 @@ What the screens take care of. Keep it so:
 - Turns are shown by place, for the hold, and called what the cube reported. They are saved by colour.
 - "Practise" makes the pair the hand-picked choice of the practice page, in place of the pairs picked before.
 - Done stays where it is in every phase. It is where Start was, so a quick second tap is dropped by the double-tap guard.
+
+## Timed solves
+
+`src/solves/` is logic only. The files say how to use them.
+
+- `scramble.ts` picks a random target and gets a scramble to it from the cube's present state. The solver of `cubing` is loaded by the first `makeScramble`, and runs in a worker. Keep it out of the first load: never import `cubing/search` anywhere else. It needs `modulePreload` as it is in `vite.config.ts`, or it fails in the built app only: the tests do not show that.
+- `solve.ts` is the state machine of one solve. When its `scrambleFrom` becomes another state, make a scramble from there and pass it in. Turns before the memo go back to scrambling.
+- The memo is timed by the host's clock, because only that knows when it started. The solve is timed by the cube's.
+- `pairs.ts` works out the pairs afterwards, from a start state and turns with times, so also from a saved solve. A pair is not always the first 3-cycle that the turns pass through: its top says why.
+- Turns are by colour. Show them with `src/algs/view.ts`.
 
 ## Dependencies
 
