@@ -109,6 +109,8 @@ export class AnsweringCube extends ScriptedCube {
   truth = solvedState(cube);
   serial = 0;
   answers = true;
+  /** Whether it has the fault of GAN cubes: a state sent at turn 255 says 0. */
+  faultyAt255 = false;
   /** Requests sent and not answered yet, and the most there ever were. */
   open = 0;
   mostOpen = 0;
@@ -127,7 +129,8 @@ export class AnsweringCube extends ScriptedCube {
     return this.answer;
   }
   report() {
-    this.emit({ type: "facelets", facelets: this.facelets, source: "device", deviceSerial: this.serial & 255 });
+    const serial = this.serial & 255;
+    this.emit({ type: "facelets", facelets: this.facelets, source: "device", deviceSerial: this.faultyAt255 && serial === 255 ? 0 : serial });
   }
   turn(move: QuarterTurn, { lose = false } = {}) {
     this.truth = applyMove(this.truth, move);

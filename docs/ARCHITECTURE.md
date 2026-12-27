@@ -72,6 +72,11 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 
 - Devices report only what they observe. `src/device/tracker.ts` is the one place that works out the cube's state and whether it is in sync.
 - To save the moves done between two points, use `movesBetween` in `src/device/tracker.ts`. Never collect move events yourself: they can be late, repeated or missing. Save only a "complete" list, which needs a fresh snapshot at both points.
+- GAN cubes have a fault: the state they send while the turn counter is at 255 says 0. The turns are numbered correctly. The devices pass it on unchanged, and the tracker puts it right:
+  - It compares the stickers. If they are our state after turn 255, the state counts as 255 and confirms it. The two can never look the same, because every quarter turn changes the parity.
+  - If it cannot tell yet, as with the first state after connecting, it follows both readings until later turns or states prove one, and reports a break only if both have one. `movesBetween` works from such a point too.
+  - If that first state says 0 and turn 0 follows, the turn counts as new. If the state included it after all, the cube looks one turn off until the next states show it, without a break.
+  - The simulated cube imitates the fault with `faultyAt255`.
 - The controller runs the tracker, one per device object. It gives the recorder the start and end states, so the recorder does not track.
 - While connected and not in sync, the controller asks the cube for a snapshot. After the page was hidden or asleep for long, it tells the tracker with `afterPause`, then asks.
 - It also asks while in sync, because a lost turn shows only in the next event: 1 second after the last turn, and otherwise 5 seconds after the last snapshot, whoever asked for that. If there is no answer in 3 seconds it asks once more. If that fails too, `cube.request` is "unanswered", the screens stop saying "in sync", and it asks every 5 seconds after that. It does not do so in a replay or while the page is hidden.

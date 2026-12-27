@@ -632,6 +632,213 @@ describe("many moves lost in a row with no event", () => {
   });
 });
 
+/** GAN cubes send the state after move 255 with serial 0. The moves themselves are numbered correctly. */
+describe("a snapshot from move 255 that says 0", () => {
+  const S = after("R");
+  /** What the cube sends after move 255 and then these. */
+  const sent = (serial: number, ...moves: QuarterTurn[]) => snapshot(serial, after("R", ...moves));
+  const at254 = solvedAt(254);
+  const fine = { status: "synced", discontinuities: 0 } as const;
+
+  /** Runs the events, and checks that it is in sync without a break after every one. */
+  function smooth(tracking: Tracking, ...events: DeviceEvent[]): Tracking {
+    return events.reduce((before, event) => {
+      const now = track(before, event);
+      expect(now).toMatchObject(fine);
+      return now;
+    }, tracking);
+  }
+
+  test("confirms our state, also several times in a row, and the next moves follow", () => {
+    const end = smooth(at254, move(255, "R"), sent(0));
+    check(end, S, { ...fine, serial: 255, source: "device", missedMoves: 0, snapshotMatched: true });
+    expect(movesBetween(at254, end)).toMatchObject({ status: "complete", moves: [{ move: "R" }] });
+    const paused = smooth(end, sent(0), sent(0), sent(0), sent(0), sent(0));
+    check(paused, S, { serial: 255, snapshotMatched: true });
+    const later = smooth(paused, move(0, "U"), sent(0, "U"), move(1, "F"), sent(1, "U", "F"));
+    check(later, after("R", "U", "F"), { serial: 1, snapshotMatched: true, missedMoves: 0 });
+    for (const point of [end, paused]) {
+      expect(movesBetween(point, later)).toMatchObject({ status: "complete", moves: [{ move: "U" }, { move: "F" }] });
+    }
+  });
+
+  test("can come before move 255, and before the one before it", () => {
+    for (const [first, turns] of [[solvedAt(254), []], [solvedAt(253), ["B"]]] as [Tracking, QuarterTurn[]][]) {
+      const moves = [...turns, "R" as const];
+      const states = (...more: QuarterTurn[]) => after(...moves, ...more);
+      const early = smooth(first, snapshot(0, states()), snapshot(0, states()));
+      const arrived = smooth(early, ...moves.map((turn, i) => move(256 - moves.length + i, turn)));
+      check(arrived, states(), { serial: 255, missedMoves: 0, snapshotMatched: true });
+      const end = smooth(arrived, move(0, "U"), snapshot(0, states("U")));
+      expect(movesBetween(first, end)).toMatchObject({ status: "complete", moves: [...moves, "U"].map((move) => ({ move })) });
+      expect(movesBetween(early, end)).toMatchObject({ status: "complete", moves: [{ move: "U" }] });
+      // Moves 0 and 255 in the wrong order.
+      if (turns.length === 0) check(run(early, move(0, "U"), move(255, "R"), snapshot(0, states("U"))), states("U"), { status: "synced", serial: 0 });
+    }
+  });
+
+  test("can come late, after move 0 or more", () => {
+    const end = smooth(at254, move(255, "R"), move(0, "U"), sent(0), move(1, "F"), sent(0));
+    check(end, after("R", "U", "F"), { serial: 1 });
+    expect(movesBetween(at254, end).status).toBe("unconfirmed");
+    expect(movesBetween(at254, smooth(end, sent(1, "U", "F")))).toMatchObject({ status: "complete", moves: { length: 3 } });
+  });
+
+  test("can be the first one after connecting: move 0 is a new one", () => {
+    const connected = track(startTracking(cube), connection("connected"));
+    for (const again of [[], [sent(0), sent(0)]]) {
+      const first = smooth(connected, sent(0), ...again);
+      const moved = smooth(first, move(0, "U"));
+      check(moved, after("R", "U"), { serial: 0, missedMoves: 0 });
+      // An old one now changes nothing.
+      const end = smooth(moved, sent(0), move(1, "F"), sent(1, "U", "F"));
+      check(end, after("R", "U", "F"), { serial: 1, snapshotMatched: true });
+      expect(movesBetween(first, end)).toMatchObject({ status: "complete", moves: [{ move: "U" }, { move: "F" }] });
+    }
+  });
+
+  test("can be the first one after reconnecting or a pause", () => {
+    const before = run(solvedAt(100), move(101, "L"));
+    for (const cut of [run(before, connection("disconnected", "lost"), connection("connected")), afterPause(before)]) {
+      const first = track(cut, sent(0));
+      check(first, S, { status: "synced", discontinuities: 1 });
+      const end = run(first, move(0, "U"), sent(0, "U"));
+      check(end, after("R", "U"), { status: "synced", discontinuities: 1, snapshotMatched: true });
+      expect(movesBetween(first, end)).toMatchObject({ status: "complete", moves: [{ move: "U" }] });
+    }
+  });
+
+  test("can be the start of a recording", () => {
+    const startState = { facelets: toFacelets(S), source: "device", deviceSerial: 0 } as const;
+    const start = startTracking(cube, { startState, device: null });
+    check(smooth(start, move(0, "U"), sent(0, "U")), after("R", "U"), { serial: 0, snapshotMatched: true });
+    check(smooth(start, move(1, "F"), sent(1, "F")), after("R", "F"), { serial: 1, snapshotMatched: true });
+    // Our own reckoning is numbered correctly.
+    const reckoned = startTracking(cube, { startState: { ...startState, source: "accumulated" }, device: null });
+    check(smooth(reckoned, move(0, "U")), S, { serial: 0 });
+  });
+
+  test("is not every one that says 0: a right one works before and after move 0", () => {
+    const at255 = smooth(at254, move(255, "R"), sent(0));
+    const usual = smooth(at255, move(0, "U"), sent(0, "U"));
+    check(usual, after("R", "U"), { serial: 0, source: "device", snapshotMatched: true });
+    const early = smooth(at255, sent(0, "U"));
+    check(early, after("R", "U"), { serial: 0, missedMoves: 1, snapshotMatched: null });
+    expect(movesBetween(at254, early)).toEqual({ status: "incomplete", reason: "awaiting-moves" });
+    const both = smooth(early, move(0, "U"));
+    check(both, after("R", "U"), { serial: 0, missedMoves: 0, snapshotMatched: true });
+    expect(movesBetween(at254, both)).toMatchObject({ status: "complete", moves: { length: 2 } });
+    // Before move 255 too.
+    const first = smooth(at254, sent(0, "U"), move(255, "R"), move(0, "U"));
+    check(first, after("R", "U"), { serial: 0, missedMoves: 0, snapshotMatched: true });
+    // As the first one, with no move 0 to come, or with a late one that it includes.
+    const connected = track(startTracking(cube), connection("connected"));
+    check(smooth(connected, sent(0), move(1, "F"), sent(1, "F")), after("R", "F"), { serial: 1, snapshotMatched: true });
+    check(smooth(connected, sent(0, "U"), move(0, "U"), move(1, "F"), sent(1, "U", "F")), after("R", "U", "F"), { serial: 1 });
+  });
+
+  test("does not hide that move 0 was lost", () => {
+    const at255 = smooth(at254, move(255, "R"), sent(0));
+    // The state after it shows that it is missing, and it never comes.
+    const early = track(at255, sent(0, "U"));
+    expect(early.missedMoves).toBe(1);
+    expect(track(early, move(1, "F")).discontinuities).toBe(1);
+    // A later move shows it.
+    const gap = track(at255, move(1, "F"));
+    check(gap, S, { status: "lost", reason: "missing-moves", missedMoves: 1 });
+    check(track(gap, sent(1, "U", "F")), after("R", "U", "F"), { status: "synced", discontinuities: 1 });
+    // After connecting there is nothing to tell by until the next state.
+    const first = run(startTracking(cube), connection("connected"), sent(0));
+    const end = run(first, move(1, "F"), sent(1, "U", "F"));
+    check(end, after("R", "U", "F"), { status: "synced", discontinuities: 1 });
+    expect(movesBetween(first, end).status).toBe("incomplete");
+  });
+
+  test("does not hide that move 255 was lost", () => {
+    const end = run(at254, sent(0), move(0, "U"), sent(0, "U"), move(1, "F"));
+    check(end, after("R", "U", "F"), { status: "synced", serial: 1 });
+    expect(end.discontinuities).toBeGreaterThan(0);
+    expect(movesBetween(at254, end).status).toBe("incomplete");
+  });
+
+  test("does not hide a real mismatch at 255", () => {
+    const wrong = after("L", "D", "B");
+    const at255 = smooth(at254, move(255, "R"));
+    const claimed = track(at255, snapshot(0, wrong));
+    // It can still be the state after move 0, so nothing is confirmed until that comes.
+    expect(claimed).toMatchObject({ missedMoves: 1, snapshotMatched: null });
+    expect(movesBetween(at254, claimed)).toEqual({ status: "incomplete", reason: "awaiting-moves" });
+    const next = track(claimed, move(0, "U"));
+    expect(next.discontinuities).toBe(1);
+    expect(movesBetween(at254, next).status).toBe("incomplete");
+    // It goes on from what the cube says, without counting it twice.
+    const truth = applyMove(wrong, "U");
+    check(track(next, snapshot(0, truth)), truth, { status: "synced", discontinuities: 1 });
+    // One that is wrong at 0, too.
+    const at0 = smooth(at255, sent(0), move(0, "U"), sent(0, "U"));
+    check(track(at0, snapshot(0, wrong)), wrong, { status: "synced", reason: "snapshot-mismatch", discontinuities: 1 });
+  });
+
+  test("random runs across the wrap: no break unless a cube without the fault has one, and none is hidden", () => {
+    const totals = { runs: 0, at255: 0, broken: 0, unbroken: 0, complete: 0 };
+    for (let seed = 1; seed <= 1500; seed++) {
+      const next = random(seed);
+      const chance = (p: number) => next() < p;
+      const below = (n: number) => Math.floor(next() * n);
+      // A third without trouble, a third with late events and a third with lost turns as well.
+      const late = seed % 3 === 0 ? 0 : 0.25;
+      const lost = seed % 3 === 2 ? 0.08 : 0;
+      let serial = 244 + below(14);
+      let truth = solved;
+      const turns: QuarterTurn[] = [];
+      let pending: { event: DeviceEvent; delay: number }[] = [];
+      let faulty = track(startTracking(cube), connection("connected"));
+      let right = faulty;
+      let first: { point: Tracking; made: number } | null = null;
+      const deliver = (event: DeviceEvent) => {
+        const isAt255 = event.type === "facelets" && event.deviceSerial === 255;
+        if (isAt255) totals.at255++;
+        right = track(right, event);
+        faulty = track(faulty, isAt255 ? { ...event, deviceSerial: 0 } : event);
+        if (!late) expect(faulty, `seed ${seed}`).toMatchObject(fine);
+      };
+      const turn = () => {
+        const made = TURNS[below(TURNS.length)];
+        truth = applyMove(truth, made);
+        turns.push(made);
+        return move(++serial, made);
+      };
+      deliver(snapshot(serial, truth));
+      for (let step = 8 + below(40); step > 0; step--) {
+        for (const item of pending) item.delay--;
+        for (const { event } of pending.filter(({ delay }) => delay <= 0)) deliver(event);
+        pending = pending.filter(({ delay }) => delay > 0);
+        const event = chance(0.6) ? turn() : snapshot(serial, truth);
+        if (event.type === "move" && chance(lost)) continue;
+        if (chance(late)) pending.push({ event, delay: 1 + below(4) });
+        else deliver(event);
+        if (!first && event.type === "facelets" && faulty.source === "device" && pending.length === 0) first = { point: faulty, made: turns.length };
+      }
+      for (const { event } of pending) deliver(event);
+      for (let i = 0; i < 2; i++) {
+        deliver(turn());
+        deliver(snapshot(serial, truth));
+      }
+
+      totals.runs++;
+      check(faulty, truth, { status: "synced", serial: serial & 255 });
+      expect(faulty.discontinuities > 0, `seed ${seed}`).toBe(right.discontinuities > 0);
+      expect(faulty.discontinuities, `seed ${seed}`).toBeLessThanOrEqual(right.discontinuities);
+      totals[faulty.discontinuities > 0 ? "broken" : "unbroken"]++;
+      const list = first && movesBetween(first.point, faulty);
+      if (list?.status !== "complete") continue;
+      totals.complete++;
+      expect(list.moves.map(({ move }) => move)).toEqual(turns.slice(first!.made));
+    }
+    for (const [name, count] of Object.entries(totals)) expect(count, name).toBeGreaterThan(300);
+  }, 60_000);
+});
+
 test("other events change nothing, and no event changes the tracking it is given", () => {
   const tracking = run(solvedAt(10), move(12, "U"));
   const before = JSON.stringify({ ...tracking, memory: { ...tracking.memory, cube: null, held: [...tracking.memory.held] } });
