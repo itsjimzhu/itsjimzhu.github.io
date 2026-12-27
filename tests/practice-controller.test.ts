@@ -616,6 +616,21 @@ describe("the cube is held in another way than the app thinks", () => {
     }
   });
 
+  test("also in a hold with the same piece in the buffer, where each is called another pair", async () => {
+    // The cube turned about its buffer corner.
+    for (const hold of [{ top: "L", front: "F" }, { top: "F", front: "U" }] as const) {
+      const kit = await drilling();
+      for (let i = 0; i < 3; i++) {
+        expect(kit.drill.otherHold).toBeNull();
+        await kit.pass(600);
+        kit.turn(turnsOf(ALGS.get(kit.asked)!, hold));
+        await kit.pass(1300);
+        expect(kit.feedback()).toMatchObject({ kind: "incorrect", did: expect.any(String) });
+      }
+      expect(kit.drill.otherHold).toEqual(hold);
+    }
+  });
+
   test("if it cannot be saved, he is told, and the round goes on", async () => {
     const kit = await drilling();
     for (let i = 0; i < 3; i++) await misheld(kit);

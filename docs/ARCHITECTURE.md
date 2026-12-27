@@ -43,7 +43,7 @@ Read the comments in these files before building against them. Changing one affe
 `App.tsx` owns what the pages share, in `src/app/shared.ts`: one controller with its cube, and one open database. Each is made when a page first needs it, and closed with the app. `src/app/page.ts` is the contract for a page.
 
 - `src/app/pages.ts` decides which page is shown: home, `#lab`, `#practice`, `#algorithms` or `#add`. Home is always the history entry before a page, also for a bookmark or an address typed while the app is open, so that the back gesture leads there and can be stopped. Do not call `history` anywhere else.
-- To go from one page to another, use `goTo`. It replaces the page's history entry, so back still leads home. It can put a detail in the address, such as `#add/UFR-UBL-FDR`.
+- To go from one page to another, use `goTo`. It replaces the page's history entry, so back still leads home. It can put a detail in the address, such as `#add/UFR-UBL-FDR` or `#practice/UFR-UBL-FDR`.
 - To ask before a page is left, or to close what is open first, give `beforeLeave` a check. The app closes the address prompt by itself.
 - `NeedsCube` and `NeedsDatabase` give a page its parts, or say why it cannot have them. If the browser closes the database, `NeedsDatabase` replaces the page with a request to reload. The Lab does not use it, because it must work without saved data.
 - When a page is left, `leavePage()` on the controller keeps a connected Bluetooth cube and drops the rest: a recording, a replay, the simulated cube, an attempt to connect, and a forgotten pause of the checks. So a replay or simulated cube never reaches another page, and a recording is never open outside the Lab.
@@ -125,6 +125,9 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 - Closing the page stops the trainer, but the drill follows the cube until its last attempts are settled, a few seconds at most, and then lets go of everything.
 - A session is saved with its first attempt, so one without attempts leaves nothing. Attempts that cannot be saved wait in memory, and every later one tries again.
 - The last choice is in `localStorage`, because it is about this browser. The hold is an ordinary setting.
+- A pair in the address, such as `#practice/UFR-UBL-FDR`, is offered once in place of that choice, and does not change it.
+- Turns put back before a pair go to the attempt's `leadIn`, so `moves` and both times begin with the pair. A `leadIn` that is not empty marks such an attempt, and keeps its recall out of the middle.
+- `src/training/holds.ts` looks for another hold in which the latest wrong attempts are right. The drill only shows it. Taking it saves the setting and starts a new round, because a session has one hold.
 - The parts of the drill screen have fixed heights, so that the letters never move. Keep it so: a message that needs more room belongs on another screen.
 - The simulated cube never reaches this page: see `leavePage`. If development uses one here, its session is saved as "simulated".
 
@@ -146,6 +149,7 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 - Open the database once with `openDatabase({ onClosed })`. When another tab upgrades it, this one is closed and must ask for a reload.
 - To import a sheet: `checkSheet`, `previewSheet`, let the user look, then `saveSheet`. To import a file: `readTrainingFile`, `previewImport` to say what will happen, then `importTraining`.
 - Both exports return `problems`: show them. A JSON file leaves out damaged records, and attempts whose session is damaged. The CSV still has those attempts, and its `damage` column says what is wrong.
+- The checks say where in a file a problem is. `src/app/library/problems.ts` puts that in the user's words: use it before showing one.
 - Browser storage is not a backup. Call `askToKeepData`, and still remind the user to export.
 
 ## Algorithm screens
@@ -155,7 +159,7 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 - After every change, and whenever the page is looked at again, everything is read from the database again, so another tab's changes show up. A change is refused if what it is about is no longer as it was on the screen.
 - `LibraryPage` notices by itself when its database is closed, and then only offers a reload.
 - `src/ui/library/leaving.tsx` decides what back and Home do. Whatever opens over the list or tabs calls `useBack`, and a form calls `useForm`, which asks before typed text is lost and makes the browser ask before a reload. The one opened last is closed first. Home does not close things one by one: it leaves, after that question if it is needed. If the browser closes the database, the text is lost, because nothing can be saved any more.
-- When the last backup was made is in `localStorage`, not in the database, because it is about this browser. A backup counts only once the user says that the file arrived.
+- When the last backup was made is in `localStorage`, not in the database, because it is about this browser. A backup counts only once the user says that the file arrived, and as complete only if nothing was left out of it.
 - Rows of the list that are off the screen are not drawn (`content-visibility`). Keep `PairRow` objects the same when nothing changed, or every row is rendered again.
 - `npm run build:library-preview` builds the page by itself, with made-up algorithms to fill it. They are made by a search in `preview/madeUp.ts`: never put real ones there.
 

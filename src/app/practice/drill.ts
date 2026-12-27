@@ -321,14 +321,14 @@ export class Drill {
   #noteHolds(ended: readonly Ended[]): void {
     const { cube } = this.#options;
     let changed = false;
-    const note = (number: number, turns: number, noPair: boolean, holds: () => Hold[]) => {
+    const note = (number: number, name: string, turns: number, noPair: boolean, holds: () => Hold[]) => {
       const key = `${this.#legs}:${number}`;
       const old = this.#misfits.get(key);
       if (old?.turns === turns) return;
       changed = true;
       // It may have been right before he turned on.
       const all = new Set([...(old?.holds ?? []), ...holds()]);
-      this.#misfits.set(key, { turns, noPair: noPair || old?.noPair === true, holds: [...all] });
+      this.#misfits.set(key, { name, turns, noPair: noPair || old?.noPair === true, holds: [...all] });
       if (this.#misfits.size > MISFITS) this.#misfits.delete(this.#misfits.keys().next().value!);
     };
     for (const { number, record } of ended) {
@@ -338,11 +338,11 @@ export class Drill {
         this.#misfits.clear();
       } else if (outcome !== "invalid" && done !== null) {
         const start = parseFacelets(cube, startFacelets);
-        if (start.ok) note(number, moves.length, done === "other", () => holdsFor(cube, start.state, applyMoves(start.state, moves), record.case));
+        if (start.ok) note(number, record.case, moves.length, done === "other", () => holdsFor(cube, start.state, applyMoves(start.state, moves), record.case));
       }
     }
     const { attempt, chain } = this.#leg.session;
-    if (attempt?.did && chain) note(attempt.number, attempt.turns.length, true, () => holdsFor(cube, attempt.base, chain.state, attempt.name));
+    if (attempt?.did && chain) note(attempt.number, attempt.name, attempt.turns.length, true, () => holdsFor(cube, attempt.base, chain.state, attempt.name));
     if (changed) this.#otherHold = likelyHold([...this.#misfits.values()]);
   }
 

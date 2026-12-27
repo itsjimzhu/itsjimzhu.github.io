@@ -12,6 +12,8 @@ export function holdsFor(cube: KPuzzle, start: CubeState, end: CubeState, name: 
 
 /** A wrong attempt. `holds` are those in which it would be right. */
 export interface Misfit {
+  /** The case that was asked. */
+  name: string;
   holds: readonly Hold[];
   /** It was no pair at all in the hold that the app uses. */
   noPair: boolean;
@@ -21,12 +23,14 @@ export interface Misfit {
 export const MISFITS = 3;
 
 /**
- * The one hold in which all of the latest wrong attempts in a row are right, or null. If each
- * was another pair in the hold that is used, he may just have mixed them up, so that is no sign.
+ * The one hold in which all of the latest wrong attempts in a row are right, or null. The same
+ * mistake with one case again and again, such as its inverse, can look like another hold. So if
+ * each was some pair in the hold that is used, they must be about different cases.
  */
 export function likelyHold(misfits: readonly Misfit[]): Hold | null {
   const latest = misfits.slice(-MISFITS);
-  if (latest.length < MISFITS || !latest.some(({ noPair }) => noPair)) return null;
+  const isSign = latest.some(({ noPair }) => noPair) || new Set(latest.map(({ name }) => name)).size === MISFITS;
+  if (latest.length < MISFITS || !isSign) return null;
   const common = latest[0].holds.filter((hold) => latest.every(({ holds }) => holds.includes(hold)));
   return common.length === 1 ? common[0] : null;
 }
