@@ -16,7 +16,7 @@ interface PairScreenProps {
   bar: ReactNode;
   onBack: () => void;
   addOnCube: (name: string) => void;
-  speedDrill: (name: string) => void;
+  speedDrill: (name: string, compare?: readonly string[]) => void;
 }
 
 export function PairScreen({ library, row, buffer, bar, onBack, addOnCube, speedDrill }: PairScreenProps) {
@@ -24,6 +24,8 @@ export function PairScreen({ library, row, buffer, bar, onBack, addOnCube, speed
   /** What the form is for: a new one, or the one being edited. */
   const [form, setForm] = useState<{ seen: Algorithm | null } | null>(null);
   const [deleting, setDeleting] = useState<Algorithm | null>(null);
+  /** The ids of those to compare, while he picks two of several. */
+  const [picked, setPicked] = useState<readonly string[] | null>(null);
   const { letters, algorithms, main } = row;
   const builtIn = actions.builtInFor(row.case);
   const canPutBack = builtIn !== null && !algorithms.some(({ text }) => text === builtIn);
@@ -37,8 +39,38 @@ export function PairScreen({ library, row, buffer, bar, onBack, addOnCube, speed
     return () => void (left = true);
   }, [actions, row]);
   useBack(deleting && (() => setDeleting(null)));
+  useBack(picked && (() => setPicked(null)));
 
   if (form) return <AlgorithmForm library={library} row={row} seen={form.seen} bar={bar} onClose={() => setForm(null)} />;
+
+  if (picked) {
+    return (
+      <Screen
+        panel={
+          <section className="lab-panel" aria-label={`Compare algorithms for ${letters}`}>
+            <Title>Pick two for {letters}</Title>
+            {algorithms.map(({ id, text, faceTurns, isMain }) => (
+              <button key={id} type="button" className="library-pick" aria-pressed={picked.includes(id)}
+                onClick={() => setPicked(picked.includes(id) ? picked.filter((each) => each !== id) : [...picked, id].slice(-2))}>
+                <span className="library-alg">{text ?? faceTurns?.join(" ")}</span>
+                {isMain && " ★ Main"}
+              </button>
+            ))}
+          </section>
+        }
+        dock={
+          <div className="lab-actions">
+            <button type="button" onClick={() => setPicked(null)}>
+              Back
+            </button>
+            <button type="button" className="lab-primary" disabled={picked.length < 2} onClick={() => speedDrill(row.case, picked)}>
+              Compare these two
+            </button>
+          </div>
+        }
+      />
+    );
+  }
 
   const cards = algorithms.map((algorithm) => (
     <li key={algorithm.id} className="library-card" data-main={algorithm.isMain}>
@@ -85,9 +117,16 @@ export function PairScreen({ library, row, buffer, bar, onBack, addOnCube, speed
           {algorithms.length > 0 && !main && <p className="lab-warn">! No main algorithm is chosen for this pair. Tap Make main on one.</p>}
           <ul className="library-cards">{cards}</ul>
           {algorithms.length > 0 && (
-            <button type="button" onClick={() => speedDrill(row.case)}>
-              Speed drill
-            </button>
+            <div className="lab-actions">
+              <button type="button" onClick={() => speedDrill(row.case)}>
+                Speed drill
+              </button>
+              {algorithms.length > 1 && (
+                <button type="button" onClick={() => (algorithms.length === 2 ? speedDrill(row.case, algorithms.map(({ id }) => id)) : setPicked([]))}>
+                  Compare
+                </button>
+              )}
+            </div>
           )}
           <button type="button" onClick={() => addOnCube(row.case)}>
             Do {letters} on the cube

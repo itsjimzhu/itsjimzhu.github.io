@@ -1,9 +1,11 @@
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { isRunning, type NewAlgorithm, type PairTime, type ResultView, type SolveKind, type SolvingController, type SolvingState } from "../../app/solvingTypes";
+import type { Hold } from "../../algs/hold";
 import type { LabController } from "../../app/types";
 import { useDoubleTapGuard } from "../lab/taps";
 import { useLab } from "../lab/useLab";
 import { LiveCube } from "./LiveCube";
+import { OrientationLine, Questions } from "./Orientation";
 import { PressHint, usePress } from "./press";
 import { CubeButton } from "./TimerScreens";
 import "../lab/lab.css";
@@ -26,10 +28,12 @@ export function SolveScreens({ solving, lab, blocked, onConnect }: SolveScreensP
   const connected = useLab(lab, ({ connection }) => connection.status === "connected");
   const around = useRef<HTMLDivElement>(null);
   const guard = useDoubleTapGuard();
-  const { phase, kind, result, problem } = state;
+  const { phase, kind, hold, holdChosen, askLetters, askBuffers, result, problem } = state;
+  const [changing, setChanging] = useState(false);
   const needsCube = !connected && phase !== "ended";
+  const asking = changing || (!needsCube && hold !== null && (!holdChosen || askLetters || askBuffers));
   // Also while there is nothing to do, or Space would press the button that was used last.
-  const { pressed, handlers } = usePress(around, blocked || needsCube ? null : actions.press);
+  const { pressed, handlers } = usePress(around, blocked || needsCube || asking ? null : actions.press);
   const canPress = phase === "ready" || phase === "ended";
   return (
     <div className="lab timer-solving" ref={around} onClickCapture={guard} {...handlers}>
@@ -39,8 +43,9 @@ export function SolveScreens({ solving, lab, blocked, onConnect }: SolveScreensP
           ! {problem}
         </p>
       )}
-      {needsCube && <Connect lab={lab} onConnect={onConnect} />}
-      {!needsCube && !isRunning(state) && (
+      {asking && <Questions {...state} hold={hold!} changing={changing} save={actions.saveHold} onDone={() => setChanging(false)} />}
+      {needsCube && !asking && <Connect lab={lab} hold={hold} onConnect={onConnect} onChange={() => setChanging(true)} />}
+      {!needsCube && !asking && !isRunning(state) && (
         <div className="timer-kinds" role="group" aria-label="What to solve">
           {KINDS.map(([name, text]) => (
             <button key={name} type="button" aria-pressed={name === kind} onClick={() => actions.setKind(name)}>
@@ -49,25 +54,26 @@ export function SolveScreens({ solving, lab, blocked, onConnect }: SolveScreensP
           ))}
         </div>
       )}
-      {!needsCube && (
+      {!needsCube && !asking && (
         <main className={`timer-stage ${result ? "timer-result" : "timer-solve"}`} data-running={isRunning(state)} data-press={canPress || undefined} data-pressed={canPress && pressed}>
-          {result ? <Result result={result} pressed={pressed} onSave={actions.saveNew} /> : <Solve state={state} lab={lab} pressed={pressed} giveUp={actions.giveUp} />}
+          {result ? <Result result={result} pressed={pressed} onSave={actions.saveNew} /> : <Solve state={state} lab={lab} pressed={pressed} giveUp={actions.giveUp} onChange={() => setChanging(true)} />}
         </main>
       )}
     </div>
   );
 }
 
-function Connect({ lab, onConnect }: { lab: LabController; onConnect: () => void }) {
+function Connect({ lab, hold, onConnect, onChange }: { lab: LabController; hold: Hold | null; onConnect: () => void; onChange: () => void }) {
   const supported = useLab(lab, ({ bluetoothSupported }) => bluetoothSupported);
   return (
     <main className="timer-stage timer-solve timer-connect">
       {supported ? <CubeButton lab={lab} onOpen={onConnect} className="lab-primary" /> : <p>! This browser cannot connect to a cube. Open this page in Chrome on Android or Windows.</p>}
+      {hold && <OrientationLine label="Solving orientation" hold={hold} onChange={onChange} />}
     </main>
   );
 }
 
-function Solve({ state, lab, pressed, giveUp }: { state: SolvingState; lab: LabController; pressed: boolean; giveUp: () => void }) {
+function Solve({ state, lab, pressed, giveUp, onChange }: { state: SolvingState; lab: LabController; pressed: boolean; giveUp: () => void; onChange: () => void }) {
   const { phase, hold, turns, at, next, isFix, startedMs } = state;
   const running = isRunning(state);
   useEffect(() => {
@@ -79,13 +85,16 @@ function Solve({ state, lab, pressed, giveUp }: { state: SolvingState; lab: LabC
   return (
     <>
       {!running && (
-        <ol className="timer-turns" aria-label="Scramble">
-          {turns.map((turn, i) => (
-            <li key={i} data-done={i < at} aria-current={phase === "scrambling" && !isFix && i === at ? "step" : undefined}>
-              {turn}
-            </li>
-          ))}
-        </ol>
+        <div className="timer-scramble">
+          {hold && <OrientationLine label="Scramble with" hold={hold} onChange={onChange} />}
+          <ol className="timer-turns" aria-label="Scramble">
+            {turns.map((turn, i) => (
+              <li key={i} data-done={i < at} aria-current={phase === "scrambling" && !isFix && i === at ? "step" : undefined}>
+                {turn}
+              </li>
+            ))}
+          </ol>
+        </div>
       )}
       <LiveCube lab={lab} hold={hold} />
       <p className="timer-number" data-fix={phase === "scrambling" && isFix}>
@@ -111,7 +120,7 @@ function Solve({ state, lab, pressed, giveUp }: { state: SolvingState; lab: LabC
 }
 
 function Result({ result, pressed, onSave }: { result: ResultView; pressed: boolean; onSave: (index: number) => void }) {
-  const { outcome, memoMs, solveMs, pairs } = result;
+  const { outcome, memoMs, solveMs, pairs, review } = result;
   return (
     <>
       <div className="timer-total">
@@ -120,12 +129,29 @@ function Result({ result, pressed, onSave }: { result: ResultView; pressed: bool
           Memo {timeText(memoMs)}, solve {timeText(solveMs)}
         </p>
         {outcome === "lost-track" && <p>! Some turns did not arrive, so the pairs are not known.</p>}
+        {review && (
+          <p className="timer-review">
+            <Unbroken text={review} />
+          </p>
+        )}
         <PressHint pressed={pressed} text="Tap or press space: next scramble" />
       </div>
       {pairs.length > 0 && <Pairs pairs={pairs} onSave={onSave} />}
     </>
   );
 }
+
+/** Keeps a pair in sticker names, such as "UFL-DBR", on one line. */
+export const Unbroken = ({ text }: { text: string }) =>
+  text.split(/(\w+-\w+)/).map((part, i) =>
+    i % 2 ? (
+      <span key={i} className="timer-pair">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
 
 export function Pairs({ pairs, onSave }: { pairs: readonly PairTime[]; onSave: (index: number) => void }) {
   return (
@@ -139,10 +165,18 @@ export function Pairs({ pairs, onSave }: { pairs: readonly PairTime[]; onSave: (
           </tr>
         </thead>
         <tbody>
-          {pairs.map(({ letters, gapMs, turningMs, fresh }, i) => (
+          {pairs.map(({ letters, name, number, section, gapMs, turningMs, fresh }, i) => (
             <Fragment key={i}>
+              {section && (
+                <tr className="timer-section">
+                  <td colSpan={2}>{section.kind === "edge" ? "Edges" : "Corners"}</td>
+                  <td>{timeText(section.ms)}</td>
+                </tr>
+              )}
               <tr>
-                <td>{letters ?? "Other"}</td>
+                <td data-number={number ?? ""}>
+                  <Unbroken text={name} />
+                </td>
                 <td>{timeText(gapMs)}</td>
                 <td>{timeText(turningMs)}</td>
               </tr>

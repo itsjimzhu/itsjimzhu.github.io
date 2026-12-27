@@ -37,7 +37,7 @@ export async function practiceKit({ cases = CORNERS.slice(0, 12), connect = true
   freshBrowser();
   const db = await open("practice");
   for (const name of cases) await addAlgorithm(db, cube, { source: "typed", case: name, text: ALGS.get(name)! });
-  await saveSettings(db, { hold }, DEFAULT_SETTINGS);
+  await saveSettings(db, { ...DEFAULT_SETTINGS, hold }, DEFAULT_SETTINGS);
   const cubes: AnsweringCube[] = [];
   const kit = setUp({ createBluetoothCube: () => (cubes.push(new AnsweringCube(kit.clock)), cubes.at(-1)!) });
   const { clock, lab } = kit;
@@ -45,12 +45,12 @@ export async function practiceKit({ cases = CORNERS.slice(0, 12), connect = true
   storage.setItem(CHOICE_KEY, JSON.stringify({ which, minutes: 10 }));
   const opened: Practice[] = [];
   const startedAt = Date.parse("2026-01-31T09:30:00.000Z") - clock.now();
-  const openPage = async (only: string | null = null, speed = false) => {
+  const openPage = async (only: string | null = null, speed = false, compare: readonly string[] | null = null) => {
     const practice = new Practice({
       db, cube, lab, clock, storage: () => storage, seed: () => 7,
       wallClock: () => new Date(startedAt + clock.now()),
       app: { version: "0.0.1", commit: null },
-      askToKeepData: async () => true, only, speed, builtIn: false,
+      askToKeepData: async () => true, only, speed, compare, builtIn: false,
     });
     opened.push(practice);
     practice.actions.refresh();

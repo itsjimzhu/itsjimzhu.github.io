@@ -1,5 +1,6 @@
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { LibraryController, LibraryState, PairRow, PieceKind } from "../../app/libraryTypes";
+import { schemeName } from "../../algs/lettering";
 import { OtherBuffers } from "./BuiltInPart";
 import { useBack } from "./leaving";
 import { PairScreen } from "./PairScreen";
@@ -17,7 +18,7 @@ interface BrowseProps {
   bar: ReactNode;
   tabs: ReactNode;
   addOnCube: (name: string | null) => void;
-  speedDrill: (name: string) => void;
+  speedDrill: (name: string, compare?: readonly string[]) => void;
   only?: OnlyPair;
 }
 
@@ -29,6 +30,7 @@ export function Browse({ library, hidden, kind, onKind, onGo, bar, tabs, addOnCu
   const [open, setOpen] = useState<string | null>(only?.case ?? null);
   const list = state.pairs[kind];
   const { lettering } = state.settings.values;
+  const hasNames = schemeName(lettering) === "names";
   // The box keeps up with the typing, even if the list needs a moment.
   const wanted = useDeferredValue(typed);
   const { rows, why } = useMemo(
@@ -90,11 +92,11 @@ export function Browse({ library, hidden, kind, onKind, onGo, bar, tabs, addOnCu
             />
             <div className="library-find">
               <label className="lab-field">
-                <span className="lab-hidden">Find a pair by its letters</span>
+                <span className="lab-hidden">Find a pair by its {hasNames ? "stickers" : "letters"}</span>
                 <input
                   type="search"
                   value={typed}
-                  placeholder="Find AB"
+                  placeholder={!hasNames ? "Find AB" : kind === "edge" ? "Find UB" : "Find UBL"}
                   autoComplete="off"
                   autoCapitalize="characters"
                   autoCorrect="off"

@@ -347,7 +347,7 @@ describe("settings", () => {
   test("letters: mistakes are named and cannot be saved", async () => {
     await show();
     tab("Settings");
-    await tap("See or change: letters");
+    await tap("Edit single letters: letters");
     const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
     fireEvent.change(field("UBL"), { target: { value: "Ab" } });
     expect(field("UBL").value).toBe("B");
@@ -355,12 +355,32 @@ describe("settings", () => {
     expect(button("Save").disabled).toBe(true);
     fireEvent.change(field("UBR"), { target: { value: "a" } });
     await tap("Save");
-    await seen("2 stickers with your own letter");
+    await waitFor(() => expect(button(/^Your own letters/).getAttribute("aria-pressed")).toBe("true"));
     expect(await chosen()).toEqual(["lettering"]);
     tab("Algorithms");
     await add(Aa);
     fireEvent.focus(window);
     await waitFor(() => expect(rows().find((row) => row.textContent!.startsWith("BA"))!.textContent).toContain(Aa));
+  });
+
+  test("letters: a ready choice is saved with one tap, but asks before the user's own are replaced", async () => {
+    const saved = async () => (await readSettings(db)).settings.lettering.corner;
+    await saveSettings(db, { lettering: { ...DEFAULT_SETTINGS.lettering, corner: { ...DEFAULT_SETTINGS.lettering.corner, UBL: "?" } } }, DEFAULT_SETTINGS);
+    await show();
+    tab("Settings");
+    await tap(/^Speffz/);
+    await tap("Keep mine");
+    expect((await saved()).UBL).toBe("?");
+    await tap(/^Speffz/);
+    await tap("Yes, replace");
+    await waitFor(async () => expect((await saved()).LUB).toBe("E"));
+    await waitFor(() => expect(button(/^Speffz/).getAttribute("aria-pressed")).toBe("true"));
+    expect(screen.queryByRole("button", { name: /^Your own letters/ })).toBeNull();
+    await tap(/^Sticker names/);
+    await seen("Edges UF, corners UFR");
+    expect(screen.queryByRole("button", { name: /^Edit single letters/ })).toBeNull();
+    tab("Algorithms");
+    await openPair("BDL-BUR");
   });
 
   test("a damaged setting is pointed out until it is chosen again", async () => {

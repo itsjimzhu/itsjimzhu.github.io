@@ -22,16 +22,16 @@ import type { QuarterTurn } from "../cube/moves";
 import { applyMove, solvedState, statesEqual, type CubeState, type KPuzzle } from "../cube/state";
 
 /** A gap this long can be between two pairs. Within one, the middle gap was 88 ms on the owner's cube. */
-const PAUSE_MS = 300;
+export const PAUSE_MS = 300;
 /** Of the 818 built-in algorithms only one can be cut into two pairs, and it has 16 turns. Two pairs nearly always have more. */
 const LONGEST_IF_TWO = 16;
 /** More is several pairs, also if no two of them are a cycle. The longest built-in algorithm has 20. */
 const LONGEST = 30;
-/** In turns that fit no pair. */
-const COST = { other: 3, otherCutWithoutPause: 10, pairAfterPause: -1, pairWithoutPause: 1, notHome: 5 };
+/** In turns that fit no pair. `named` is for a twist, a flip or parity: less than for others, so that it is not taken together with a mistake beside it. */
+const COST = { other: 3, named: -1, otherCutWithoutPause: 10, pairAfterPause: -1, pairWithoutPause: 1, notHome: 5 };
 
 export interface SolvePart {
-  /** Null for "Other": turns that fit no pair, such as a twist, a flip, parity or a mistake. */
+  /** Null for turns that fit no pair. Some of them, such as a twist, get a name in review.ts. */
   pair: Pair | null;
   letters: string | null;
   /** How many pieces it brought to where they belong, up to 2. Always 0 for "Other". */
@@ -67,7 +67,12 @@ export function findPairs(cube: KPuzzle, { start, turns, moveMs }: SolveTurns, o
     const kind = threePieces(states[from], states[to]);
     return kind && pairBetween(cube, states[from], states[to], options[kind], options.hold);
   };
-  const isTwo = (from: number, to: number) => turns.slice(from + 1, to).some((_, i) => cycleOf(from, from + 1 + i) && cycleOf(from + 1 + i, to));
+  const isNamed = (from: number, to: number) => isTurnedOrParity(states[from], states[to]);
+  const isTwo = (from: number, to: number) =>
+    turns.slice(from + 1, to).some((_, i) => {
+      const [a, b] = [[from, from + 1 + i], [from + 1 + i, to]] as const;
+      return cycleOf(...a) ? cycleOf(...b) || isNamed(...b) : isNamed(...a) && cycleOf(...b);
+    });
   const pairOf = (from: number, to: number): Pair | null => {
     const pair = to - from > LONGEST ? null : cycleOf(from, to);
     return pair && to - from > LONGEST_IF_TWO && isTwo(from, to) ? null : pair;
@@ -90,7 +95,7 @@ export function findPairs(cube: KPuzzle, { start, turns, moveMs }: SolveTurns, o
       const cutCost = (at: number) => (isPause(at) ? 0 : COST.otherCutWithoutPause);
       const cost = pair
         ? (isPause(from) ? COST.pairAfterPause : COST.pairWithoutPause) + (isRight ? COST.notHome * (2 - homeOf(from, to)) : 0)
-        : COST.other + to - from + cutCost(from) + cutCost(to);
+        : (isNamed(from, to) ? COST.named : COST.other) + to - from + cutCost(from) + cutCost(to);
       if (best[from].cost + cost < cheapest.cost) cheapest = { cost: best[from].cost + cost, from, pair };
     }
     best.push(cheapest);
@@ -107,21 +112,38 @@ export function findPairs(cube: KPuzzle, { start, turns, moveMs }: SolveTurns, o
   return parts;
 }
 
-/** The buffer to look at if exactly three pieces of one kind differ. Quick, because it is asked for every stretch. */
-function threePieces(a: CubeState, b: CubeState): "edgeBuffer" | "cornerBuffer" | null {
-  const count = (orbit: "EDGES" | "CORNERS") => {
+/** How many edges and corners are in another place, and how many are only turned in their own. Quick, because it is asked for every stretch. */
+function changes(a: CubeState, b: CubeState) {
+  const [edges, corners] = (["EDGES", "CORNERS"] as const).map((orbit) => {
     const [x, y] = [a.patternData[orbit], b.patternData[orbit]];
-    let different = 0;
-    for (let i = 0; i < x.pieces.length; i++) if (x.pieces[i] !== y.pieces[i] || x.orientation[i] !== y.orientation[i]) different++;
-    return different;
-  };
-  const [edges, corners] = [count("EDGES"), count("CORNERS")];
-  if (edges === 3 && corners === 0) return "edgeBuffer";
-  return edges === 0 && corners === 3 ? "cornerBuffer" : null;
+    let [moved, turned] = [0, 0];
+    for (let i = 0; i < x.pieces.length; i++) {
+      if (x.pieces[i] !== y.pieces[i]) moved++;
+      else if (x.orientation[i] !== y.orientation[i]) turned++;
+    }
+    return { moved, turned };
+  });
+  return { edges, corners };
+}
+
+/** The buffer to look at if exactly three pieces of one kind differ. */
+function threePieces(a: CubeState, b: CubeState): "edgeBuffer" | "cornerBuffer" | null {
+  const { edges, corners } = changes(a, b);
+  if (edges.turned + corners.turned > 0) return null;
+  if (edges.moved === 3 && corners.moved === 0) return "edgeBuffer";
+  return edges.moved === 0 && corners.moved === 3 ? "cornerBuffer" : null;
+}
+
+/** A twist, a flip or parity, as named in review.ts. */
+function isTurnedOrParity(a: CubeState, b: CubeState): boolean {
+  const { edges, corners } = changes(a, b);
+  if (edges.turned + corners.turned === 0) return edges.moved === 2 && corners.moved === 2;
+  if (edges.moved + corners.moved > 0) return false;
+  return edges.turned === 0 ? corners.turned <= 3 : corners.turned === 0 && (edges.turned === 2 || edges.turned === 4);
 }
 
 /** How many pieces are where they belong after this, and were not before. */
-function broughtHome(before: CubeState, after: CubeState, solved: CubeState): number {
+export function broughtHome(before: CubeState, after: CubeState, solved: CubeState): number {
   let home = 0;
   for (const orbit of ["EDGES", "CORNERS"] as const) {
     const [x, y, z] = [before, after, solved].map(({ patternData }) => patternData[orbit]);

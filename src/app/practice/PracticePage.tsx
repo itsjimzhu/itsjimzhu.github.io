@@ -16,7 +16,8 @@ type PracticePageProps = PageProps & Pick<Pages, "page" | "open"> & {
 export function PracticePage(props: PracticePageProps) {
   const { db, cube, lab } = props;
   const [only] = useState(() => caseIn(detailHere()));
-  const [speed] = useState(() => location.hash.endsWith("/speed"));
+  // "speed", or "compare" with the ids of two algorithms.
+  const [drill] = useState(() => location.hash.split("/").slice(2));
   const [practice, setPractice] = useState<Practice | null>(null);
   useEffect(() => {
     const opened = new Practice({
@@ -34,7 +35,8 @@ export function PracticePage(props: PracticePageProps) {
       seed: () => Math.floor(Math.random() * 2 ** 32),
       askToKeepData,
       only,
-      speed,
+      speed: drill[0] === "speed" || drill[0] === "compare",
+      compare: drill[0] === "compare" ? drill.slice(1) : null,
       builtIn: true,
     });
     const look = () => opened.setHidden(document.hidden);
@@ -47,7 +49,7 @@ export function PracticePage(props: PracticePageProps) {
       document.removeEventListener("visibilitychange", look);
       opened.close();
     };
-  }, [db, cube, lab, only, speed]);
+  }, [db, cube, lab, only, drill]);
   return practice && <Open practice={practice} {...props} />;
 }
 

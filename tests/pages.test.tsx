@@ -15,6 +15,7 @@ import { DATABASE_NAME, STEPS, openDatabase } from "../src/storage/database";
 import { FakeBluetooth } from "./fake-browser";
 import { FAKE_MAC, FakeGanCube } from "./fake-gan-cube";
 import { drawHeld, picture } from "./picture-kit";
+import { answerQuestions } from "./storage-helpers";
 
 // Finding something by its role takes long with hundreds of rows on the page, and longer on a busy machine.
 configure({ asyncUtilTimeout: 8000 });
@@ -30,6 +31,7 @@ beforeEach(async () => {
   // As after removing the built-in algorithms. The first visit is in built-in.test.tsx.
   const db = await openDatabase();
   await declineBuiltIn(db);
+  await answerQuestions(db);
   db.close();
   opened = [];
   const { openLab } = browser;
@@ -179,7 +181,7 @@ describe("getting to a page and back", () => {
     show();
     await home();
     expect(button("Solve").getAttribute("aria-pressed")).toBe("true");
-    await waitFor(() => expect(document.querySelector("main")!.textContent).toBe("Connect cube"));
+    await waitFor(() => expect(document.querySelector("main")!.textContent).toMatch(/^Connect cube/));
     expect(screen.queryByRole("button", { name: "Edges" })).toBeNull();
     tap("Alg training");
     await ready("practice");
@@ -657,6 +659,7 @@ describe("the saved data", () => {
     globalThis.indexedDB = new IDBFactory();
     const old = await openDatabase({ steps: STEPS.slice(0, 1) });
     await declineBuiltIn(old);
+    await answerQuestions(old);
     old.onversionchange = null;
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     render(<App />);

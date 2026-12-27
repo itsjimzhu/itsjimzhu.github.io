@@ -14,7 +14,7 @@ A static web app: everything runs in the browser. Requirements are in [SPEC.md](
 | `src/storage/` | Saved settings, algorithms, sessions, attempts and solves, the built-in algorithms, sheet import, and export files | `algs`, `cube` |
 | `src/learn/` | The logic for adding an algorithm by doing it on the cube | `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, and `timing.ts` in `training` |
 | `src/solves/` | The logic of timed solves: scrambles, following one, timing, and the pairs that were done | `cubing`, `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, `types.ts` in `storage`, and `timing.ts` in `training` |
-| `src/ui/` | React screens, one folder per area, with their own styles | `react`, `react-dom`, `cubing`, `cube`, `src/checks.ts`, the contracts below, `hold.ts` and `view.ts` in `algs`, and `storage/types.ts` for the algorithm screens |
+| `src/ui/` | React screens, one folder per area, with their own styles | `react`, `react-dom`, `cubing`, `cube`, `src/checks.ts`, the contracts below, `hold.ts`, `lettering.ts`, `stickers.ts` and `view.ts` in `algs`, and `storage/types.ts` for the algorithm screens |
 | `src/app/` | The controller and `App.tsx`, which join the others together | everything above |
 | `src/mollerz/` | The Mollerz memberships page: its data, code and styles | nothing |
 
@@ -71,7 +71,8 @@ A cube's state and turns are by colour, whatever way it is held. Only the screen
 - `src/algs/view.ts` works out the stickers and the names of turns for a hold. Use it last, for showing. What it gives must never reach the tracker, a recording or saved data.
 - In the code and in JSON files the solving orientation is called `hold`. Every text for the user, and the CSV export, says "solving orientation" or "orientation".
 - The hold is the setting `hold`, for the whole app. A page that needs the database reads it there. The Lab takes `Shared.hold` (`src/app/hold.ts`), which also works without a database: then it gives the default and a `problem` to show. It gives no hold until the saved one is read, so that nothing is drawn in a wrong one.
-- `LiveCube` is the cube of the home page. It never follows the gyro. How far it was dragged is in `localStorage` too, and is only for its `CubeMotion`.
+- `LiveCube` is the cube of the home page. It never follows the gyro. How far it was dragged is in `localStorage` too, with the hold it was dragged in, and is only for its `CubeMotion`. With another hold it does not count.
+- `ChoosingMotion` in `motion.ts` is for choosing a hold: there a drag turns the cube itself, and it settles in the nearest hold. `src/ui/timer/Orientation.tsx` uses it on the home page.
 - Which picture was chosen, and whether it follows the gyro, is in `localStorage` (`look.ts`), because it is about this browser.
 - The sticker colours are in `src/ui/cube/cube.css` as `--sticker-U` and so on, one set for the whole app. They are matched to a GAN stickerless cube. `tests/cube-picture.test.tsx` has the least difference that they must keep, also for red-green colour blindness.
 
@@ -187,7 +188,7 @@ What the screens take care of. Keep it so:
 - Turns put back before a pair go to the attempt's `leadIn`, so `moves` and both times begin with the pair. A `leadIn` that is not empty marks such an attempt, and keeps its recall out of the middle.
 - `src/training/holds.ts` looks for another hold in which the latest wrong attempts are right. The drill only shows it. Taking it saves the setting and starts a new round, because a session has one hold.
 - The parts of the drill screen have fixed heights, so that the letters never move. Keep it so: a message that needs more room belongs on another screen.
-- A speed drill is the round "speed": `#practice/UFR-UBL-FDR/speed`, one pair, with `shown` in the session, so every attempt is saved as `hinted`. Its saved session has `caseCount` 1 and `avoidRecent` 0, which no other round has. `isSpeedDrill` in `src/training/results.ts` knows it by that, and the schedule and `pastOf` leave it out. Statistics should too, where they are about memory. `speed.ts` works out the times and the pauses.
+- A speed drill is the round "speed": `#practice/UFR-UBL-FDR/speed`, one pair, with `shown` in the session, so every attempt is saved as `hinted`. Its saved session has `caseCount` 1 and `avoidRecent` 0, which no other round has. `isSpeedDrill` in `src/training/results.ts` knows it by that, and the schedule and `pastOf` leave it out. Statistics should too, where they are about memory. `speed.ts` works out the times and the pauses. Comparing is the same round with two algorithm ids in the address, `#practice/UFR-UBL-FDR/compare/ID/ID`, and is saved in the same way. `algorithmId` stays that of the main one, so which of the two was done is known only from the attempt's `moves`.
 - `speech.ts` says each new pair, and "DNF" for a mistake. It only listens to the controller's state.
 - The simulated cube never reaches this page: see `leavePage`. If development uses one here, its session is saved as "simulated".
 
@@ -275,6 +276,7 @@ What the screens take care of. Keep it so:
 - `solve.ts` is the state machine of one solve. When its `scrambleFrom` becomes another state, make a scramble from there and pass it in. Turns before the memo go back to scrambling.
 - The memo is timed by the host's clock, because only that knows when it started. The solve is timed by the cube's.
 - `pairs.ts` works out the pairs afterwards, from a start state and turns with times, so also from a saved solve. A pair is not always the first 3-cycle that the turns pass through: its top says why.
+- `review.ts` puts them in words for both screens: names for parity, twists and flips, the time of edges and of corners, and after a DNF the one change that would have solved it. Its top says how.
 - After a solve the controller compares each pair's turns with the saved algorithms, through `reviewTake` in `src/learn/`, and offers those that are new.
 - Turns are by colour. Show them with `src/algs/view.ts`.
 - A solve is saved once the cube has confirmed its last turns, also if he is scrambling again or has left the page by then. If it never does, or turns were lost, it is saved as "lost-track", without turns.
@@ -286,6 +288,27 @@ What the screens take care of. Keep it so:
 - The solves are read and shown first. Reading the attempts takes long when there are many: with 20,000 about 1.5 seconds on a slow phone.
 - The schedule takes longer still, so it is worked out only when he asks for the weakest pairs.
 - A pair's own page is `LibraryPage` with `only`, over this page. So back leads to the list again, at its place.
+
+## Offline use
+
+`public/sw.js` is a service worker that stores all built files on the first visit. The plugin `offline` in `vite.config.ts` gives it the list, with a hash of each file, and starts it from both pages. It does not run in development.
+
+- The pages always come from the network if there is one, checked with the server. Only files in `assets/`, whose name has a hash, come from the store. Keep it so: otherwise an update could be held back.
+- Each version has its own store, and it is used only when every file in it has the right hash. The one before is then removed.
+- To switch it off, replace the whole of `public/sw.js` with this, and change nothing else. Do not delete the file: browsers would then keep the old worker.
+
+```js
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    (async () => {
+      const ours = (await caches.keys()).filter((name) => name.startsWith("app-"));
+      await Promise.all(ours.map((name) => caches.delete(name)));
+      await self.registration.unregister();
+    })(),
+  );
+});
+```
 
 ## Dependencies
 

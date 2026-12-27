@@ -25,6 +25,7 @@
 /* The result */
 .adding-pair { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; }
 .adding .adding-pair h2 { font-size: min(5rem, 24vw); line-height: 1; }
+.adding .adding-pair[data-long="true"] h2 { font-size: min(5rem, 16vw); white-space: nowrap; }
 .adding-picks { display: grid; gap: 0.5rem; }
 .adding .adding-picks > button { display: grid; gap: 0.15rem; padding: 0.5rem 0.75rem; text-align: left; }
 .adding-picks small { font-size: 0.875rem; font-weight: 400; }

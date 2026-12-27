@@ -52,7 +52,7 @@ export function ResultScreen({ state, result, actions, leave, practise }: Result
         </>
       }
     >
-      <div className="adding-pair">
+      <div className="adding-pair" data-long={pair.letters.length > 2}>
         <Title>{pair.letters}</Title>
         <p>
           {pair.kind === "corner" ? "Corners" : "Edges"}, buffer {pair.buffer}

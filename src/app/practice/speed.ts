@@ -1,12 +1,12 @@
 /** What a speed drill shows: the times of one pair done again and again, and where he pauses. Pure. */
 import { toFaceTurns } from "../../algs/faceTurns";
 import type { Hold } from "../../algs/hold";
-import type { AlgMove, ParsedAlg } from "../../algs/notation";
+import { parseAlg, type AlgMove, type ParsedAlg } from "../../algs/notation";
 import { turnAsHeld } from "../../algs/view";
 import type { QuarterTurn } from "../../cube/moves";
 import type { AttemptRecord } from "../../training/session";
 import { turnsKey } from "../../training/undo";
-import type { PauseView, SpeedView } from "../practiceTypes";
+import type { CompareSide, CompareView, PauseView, SpeedView } from "../practiceTypes";
 import { executionOf, middle } from "./pick";
 import { SLICE_MS } from "./times";
 
@@ -21,11 +21,11 @@ export const speedTime = (record: AttemptRecord) => executionOf({ ...record, hin
 
 const mean = (times: readonly number[]) => (times.length === 0 ? null : times.reduce((sum, ms) => sum + ms, 0) / times.length);
 
+/** Without the best and the worst. Null if nothing else is left. */
+const middleMean = (times: readonly number[]) => mean([...times].sort((a, b) => a - b).slice(1, -1));
+
 /** As the WCA does it: without the best and the worst of the last five. */
-function averageOf5(times: readonly number[]): number | null {
-  const lastFive = times.slice(-5).sort((a, b) => a - b);
-  return lastFive.length < 5 ? null : mean(lastFive.slice(1, 4));
-}
+const averageOf5 = (times: readonly number[]) => (times.length < 5 ? null : middleMean(times.slice(-5)));
 
 /** `algorithm` is the one that is shown, or null if it has no notation. */
 export function speedOf(letters: string, records: readonly AttemptRecord[], algorithm: ParsedAlg | null, hold: Hold): SpeedView {
@@ -42,7 +42,56 @@ export function speedOf(letters: string, records: readonly AttemptRecord[], algo
     averageMs: mean(times),
     pause: pauses.at(-1) ?? null,
     usualPause: usualOf(pauses),
+    compare: null,
   };
+}
+
+/** Tries of each before one is called faster. */
+const ENOUGH = 5;
+
+/** What to show for an algorithm, with the turns that the cube reports for it. */
+export interface Compared {
+  id: string;
+  text: string;
+  isTurns: boolean;
+  alg: ParsedAlg | null;
+  turns: string | null;
+}
+
+export function comparedOf(id: string, shown: { text: string; isTurns: boolean }, hold: Hold): Compared {
+  const parsed = parseAlg(shown.text);
+  const alg = parsed.ok ? parsed.alg : null;
+  return { id, ...shown, alg, turns: alg && turnsKey(toFaceTurns(alg, hold).moves.flat()) };
+}
+
+/** Which of the two was done, whichever was asked. -1 if it was neither. */
+export const sideOf = ({ moves }: Pick<AttemptRecord, "moves">, two: readonly Compared[]) => two.findIndex(({ turns }) => turns === turnsKey(moves));
+
+export function compareOf(records: readonly AttemptRecord[], two: readonly [Compared, Compared], hold: Hold): CompareView {
+  const timed = records.filter((record) => speedTime(record) !== null);
+  const of = (side: number) => {
+    const own = timed.filter((record) => sideOf(record, two) === side);
+    const { id, text, isTurns, alg } = two[side];
+    const times = own.map((record) => speedTime(record)!);
+    const { bestMs, usualPause } = speedOf("", own, alg, hold);
+    return { times, view: { id, text, isTurns, tries: own.length, bestMs, averageMs: middleMean(times), usualPause } satisfies CompareSide };
+  };
+  const [a, b] = [of(0), of(1)];
+  return { sides: [a.view, b.view], now: a.view.tries <= b.view.tries ? 0 : 1, faster: fasterOf(a.times, b.times) };
+}
+
+/** Null if there are too few tries, or if the times of either differ more among themselves than the averages do. */
+function fasterOf(a: readonly number[], b: readonly number[]): CompareView["faster"] {
+  if (Math.min(a.length, b.length) < ENOUGH) return null;
+  const difference = middleMean(a)! - middleMean(b)!;
+  const byMs = Math.abs(difference);
+  return byMs === 0 || byMs < Math.max(spreadOf(a), spreadOf(b)) ? null : { side: difference < 0 ? 0 : 1, byMs };
+}
+
+/** The standard deviation. */
+function spreadOf(times: readonly number[]): number {
+  const middle = mean(times)!;
+  return Math.sqrt(times.reduce((sum, ms) => sum + (ms - middle) ** 2, 0) / (times.length - 1));
 }
 
 /** The place that had the longest pause in most tries. */

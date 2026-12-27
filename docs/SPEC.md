@@ -34,6 +34,9 @@ solving the cube. (Handover)
 - Windows Chrome is also supported. (Confirmed)
 - Target cube: GAN 12 UI. (Handover)
 - Runs entirely in the browser, with no backend or accounts. (Handover)
+- After one visit with internet, the whole app and the Mollerz page work without it. (Default)
+  - With internet, the newest version is always used on the next load. An update never waits, and two versions never mix. (Default)
+  - It can be put on the home screen as "Smart Cube Trainer", and then opens without browser bars. (Default)
 
 ### Interface
 - Having to reset the cube after a disconnect is fine. It needs no special handling. (Confirmed)
@@ -47,7 +50,7 @@ solving the cube. (Handover)
   - The sidebar has Statistics, Algorithms, Add an algorithm, Lab, Settings and Mollerz memberships. On a phone a menu button opens it. (Default)
   - During a round only the round is on the screen: the last result, the cube, the letters, and Show, Skip, Retry and Stop. (Default)
   - The deployment check is at the bottom of the Lab. (Default)
-  - The cube on it is static for now, and the user can turn it to the angle they prefer. (Confirmed) It is dragged with a finger or the mouse, the angle is remembered in that browser, and Reset, shown only when it is turned, puts it back. It changes only the picture, and a drag never counts as a tap. (Default)
+  - The cube on it is static for now, and the user can turn it to the angle they prefer. (Confirmed) It is dragged with a finger or the mouse, the angle is remembered in that browser, and "Reset view", shown only when it is turned, puts it back. It changes only the picture, and a drag never counts as a tap. After a change of the solving orientation the picture starts from that one. (Default)
 - The spacebar or a tap starts, and the cube does the timing. (Confirmed)
   - In alg training they start a round, pause it and go on. They act on release, and the screen says "Let go" until then. (Default)
   - The tap is anywhere on the middle of the screen. The spacebar does nothing special in a text field or behind an open menu. Two within half a second count as one. (Default)
@@ -66,6 +69,11 @@ solving the cube. (Handover)
   - "Hold the cube still" stays, because that is an instruction. (Default)
 - The solving orientation can be set, and the picture shows the cube in it from the start. (Confirmed)
   - It is the same setting as for practice, in the whole app. The Lab can change it too, in two taps. (Default)
+  - It can be seen and changed on the home page before the first scramble, for example by turning a cube, so that the app can be shared with cubers who solve in another orientation. Scrambles are done in the solving orientation, not in the WCA one. (Confirmed)
+  - It is written above the scramble, and under Connect cube while no cube is connected. Change opens a 3D cube that is turned by dragging and settles in the nearest of the 24 orientations. The colours can be tapped too. Nothing changes before "Use this". (Default)
+  - Before the first scramble or round, Solve and alg training ask what is still open: "Is this your solving orientation?", then "Which letters do you use?", and then "Which buffers do you use?". All are saved together, so whoever leaves in between is asked all of them again. An answer counts on both tabs. (Default)
+  - The orientation is asked until it is chosen, there, in Settings or in the Lab. The letters are asked if none are saved and there is no saved solve and no saved attempt. The same goes for the buffers. So whoever already used the app keeps both without a question. Settings and the Lab ask nothing. (Default)
+  - After a change the same scramble is written in the new orientation. It cannot be changed while the clock runs. (Default)
   - It is only a way of looking. Tracking, recordings and exports stay as the cube reports them. (Default)
   - The Lab names turns in that orientation, and gives the cube's own names in the details. Files keep the cube's own names. (Default)
   - Without saved data the Lab uses the usual orientation and says so. (Default)
@@ -83,6 +91,13 @@ solving the cube. (Handover)
 - Lettering: A to X, four letters per face in the order U F R B L D, clockwise on each face from its top left. D is read after an x2. The sticker is named by its own face first. (Confirmed)
   - Edges: UB UR UF UL = ABCD, FU FR FD FL = EFGH, RU RB RD RF = IJKL, BU BL BD BR = MNOP, LU LF LD LB = QRST, DF DR DB DL = UVWX
   - Corners: UBL UBR UFR UFL = ABCD, FUL FUR FDR FDL = EFGH, RUF RUB RDB RDF = IJKL, BUR BUL BDL BDR = MNOP, LUB LUF LDF LDB = QRST, DFL DFR DBR DBL = UVWX
+- Before the page is shared, others can switch from the owner's lettering to Speffz, or to sticker names instead of letters, such as UFR-DBL or LU-DR. (Confirmed)
+  - Speffz is A to X in the same way on each face, with the faces in the order U L F R B D, as on [its wiki page](https://www.speedsolving.com/wiki/index.php/Speffz). (Default)
+  - Settings has three ready choices, Speffz, U F R B L D and Sticker names, each with an example. The owner's stays the one for who has not chosen. Single letters can still be edited, and that shows as "Your own letters". (Default)
+  - With sticker names a pair is shown as its two targets, without the buffer, everywhere that letters are shown. (Default)
+  - A choice is used at once and changes only how pairs are called, so no progress is lost. The user's own letters are replaced only after a question, because the app does not keep them. (Default)
+  - A pair is found by typing its names, with or without a hyphen. In a sheet, names as headings always work. Letters as headings are read with the letters chosen in Settings. (Default)
+  - "Say the pairs" spells the names, such as "U B L, D B L". (Default)
 - Letter pair AB means the cycle buffer to A to B: the piece in the buffer goes to A, the piece at A goes to B, and the piece at B goes to the buffer. (Confirmed)
 - A new algorithm or commutator can be added to training by doing it on the smart cube. The app notes the moves and saves them. (Confirmed)
   - The app works out the pair from the start and end states, and saves only after the user confirms. It saves nothing if moves may have been missed. (Default)
@@ -95,6 +110,7 @@ solving the cube. (Handover)
   - A pair that was just added can be practised at once, and the user's own choice of pairs is kept. (Default)
   - A commutator that the app suggests may be worded differently from how the owner would write it. (Confirmed)
 - Buffers and lettering are settings, with the values above as defaults. (Default)
+  - The question about the buffers has the same choices as Settings, one for corners and one for edges. UFR and UF are marked, and Continue confirms them. With another one it says that the built-in algorithms are for UFR and UF, that timed solves work with any buffer, and that alg training needs the user's own algorithms. (Default)
 - The owner's solving orientation is white on top and orange in front. (Confirmed)
   - The solving orientation is a setting, and that is its starting value. The cube reports turns by colour, so pairs can only be judged in a known orientation. (Default)
   - The app asks the user to confirm the solving orientation, and says which one it assumes until then. (Default)
@@ -130,14 +146,14 @@ solving the cube. (Handover)
 - An attempt with the algorithm shown is not counted as right. (Default)
 - Hiding the page or locking the phone pauses practice, and it goes on by itself. (Default)
 - A pause of 1 second decides what was done. The longest one measured inside an algorithm was 864 ms. (Default)
-- The solving orientation that is shown as chosen is the one that is used. The colour in front is chosen last and is used at once, and nothing starts before that. (Default)
+- The solving orientation that is shown as chosen is the one that is used. In alg training the colour in front is chosen last and is used at once, and nothing starts before that. (Default)
 - If three wrong pairs in a row are all right in one other orientation, the app says so and offers that one. It never changes it by itself. (Default)
 - Algorithms and history are stored by sticker name, and letters are added for display and export. (Default)
 - After a pause in an incorrect attempt, identify what was actually done, such as the inverse cycle. (Default)
 
 ### More ways to practise
 
-Requested by the owner, in the order in which they are built. Spoken pairs, timed solves, the speed drill and statistics exist.
+Requested by the owner, in the order in which they are built. Spoken pairs, timed solves, the speed drill, statistics, comparing algorithms and the review of a solve exist.
 - Spoken pairs: the app says the two letters of each new pair, and "DNF" for a mistake, and nothing else. (Confirmed)
   - It is a switch on the practice setup screen, off at first and remembered in that browser. It is hidden if the browser cannot speak. (Default)
   - A new message cuts off the old one. The recall starts when the pair is shown, as without speech. (Default)
@@ -147,6 +163,11 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
   - The longest pause of each try is marked in the algorithm with its length. At the end the app says where it was in most tries. (Default)
   - The tries are saved, but count for nothing in spaced review, right or wrong. Nor do they make a pair missed or slow. (Default)
 - Comparing algorithms: two or more for a pair, and which is faster for the user. (Confirmed)
+  - It starts from the page of a pair with two or more algorithms. Of more than two, the user picks two. (Default)
+  - It is a speed drill with the two, called A and B, in turn. After a try without a time the same one comes again. A try counts for the one whose turns were done, and for neither if they are other turns. (Default)
+  - For each it shows the tries with a time, the best, the average without the best and the worst, and the longest pause. (Default)
+  - It says which is faster, and by how much, from 5 tries of each. If the difference is smaller than the spread of the times, which is the larger of the two standard deviations, it is "Too close to tell yet". (Default)
+  - At the end the faster one can be made the main one. Nothing changes by itself. The tries count for nothing in spaced review, but a new main algorithm starts its pair again, as always. (Default)
 - History and statistics. (Confirmed)
   - One page, Statistics, with two parts: Solves and Pairs. (Default)
   - Solves, for Edges, Corners or Full: the best, the average of 5 and of 12, and for the last 50 the share solved, the middle memo and solve times, and a line of the times. (Default)
@@ -161,7 +182,7 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
   - Edges, Corners and Full work the same way. The next turn of the scramble is shown, and after a wrong turn the one that takes it back. After more than one wrong turn there is a new scramble. (Default)
   - When the scramble is done, space or a tap starts the memo, and the first turn starts the solve. Meanwhile only the time, the word Memo or Solve, the cube and a Stop button are shown. (Default)
   - Stop, Escape or back ends it as a DNF, also in the memo. The pairs that were done are shown. So does a lost connection. (Default)
-  - Turns that fit no pair are called "Other", such as a twist, a flip, parity or a mistake. (Default)
+  - Turns that fit no pair are called "Other", such as a mistake. A twist, a flip and parity have their own names. (Default)
   - Every solve is saved, also a DNF, and is in the backup. The pairs are worked out again from its turns. (Default)
   - The pairs are recognised whatever algorithms the user knows, and without pauses. No algorithm sheet is needed. (Confirmed)
   - If the cube ends solved, pairs that bring pieces home count for more than pauses. After a mistake only the turns and the pauses decide. (Default)
@@ -171,11 +192,18 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
   - It is not offered if a turn was taken back at once, if the pair brought no piece home, or if no commutator notation is found for it. (Default)
   - Without a cube the page only offers to connect one. (Default)
 - Full blind solve review: memo and execution, the commutators done with their times, and where a failed solve went wrong. (Confirmed)
+  - It is on the result screen, and on any older solve opened in Statistics. It is worked out from the saved turns, and nothing more is saved. (Default)
+  - Named besides the pairs: parity, with the letters of the corner and the edge that change places with the buffers, two or three corners twisted in place, and two or four edges flipped in place. (Default)
+  - Pairs and "Other" are numbered. In Full, edges and corners have a heading each with their time, pauses included. Parity, a twist and a flip count to the part in which they were done, so a flip after the corners starts no second heading. (Default)
+  - After a DNF one sentence names the one change that would have solved the cube: another pair, one too many, one missing, or the same for parity, a twist or a flip. The app says what would have solved it, not why it went wrong, because the cube cannot know. (Default)
+  - Of several such changes it takes the one after which the pairs bring the most pieces home. Then the inverse comes first, then one other letter, then the rest. (Default)
+  - If several are equally good, or none fits, it does not guess and says what is left on the cube, such as "Left: 3 corners". (Default)
+  - If one missing, doubled or reversed turn broke an algorithm, that turn is named. After a slice in that algorithm only the pair is named, because the faces then have other names in the user's hands. (Default)
 - No syncing between devices for now. (Confirmed)
 
 ### Built-in algorithms
 - The owner's 818 checked algorithms are the app's defaults: 378 for corners from UFR and 440 for edges from UF. So practice works at once, without importing anything. (Confirmed)
-- If nothing was ever saved, they are put in by themselves, in one step, when Practice, Algorithms or Add an algorithm is first opened, and the app says so in one line. After a first solve they are put in without a message. (Default)
+- If nothing was ever saved, they are put in by themselves, in one step, when Practice, Algorithms or Add an algorithm is first opened, and the app says so in one line. Alg training first asks for the buffers. After a first solve they are put in without a message. (Default)
 - They never overwrite, repeat or bring back anything. What was edited stays, and what was deleted stays deleted, also after an update of the app. (Confirmed)
 - If there are algorithms or attempts already, the set is only offered. It fills pairs that have none, or adds alternatives beside the user's own, which stay the main ones. (Default)
 - They are only for the buffers UF and UFR. With another buffer the app says so and does not add that kind. Other letters make no difference. (Default)
@@ -195,6 +223,7 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
 - Before a backup is loaded, the app says what will be added, kept or deleted. (Default)
 - The app reminds about backups at most once a week, and only if something changed. (Default)
 - The MAC address is entered in the app, stored only in that browser, and left out of exports. (Default)
+  - Where to find it is explained under the field, and is open as long as no address is saved. (Default)
 - Short cube recordings may be committed as test data in `tests/fixtures/recorded/`, with the MAC address and device name removed. The owner approves each one before it is added. (Confirmed) The hardware name is removed too, because it can contain part of the MAC address. (Default)
 
 ### Side page: Mollerz memberships
@@ -249,3 +278,12 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
 - 2026-12-27: Statistics exist. Defaults added for the two parts, the averages, the two weeks and the order of the pairs.
 - 2026-12-27: Confirmed: pairs in a solve are recognised without an algorithm sheet, and new algorithms are offered after it. Defaults added for how pairs are told apart, and for when an algorithm is offered and how it is saved.
 - 2026-12-27: Defaults added: two pairs that share a letter are told apart, and an algorithm without a commutator notation is not offered. The speed drill's average of 5 is now the WCA one.
+- 2026-12-28: Confirmed: the solving orientation can be changed on the home page, for example by turning a cube, before the app is shared with others. Scrambles are done in it, not in the WCA orientation. Defaults added for the line above the scramble, the chooser, the question on a first visit and the angle of the picture after a change.
+- 2026-12-28: Confirmed: a choice between the owner's letters, Speffz and sticker names. Defaults added for the choices in Settings, finding pairs, sheets and speech.
+- 2026-12-28: Comparing algorithms exists. Defaults added for taking turns, which one a try counts for, when one is called faster, and making it the main one.
+- 2026-12-28: Offline use exists, and the app can be put on the home screen. Defaults added for both.
+- 2026-12-28: The four features above are joined. Defaults added for one first question, the orientation and then the letters, and for "Reset view" on the home page.
+- 2026-12-28: Default changed: alg training asks the first question too, and the letters are asked of everyone who never chose any and has no saved solve or attempt, also if the orientation is already chosen.
+- 2026-12-28: The review of a solve exists. Defaults added for the names of parity, twists and flips, for the time of edges and of corners, and for the sentence after a DNF.
+- 2026-12-28: The review of a solve is joined with the features above. Its sentences use the chosen letters or sticker names, and the solving orientation. Default changed: a twist or a flip starts no heading of its own.
+- 2026-12-28: Defaults added: the first questions ask for the buffers too, with UFR and UF marked, and say what the built-in algorithms are for. The help for the MAC address is open until an address is saved.

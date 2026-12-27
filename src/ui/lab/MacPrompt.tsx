@@ -125,7 +125,7 @@ export function MacPrompt({ lab, prompt, lastMac, onTypeMac }: MacPromptProps) {
             Cancel
           </button>
         </div>
-        <details className="lab-details">
+        <details className="lab-details" open={lab.rememberedMac() === null}>
           <summary>Where to find it</summary>
           <MacHelp connecting deviceName={prompt.deviceName} />
         </details>

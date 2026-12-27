@@ -2,6 +2,7 @@ import { useRef, useSyncExternalStore } from "react";
 import type { PracticeController, PracticeState } from "../../app/practiceTypes";
 import type { LabController } from "../../app/types";
 import { useDoubleTapGuard } from "../lab/taps";
+import { Questions } from "../timer/Orientation";
 import { usePress } from "../timer/press";
 import { DrillScreen, isBlocked } from "./DrillScreen";
 import { EndScreen } from "./EndScreen";
@@ -32,10 +33,24 @@ function whatPressDoes({ status, stage, drill }: PracticeState, start: (() => vo
 export function PracticeScreens({ practice, lab, asking, stay, leaveAnyway }: PracticeScreensProps) {
   const state = useSyncExternalStore(practice.subscribe, practice.getState);
   const guard = useDoubleTapGuard();
-  const { status, stage, trouble } = state;
+  const { status, stage, trouble, setup, problem } = state;
+  const isNew = status === "ready" && stage === "setup" && (!setup.holdChosen || setup.askLetters || setup.askBuffers);
   const page = useRef<HTMLDivElement>(null);
   const start = useStart(state, practice.actions, lab);
-  const { pressed, handlers } = usePress(page, asking ? null : whatPressDoes(state, start.act, practice.actions));
+  const { pressed, handlers } = usePress(page, asking || isNew ? null : whatPressDoes(state, start.act, practice.actions));
+  if (isNew) {
+    return (
+      <div className="lab timer-solving" onClickCapture={guard}>
+        <h1 className="lab-hidden">Alg training</h1>
+        {problem && (
+          <p className="lab-warn" role="alert">
+            ! {problem}
+          </p>
+        )}
+        <Questions {...setup} save={practice.actions.saveHold} />
+      </div>
+    );
+  }
   return (
     <div className="lab practice" ref={page} onClickCapture={guard} {...handlers}>
       <div className="lab-screen" data-stage={stage} inert={asking}>
@@ -60,7 +75,7 @@ export function PracticeScreens({ practice, lab, asking, stay, leaveAnyway }: Pr
         )}
         {status === "ready" && stage === "setup" && <SetupScreen state={state} actions={practice.actions} lab={lab} start={start} pressed={pressed} />}
         {stage === "drill" && <DrillScreen drill={state.drill} problem={state.problem} saving={state.saving} actions={practice.actions} lab={lab} pressed={pressed} />}
-        {stage === "end" && <EndScreen end={state.end} saving={state.saving} actions={practice.actions} />}
+        {stage === "end" && <EndScreen end={state.end} mainId={state.mainId} problem={state.problem} saving={state.saving} actions={practice.actions} />}
       </div>
       {asking && (
         <div className="lab-backdrop practice-bottom" onKeyDown={(event) => event.key === "Escape" && stay()}>

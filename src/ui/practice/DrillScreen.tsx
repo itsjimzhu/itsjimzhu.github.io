@@ -1,10 +1,11 @@
+import type { CSSProperties } from "react";
 import type { DrillView, PracticeActions, SavingView, SpeedView, Trouble } from "../../app/practiceTypes";
 import type { LabController } from "../../app/types";
 import { CubeConnection } from "../lab/CubeConnection";
 import { LiveCube } from "../timer/LiveCube";
 import { PressHint } from "../timer/press";
-import { Pause, Unsaved } from "./parts";
-import { aboutWords, feedbackWords, holdWords, many, seconds } from "./words";
+import { Compared, Pause, Unsaved } from "./parts";
+import { aboutWords, feedbackWords, holdWords, many, seconds, SIDES } from "./words";
 
 interface DrillScreenProps {
   drill: DrillView;
@@ -16,6 +17,9 @@ interface DrillScreenProps {
   /** Space or a finger is down on the middle. */
   pressed: boolean;
 }
+
+/** Sticker names, such as "UBL-DBL". */
+const isLong = (letters = "") => letters.length > 2;
 
 /** These need something done to the cube, so they show its status and buttons. */
 const WITH_CUBE: readonly (Trouble | null)[] = ["disconnected", "not-answering", "unnumbered"];
@@ -51,9 +55,9 @@ export function DrillScreen({ drill, problem, saving, actions, lab, pressed }: D
           <main className="practice-pair" data-press={prompt ? true : undefined} data-pressed={pressed}>
             <LiveCube lab={lab} hold={hold} />
             {speed ? (
-              prompt && <Times speed={speed} />
+              prompt && (speed.compare ? <DoNow side={SIDES[speed.compare.now]} text={prompt.algorithm!} /> : <Times speed={speed} />)
             ) : (
-              <p className="practice-letters" aria-live="polite">
+              <p className="practice-letters" data-long={isLong(prompt?.letters)} style={{ "--length": prompt?.letters.length } as CSSProperties} aria-live="polite">
                 {prompt?.letters}
               </p>
             )}
@@ -76,6 +80,18 @@ export function DrillScreen({ drill, problem, saving, actions, lab, pressed }: D
       </footer>
       <h1 className="lab-hidden">Alg training, {holdWords(hold)}</h1>
     </>
+  );
+}
+
+/** The algorithm to do now, of the two that are compared. */
+function DoNow({ side, text }: { side: string; text: string }) {
+  return (
+    <div className="practice-speed practice-now" aria-live="polite">
+      <p>
+        Now <strong>{side}</strong>
+      </p>
+      <p className="practice-alg">{text}</p>
+    </div>
   );
 }
 
@@ -124,7 +140,7 @@ function Last({ drill }: { drill: DrillView }) {
         <div role="status" aria-label="Last pair">
           {said && (
             <div key={feedback.id}>
-              <strong>{said.title}</strong>
+              <strong>{said.title.split(/(\S+-\S+)/).map((part, i) => (i % 2 ? <span key={i}>{part}</span> : part))}</strong>
               <p>{said.detail}</p>
             </div>
           )}
@@ -145,14 +161,14 @@ function About({ drill, saving }: { drill: DrillView; saving: SavingView }) {
       {words && <p>{words}</p>}
       {prompt?.shown && (
         <>
-          <p className="practice-alg">
+          {speed?.compare ? <Compared compare={speed.compare} /> : <p className="practice-alg">
             {speed && <strong className="practice-mark">{speed.letters}</strong>}
             {speed && " "}
             {prompt.algorithm ?? "There is nothing to show for this pair."}
-          </p>
+          </p>}
           {prompt.isTurns && <p>These are the turns that the cube reported.</p>}
           {prompt.turned && <p>! This leaves the whole cube turned. Turn it back afterwards.</p>}
-          {speed?.pause && <Pause {...speed.pause} title="Longest pause" />}
+          {speed?.pause && !speed.compare && <Pause {...speed.pause} title="Longest pause" />}
         </>
       )}
     </div>
@@ -175,7 +191,7 @@ function Keys({ drill, actions }: { drill: DrillView; actions: PracticeActions }
         </>
       )}
       <button type="button" disabled={!retry} onClick={() => retry && actions.retry(number, retry.action)}>
-        Retry{retry ? ` ${retry.letters}` : ""}
+        Retry{retry && <> <span data-long={isLong(retry.letters)}>{retry.letters}</span></>}
       </button>
       <button type="button" onClick={() => actions.finish()}>
         Stop

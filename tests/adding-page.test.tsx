@@ -18,6 +18,7 @@ import { FakeBluetooth } from "./fake-browser";
 import { FAKE_MAC, FakeGanCube } from "./fake-gan-cube";
 import { cube } from "./lab-kit";
 import { ALGS } from "./practice-kit";
+import { answerQuestions } from "./storage-helpers";
 import { turnsOf, undo } from "./training-helpers";
 
 // Algorithms opens with all 818 built-in ones, which takes seconds on a busy machine. The usual limit is 1 second.
@@ -215,6 +216,7 @@ describe("in the app", () => {
     globalThis.indexedDB = new IDBFactory();
     const db = await openDatabase();
     await declineBuiltIn(db);
+    await answerQuestions(db);
     db.close();
     vi.useFakeTimers();
     gan = new FakeGanCube(4, cube, { canListen: false });

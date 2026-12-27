@@ -1,4 +1,5 @@
 /** Timed solves behind their screen: joins src/solves/ to the cube, the solver and the saved data. */
+import type { Hold } from "../../algs/hold";
 import type { Lettering } from "../../algs/lettering";
 import { turnAsHeld } from "../../algs/view";
 import { invertMove, type OuterMove, type QuarterTurn } from "../../cube/moves";
@@ -6,19 +7,20 @@ import { applyMoves, toFacelets, type CubeState, type KPuzzle } from "../../cube
 import type { Tracking } from "../../device/tracker";
 import { reviewTake, toSave, type Offer } from "../../learn/review";
 import { suggestNotation } from "../../learn/suggest";
-import { findPairs, type SolvePart } from "../../solves/pairs";
+import type { SolvePart } from "../../solves/pairs";
+import { reviewSolve, type Review } from "../../solves/review";
 import { makeScramble, randomTarget } from "../../solves/scramble";
 import { createSolve, step, type Solve, type SolveInput } from "../../solves/solve";
 import { addAlgorithm, listAlgorithms } from "../../storage/algorithms";
 import { firstUse } from "../../storage/builtIn";
 import { StorageError, askToKeepData } from "../../storage/database";
-import { addSolve } from "../../storage/history";
-import { readSettings } from "../../storage/settings";
+import { addSolve, hasHistory } from "../../storage/history";
+import { DEFAULT_SETTINGS, readSettings, saveSettings } from "../../storage/settings";
 import { SOLVE_KINDS, type SavedSolve, type Settings } from "../../storage/types";
 import type { CubeNews, Following, SmartCubeLab } from "../lab";
-import { letteringOf } from "../practice/controller";
+import { letteringOf, openQuestions } from "../practice/controller";
 import { recall, remember } from "../remembered";
-import { isRunning, type NewAlgorithm, type ResultView, type SolveKind, type SolvingActions, type SolvingController, type SolvingState } from "../solvingTypes";
+import { isRunning, type Answers, type NewAlgorithm, type ResultView, type SolveKind, type SolvingActions, type SolvingController, type SolvingState } from "../solvingTypes";
 
 export const KIND_KEY = "smart-cube-trainer:solve";
 /** How often to ask the cube to confirm the last turns before giving up on them. */
@@ -63,7 +65,7 @@ export class Solving implements SolvingController {
     this.#following = options.lab.followCube((news) => this.#hear(news));
     this.#tracking = this.#following.tracking;
     this.#state = {
-      phase: "waiting", kind: recall(KIND_KEY, SOLVE_KINDS, "edges"), hold: null, turns: [], at: 0, next: null, isFix: false,
+      phase: "waiting", kind: recall(KIND_KEY, SOLVE_KINDS, "edges"), hold: null, holdChosen: false, askLetters: false, askBuffers: false, lettering: DEFAULT_SETTINGS.lettering, turns: [], at: 0, next: null, isFix: false,
       startedMs: null, result: null, problem: null,
     };
     this.actions = {
@@ -77,6 +79,7 @@ export class Solving implements SolvingController {
         if (phase === "ended") this.#begin(kind);
         if (phase === "ready") this.#startMemo();
       },
+      saveHold: (hold, answers) => this.#saveHold(hold, answers),
       giveUp: () => {
         if (isRunning(this.#state)) this.#input(this.#run!, { type: "give-up", nowMs: options.now() });
       },
@@ -106,12 +109,27 @@ export class Solving implements SolvingController {
 
   async #open(): Promise<void> {
     try {
-      const read = await readSettings(this.#options.db);
+      const [read, used] = await Promise.all([readSettings(this.#options.db), hasHistory(this.#options.db)]);
       if (this.#closed) return;
       this.#saved = { settings: read.settings, lettering: letteringOf(read) };
+      this.#set({ holdChosen: read.saved.includes("hold"), ...openQuestions(read, used), lettering: read.settings.lettering });
       this.#begin(this.#state.kind);
     } catch (error) {
       this.#set({ problem: wordsFor(error) });
+    }
+  }
+
+  /** Only what is shown changes: the scramble and the cube are by colour. */
+  async #saveHold(hold: Hold, answers: Answers = {}): Promise<void> {
+    if (isRunning(this.#state) || !this.#saved) return;
+    try {
+      const result = await saveSettings(this.#options.db, { hold, ...answers }, this.#saved.settings);
+      if (!result.ok) return this.#set({ problem: result.message });
+      this.#saved = { settings: result.value, lettering: letteringOf({ settings: result.value }) };
+      this.#set({ holdChosen: true, askLetters: this.#state.askLetters && !answers.lettering, askBuffers: this.#state.askBuffers && !answers.edgeBuffer, lettering: result.value.lettering, problem: null });
+      this.#show();
+    } catch (error) {
+      this.#set({ problem: `The solving orientation is not saved. ${wordsFor(error)}` });
     }
   }
 
@@ -211,11 +229,12 @@ export class Solving implements SolvingController {
   }
 
   #resultOf(run: Run): ResultView {
-    const { target, result } = run.solve;
+    const { kind, target, result } = run.solve;
     const { outcome, memoMs, spanMs, moves, moveMs } = result!;
     const { settings, lettering } = this.#saved!;
-    run.parts = findPairs(this.#options.cube, { start: target, turns: moves.map(({ move }) => move), moveMs }, { ...settings, lettering });
-    return { outcome, memoMs: hundredths(memoMs), solveMs: hundredths(spanMs), pairs: run.parts.map(({ letters, turningMs, gapMs }) => ({ letters, turningMs, gapMs, fresh: null })) };
+    const review = reviewSolve(this.#options.cube, kind, { start: target, turns: moves.map(({ move }) => move), moveMs }, { ...settings, lettering });
+    run.parts = review.parts;
+    return { outcome, memoMs: hundredths(memoMs), solveMs: hundredths(spanMs), ...viewOf(review) };
   }
 
   /** Offers the algorithms that he has not saved for their pair, each with a notation. */
@@ -298,6 +317,12 @@ export class Solving implements SolvingController {
     for (const listener of [...this.#listeners]) listener();
   }
 }
+
+/** The review as the screens show it. New algorithms come later, and only right after a solve. */
+export const viewOf = ({ parts, sentence }: Review): Pick<ResultView, "pairs" | "review"> => ({
+  pairs: parts.map(({ letters, name, number, section, turningMs, gapMs }) => ({ letters, name, number, section, turningMs, gapMs, fresh: null })),
+  review: sentence,
+});
 
 export const hundredths = (ms: number | null) => (ms === null ? null : Math.round(ms / 10) * 10);
 

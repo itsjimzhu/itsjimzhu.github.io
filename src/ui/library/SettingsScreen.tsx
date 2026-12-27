@@ -1,9 +1,12 @@
 import { useState, type ReactNode } from "react";
 import type { LibraryController, LetteringScheme, PieceKind, SettingName, Settings } from "../../app/libraryTypes";
+import { schemeName } from "../../algs/lettering";
 import { FACES, type Face } from "../../cube/moves";
+import { BufferField, withLetter } from "../BufferField";
+import { LettersChoice } from "../LettersChoice";
 import { COLOURS, canBeInFront, holdText } from "./colours";
 import { useForm } from "./leaving";
-import { Choices, KIND_TEXT, Screen, Title, many, useLibrary } from "./parts";
+import { Choices, KIND_TEXT, Question, Screen, Title, many, useLibrary } from "./parts";
 
 const HOLD_WHY = "Choose the colours on top and in front when you start an algorithm: if they are wrong, every pair is judged wrong.";
 
@@ -24,8 +27,11 @@ const EDITORS = { hold: HoldEditor, buffers: BufferEditor, letters: LetterEditor
 export function SettingsScreen({ library, bar, tabs }: SettingsScreenProps) {
   const { settings } = useLibrary(library);
   const [editing, setEditing] = useState<keyof typeof EDITORS | null>(null);
-  const { values, chosen, damaged, stickers, usualLettering } = settings;
+  /** What takes the place of the user's own letters, if he says yes. */
+  const [replacing, setReplacing] = useState<LetteringScheme | null>(null);
+  const { values, chosen, damaged } = settings;
   const { hold, edgeBuffer, cornerBuffer, lettering } = values;
+  const scheme = schemeName(lettering);
 
   if (editing) {
     const Editor = EDITORS[editing];
@@ -36,8 +42,10 @@ export function SettingsScreen({ library, bar, tabs }: SettingsScreenProps) {
     if (names.some((name) => damaged.includes(name))) return "! What you chose is damaged, so this is the usual one. Choose again.";
     return names.some((name) => chosen.includes(name)) ? "You chose this." : "Not chosen yet. This is the usual one.";
   };
-  const letter = (kind: PieceKind, name: string) => `${name} (${lettering[kind][name]})`;
-  const own = (["edge", "corner"] as const).flatMap((kind) => stickers[kind].filter((name) => lettering[kind][name] !== usualLettering[kind][name]));
+  const saveLetters = (to: LetteringScheme) => {
+    setReplacing(null);
+    void library.actions.saveSettings({ lettering: to }, values);
+  };
   const change = (what: keyof typeof EDITORS, name: string, text = "Change") => (
     <button type="button" aria-label={`${text}: ${name}`} onClick={() => {
       library.actions.dismissMessage();
@@ -60,16 +68,34 @@ export function SettingsScreen({ library, bar, tabs }: SettingsScreenProps) {
           <div className="library-card">
             <h2>Buffers</h2>
             <p className="library-value">
-              Edges {letter("edge", edgeBuffer)}, corners {letter("corner", cornerBuffer)}
+              Edges {withLetter(lettering, "edge", edgeBuffer)}, corners {withLetter(lettering, "corner", cornerBuffer)}
             </p>
             <p>{state("edgeBuffer", "cornerBuffer")}</p>
             {change("buffers", "buffers")}
           </div>
           <div className="library-card">
             <h2>Letters</h2>
-            <p className="library-value">{own.length ? `${many(own.length, "sticker")} with your own letter` : "A to X, by face: U F R B L D"}</p>
-            <p>{state("lettering")}</p>
-            {change("letters", "letters", "See or change")}
+            <p>How pairs are shown everywhere. {state("lettering")}</p>
+            <LettersChoice value={lettering} onChoose={(to) => (scheme ? saveLetters(to) : setReplacing(to))} />
+            {replacing && (
+              <Question
+                id="letters-replace"
+                title="Replace your own letters?"
+                answers={
+                  <>
+                    <button key="yes" type="button" className="lab-warning" onClick={() => saveLetters(replacing)}>
+                      Yes, replace
+                    </button>
+                    <button key="no" type="button" autoFocus onClick={() => setReplacing(null)}>
+                      Keep mine
+                    </button>
+                  </>
+                }
+              >
+                The app does not keep them. Your progress stays.
+              </Question>
+            )}
+            {scheme !== "names" && change("letters", "letters", "Edit single letters")}
           </div>
         </section>
       }
@@ -194,16 +220,7 @@ function BufferEditor(props: EditorProps) {
     const count = pairs[kind].rows.reduce((sum, { algorithms }) => sum + algorithms.length, 0);
     return (
       <>
-        <label className="lab-field">
-          {kind === "edge" ? "Edge buffer" : "Corner buffer"}
-          <select value={draft[name]} onChange={({ target }) => setDraft({ ...draft, [name]: target.value })}>
-            {settings.stickers[kind].map((sticker) => (
-              <option key={sticker} value={sticker}>
-                {sticker} ({seen.lettering[kind][sticker]})
-              </option>
-            ))}
-          </select>
-        </label>
+        <BufferField kind={kind} value={draft[name]} lettering={seen.lettering} onChoose={(sticker) => setDraft({ ...draft, [name]: sticker })} />
         {draft[name] !== seen[name] && count > 0 && (
           <p className="lab-warn">
             ! What you have for {seen[name]} stays saved ({many(count, "algorithm")}), but only pairs from {draft[name]} are shown. Change
@@ -218,7 +235,7 @@ function BufferEditor(props: EditorProps) {
       panel={
         <section className="lab-panel" aria-label="Buffers">
           <Title>Buffers</Title>
-          <p>The sticker that every pair starts from. The letter is in brackets.</p>
+          <p>The sticker that every pair starts from.{schemeName(seen.lettering) !== "names" && " The letter is in brackets."}</p>
           {field("edge")}
           {field("corner")}
         </section>
@@ -280,11 +297,6 @@ function LetterEditor(props: EditorProps) {
               ))}
             </fieldset>
           ))}
-          {differs(settings.usualLettering) && (
-            <button type="button" onClick={() => setDraft(settings.usualLettering)}>
-              Put the usual letters back
-            </button>
-          )}
         </section>
       }
       dock={

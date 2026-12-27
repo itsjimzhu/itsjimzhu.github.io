@@ -3,7 +3,7 @@ import { pairLetters, type Lettering } from "../../algs/lettering";
 import { legalPairs } from "../../algs/pairs";
 import { SOLVED_FACELETS } from "../../cube/facelets";
 import { loadCube, parseFacelets, type KPuzzle } from "../../cube/state";
-import { findPairs } from "../../solves/pairs";
+import { reviewSolve } from "../../solves/review";
 import { listAlgorithms } from "../../storage/algorithms";
 import { deleteSolve, listAttempts, listSessions, listSolves } from "../../storage/history";
 import { readSettings } from "../../storage/settings";
@@ -16,7 +16,7 @@ import { LibraryPage } from "../library/LibraryPage";
 import type { DatabaseParts, PageExit } from "../page";
 import { letteringOf } from "../practice/controller";
 import { recall } from "../remembered";
-import { hundredths, KIND_KEY, moveAsHeld } from "../solving/controller";
+import { hundredths, KIND_KEY, moveAsHeld, viewOf } from "../solving/controller";
 import type { OpenedSolve, PairsView, PieceKind, StatisticsView } from "../statisticsTypes";
 import { pairNumbers, solvesView } from "./numbers";
 
@@ -104,13 +104,11 @@ export function StatisticsPage(props: DatabaseParts & PageExit) {
 }
 
 function openedSolve({ cube, lettering }: Basics, solve: SavedSolve): OpenedSolve {
-  const { outcome, memoMs, solveMs, moves, moveMs, scramble, scrambleStart, startFacelets, settings } = solve;
+  const { kind, outcome, memoMs, solveMs, moves, moveMs, scramble, scrambleStart, startFacelets, settings } = solve;
   const start = parseFacelets(cube, startFacelets);
-  const pairs = start.ok ? findPairs(cube, { start: start.state, turns: moves, moveMs }, { ...settings, lettering }) : [];
+  const review = start.ok ? reviewSolve(cube, kind, { start: start.state, turns: moves, moveMs }, { ...settings, lettering }) : { parts: [], sentence: null };
   return {
-    outcome, memoMs: hundredths(memoMs), solveMs: hundredths(solveMs),
-    // New algorithms are only offered right after a solve.
-    pairs: pairs.map(({ letters, turningMs, gapMs }) => ({ letters, turningMs, gapMs, fresh: null })),
+    outcome, memoMs: hundredths(memoMs), solveMs: hundredths(solveMs), ...viewOf(review),
     scramble: scramble.map((move) => moveAsHeld(move, settings.hold)),
     fromSolved: scrambleStart === SOLVED_FACELETS,
   };

@@ -3,6 +3,7 @@
 .practice-heading { min-width: 0; overflow-wrap: anywhere; }
 .practice .lab-panel { display: flex; }
 .practice-wait { display: grid; gap: 0.75rem; padding: 1rem; }
+.practice-list > span { white-space: nowrap; }
 .practice-list { font-weight: 600; word-spacing: 0.25em; overflow-wrap: anywhere; }
 .practice-hold { font-size: 1.15rem; font-weight: 700; }
 .practice .practice-small { align-self: flex-start; padding-inline: 1rem; }
@@ -13,7 +14,9 @@
 .practice-options { display: grid; gap: 0.5rem; padding-bottom: 0.5rem; }
 
 .practice-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(48px, 3.2rem), 1fr)); gap: 0.4rem; }
-.practice .practice-grid > button { padding: 0; font-size: 1.15rem; }
+.practice .practice-grid > button { padding: 0; font-size: 1.15rem; white-space: nowrap; }
+.practice-grid[data-names="true"] { grid-template-columns: repeat(auto-fill, minmax(4.2rem, 1fr)); }
+.practice-grid[data-names="pairs"] { grid-template-columns: repeat(auto-fill, minmax(6.6rem, 1fr)); }
 .practice-grid small { margin-left: 0.2em; font-size: 0.8rem; font-weight: 400; }
 .practice :is(.practice-grid, .practice-colours) > button[aria-pressed="true"] { color: var(--on-go); background: var(--go); border-color: var(--go); }
 .practice-grid > button[aria-pressed="true"] { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 4px; }
@@ -30,7 +33,7 @@
 .practice-swatch[data-colour="B"] { background: var(--sticker-B); }
 
 /* A round. The strips above and below the pair have a fixed height, so that it never moves. */
-.practice-last { flex: none; display: flex; gap: var(--edge); align-items: center; height: min(5.4rem, 22dvh); padding: var(--gap) var(--edge); overflow-y: auto; }
+.practice-last { flex: none; display: flex; gap: var(--edge); align-items: center; height: min(5.6rem, 22dvh); padding: var(--gap) var(--edge); overflow-y: auto; }
 .practice-last > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .practice-last strong { display: block; font-size: min(var(--title), 32px, 7vw); line-height: 1.15; }
 /* Read at arm's length, so larger than the usual text. */
@@ -45,6 +48,9 @@
 .practice .practice-pair .cube-3d-stage { font-size: min(14cqw, 8cqh); }
 /* Two of the widest letters, W, just fit. */
 .practice .practice-letters { font-size: min(52cqw, 44cqh); font-weight: 700; line-height: 0.85; white-space: nowrap; }
+/* Sticker names, such as "UBL-DBL", stay on one line. The large one fits in the widest letters too. */
+.practice-last strong > span { white-space: nowrap; }
+.practice .practice-letters[data-long="true"] { font-size: min(140cqw / var(--length), 44cqh); }
 .practice .practice-letters:empty { display: none; }
 .practice .practice-waiting { padding: 0 1rem; font-size: var(--title); font-weight: 600; text-align: center; }
 .practice-about { flex: none; height: min(6.2rem, 20dvh); padding: 0.25rem 1rem; overflow-y: auto; text-align: center; overflow-wrap: anywhere; }
@@ -57,6 +63,9 @@
   /* Smaller on a short phone, where the times need the room. */
   .practice .practice-pair:has(.practice-speed) .cube-3d-stage { font-size: min(14cqw, 11cqh - 16px); }
 }
+.practice .practice-now > p { font-size: 1.5rem; }
+.practice .practice-now > .practice-alg { font-size: min(2.2rem, 9cqw); font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.practice-compared { font-size: 1.1rem; }
 .practice-about[data-speed] { height: min(12rem, 30dvh); }
 .practice-about[data-speed] > p + p { margin-top: var(--gap); }
 .practice-mark { display: inline-block; padding: 0 0.35rem; white-space: nowrap; border: 2px solid var(--wait); border-radius: var(--corner); background: var(--wait-pale); }
@@ -65,6 +74,8 @@
 .practice .practice-dock { padding: 0 var(--edge) var(--gap); border: 0; }
 .practice-keys { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .practice .practice-keys > button:not(.lab-primary) { min-height: 4rem; padding: 0.2rem; line-height: 1.15; color: var(--go); border-color: transparent; }
+.practice-keys span { white-space: nowrap; }
+.practice-keys [data-long="true"] { font-size: 0.85rem; }
 .practice .practice-keys > button:disabled { color: var(--quiet); background: none; }
 .practice-unsaved > [role="alert"] { flex: 1; }
 .practice-trouble { flex: 1 1 0; display: flex; flex-direction: column; gap: 0.75rem; min-height: 0; padding: 0.75rem 1rem; overflow-y: auto; }
@@ -93,6 +104,7 @@
   .practice-pair > .cube-3d { grid-area: 1 / 1 / 4 / 2; align-self: center; width: 100%; }
   .practice .practice-pair .cube-3d-stage { font-size: min(16cqw, 13cqh); }
   .practice .practice-letters { grid-area: 2 / 2; font-size: min(24cqw, 60cqh); }
+  .practice .practice-letters[data-long="true"] { font-size: min(60cqw / var(--length), 60cqh); }
   .practice .practice-waiting, .practice-speed { grid-area: 2 / 2; }
   .practice-pair > .timer-press { grid-area: 3 / 2; align-self: start; }
   .practice .practice-dock > * { width: 100%; max-width: 44rem; margin-inline: auto; }

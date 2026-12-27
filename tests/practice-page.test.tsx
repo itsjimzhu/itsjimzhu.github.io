@@ -19,6 +19,7 @@ import { cube } from "./lab-kit";
 import { FakeBluetooth } from "./fake-browser";
 import { FAKE_MAC, FakeGanCube } from "./fake-gan-cube";
 import { ALGS, practiceKit, type Kit } from "./practice-kit";
+import { answerQuestions } from "./storage-helpers";
 import { turnsOf, WHITE_GREEN } from "./training-helpers";
 
 afterEach(() => {
@@ -322,6 +323,7 @@ describe("in the app", () => {
     globalThis.indexedDB = new IDBFactory();
     const db = await openDatabase();
     for (const [name, text] of [...madeUpAlgorithms(cube, "UFR")].slice(0, 12)) await addAlgorithm(db, cube, { source: "typed", case: name, text });
+    await answerQuestions(db);
     db.close();
     vi.useFakeTimers();
     gan = new FakeGanCube(4, cube, { canListen: false });

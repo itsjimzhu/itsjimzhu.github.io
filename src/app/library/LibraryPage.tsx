@@ -48,7 +48,7 @@ export function LibraryPage({ db, leave, leaveAnyway, goTo, beforeLeave, only }:
 
   if (library) {
     const addOnCube = (name: string | null) => goTo("add", name === null ? undefined : detailOf(name));
-    const speedDrill = (name: string) => goTo("practice", `${detailOf(name)}/speed`);
+    const speedDrill = (name: string, compare?: readonly string[]) => goTo("practice", [detailOf(name), ...(compare ? ["compare", ...compare] : ["speed"])].join("/"));
     return <LibraryScreens library={library} leaveAnyway={leaveAnyway} beforeLeave={beforeLeave} addOnCube={addOnCube} speedDrill={speedDrill} opensWith={opensWith} only={only} />;
   }
   return (

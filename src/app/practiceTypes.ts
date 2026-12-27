@@ -7,6 +7,8 @@
  */
 import type { PieceKind } from "../algs/stickers";
 import type { Hold } from "../algs/hold";
+import type { LetteringScheme } from "../algs/lettering";
+import type { Answers } from "./solvingTypes";
 
 export type { Hold, PieceKind };
 
@@ -97,6 +99,8 @@ export interface SetupView {
   only: PairChip | null;
   /** He came for a speed drill with it. */
   speed: boolean;
+  /** That drill compares two algorithms. */
+  compare: boolean;
   /** How many match, before `size` limits them. */
   matching: number;
   /** How many of `chosen` he has never got right. */
@@ -106,6 +110,11 @@ export interface SetupView {
   hold: Hold;
   /** False if the hold is only the app's assumption. */
   holdChosen: boolean;
+  /** He never chose letters, and never solved or practised with the default ones. Then ask before a round, after the orientation. */
+  askLetters: boolean;
+  /** The same for the buffers, after the letters. Until then no built-in algorithms are put in. */
+  askBuffers: boolean;
+  lettering: LetteringScheme;
   changingHold: boolean;
   builtIn: BuiltInHere;
 }
@@ -133,6 +142,8 @@ export type Feedback = { readonly id: number } & (
       recallMs: number | null;
       /** Its algorithm leaves the whole cube turned. */
       turned: boolean;
+      /** While comparing: the algorithm that this time counts for. Null if it counts for neither, or nothing is compared. */
+      countsFor: "A" | "B" | "neither" | null;
     }
   | { kind: "incorrect"; letters: string; did: string | null; inverse: boolean }
   /** `sorting`: the pair is new from now on. */
@@ -194,6 +205,29 @@ export interface SpeedView {
   pause: PauseView | null;
   /** The place that had it in most tries: in `count` of `of`. */
   usualPause: (PauseView & { count: number; of: number }) | null;
+  /** Null unless two algorithms are compared. */
+  compare: CompareView | null;
+}
+
+/** Two algorithms for the pair, done in turn. The first is called A and the second B. */
+export interface CompareView {
+  sides: readonly [CompareSide, CompareSide];
+  /** The one to do now. */
+  now: 0 | 1;
+  /** Null while it is too close to tell. */
+  faster: { side: 0 | 1; byMs: number } | null;
+}
+
+/** Only of the tries with a time that were done with its turns, whichever was asked. */
+export interface CompareSide {
+  id: string;
+  text: string;
+  isTurns: boolean;
+  tries: number;
+  bestMs: number | null;
+  /** Without the best and the worst. Null until there are three. */
+  averageMs: number | null;
+  usualPause: SpeedView["usualPause"];
 }
 
 export interface DrillView {
@@ -286,6 +320,8 @@ export interface PracticeState {
   saving: SavingView;
   /** The last thing he asked for could not be done, such as saving the hold. */
   problem: string | null;
+  /** The id of the main algorithm of the pair in a speed drill, as it is saved now. */
+  mainId: string | null;
 }
 
 export interface PracticeActions {
@@ -304,7 +340,8 @@ export interface PracticeActions {
   chooseOwn(): void;
   setOptions(options: Partial<Options>): void;
   changeHold(open: boolean): void;
-  saveHold(hold: Hold): void;
+  /** On a first visit together with the other answers. */
+  saveHold(hold: Hold, answers?: Answers): void;
   /** Call these in a click: they connect the cube if there is none, which opens the browser's chooser. */
   start(): void;
   startSorting(): void;
@@ -312,6 +349,8 @@ export interface PracticeActions {
   /** Goes on with `next` of the end screen. */
   goOn(): void;
   practiseAgain(which: "missed" | "same"): void;
+  /** Makes one of the two that were compared the main one of the pair. */
+  makeMain(id: string): void;
   resume(): void;
   /** Saves `otherHold` as the hold, and starts again with the pairs that are left. */
   useOtherHold(): void;
