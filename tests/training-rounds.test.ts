@@ -2,10 +2,13 @@
 import { describe, expect, test } from "vitest";
 import { loadCube } from "../src/cube/state";
 import { checkAttempt } from "../src/storage/check";
+import type { Attempt } from "../src/storage/types";
 import { inverseCase } from "../src/training/cases";
 import { chooseFrom, forget, newChooser, noteResult, seededRandom, type ChooseSettings } from "../src/training/choose";
+import { DAY, scheduleOf } from "../src/training/schedule";
 import type { Once } from "../src/training/session";
 import { random, scramble } from "./algs-helpers";
+import { newAttempt, newSession } from "./storage-helpers";
 import { madeUpAlgs, Rig, turnsOf, undo, type RigOptions } from "./training-helpers";
 
 const cube = await loadCube();
@@ -178,8 +181,127 @@ describe('once: "asked"', () => {
     expect(asked(rig)).toHaveLength(6);
   });
 
+  /** What the schedule makes of the round. */
+  const gradesOf = (rig: Rig, name: string) => {
+    const session = { ...newSession(), id: "s", endedAt: null, cube: "bluetooth" } as const;
+    const attempts = rig.settled.map(({ record }) => ({ ...record, id: `a${record.number}`, sessionId: "s" }));
+    return scheduleOf(cube, [session], attempts, { algorithms: [], nowMs: Date.parse("2028-01-01") }).cards.get(name)?.reviews.map(({ grade }) => grade);
+  };
+
+  test("Don't know by accident: Retry asks as if it had not been asked, and the first tap counts for nothing", () => {
+    for (const before of [() => {}, (rig: Rig) => rig.act("pause"), (rig: Rig) => rig.turn(["U"])]) {
+      const rig = started("asked");
+      const first = shown(rig);
+      rig.act("skip");
+      rig.wait(500);
+      before(rig);
+      if (rig.view.phase === "paused") rig.act("resume");
+      rig.act("retry-last");
+      expect(rig.view.prompt).toMatchObject({ name: first, hinted: false });
+      doIt(rig);
+      expect(rig.settled.filter(({ record }) => record.case === first).map(({ record }) => [record.outcome, record.hinted])).toEqual([["skipped", true], ["correct", false]]);
+      expect(gradesOf(rig, first)).toEqual(["good"]);
+      while (rig.view.phase !== "stopped") doIt(rig);
+      expect(new Set(asked(rig)).size).toBe(5);
+    }
+  });
+
+  test("Retry after a real don't know changes nothing", () => {
+    // He looked at the algorithm before he skipped, so it is shown again.
+    const looked = started("asked");
+    const first = shown(looked);
+    looked.act("show-algorithm");
+    looked.act("skip");
+    looked.wait(100);
+    looked.act("retry-last");
+    expect(looked.view.prompt).toMatchObject({ name: first, hinted: true });
+    doIt(looked);
+    expect(gradesOf(looked, first)).toEqual([]);
+
+    // He taps it a second time, or does something else.
+    for (const again of [(rig: Rig) => rig.act("skip"), fail]) {
+      const rig = started("asked");
+      const name = shown(rig);
+      rig.act("skip");
+      rig.wait(100);
+      rig.act("retry-last");
+      again(rig);
+      rig.wait(100);
+      expect(gradesOf(rig, name)).toEqual([]);
+    }
+  });
+
+  test("elsewhere, a pair that comes back after he looked and skipped is still a miss", () => {
+    for (const cases of [FIVE.slice(0, 1), FIVE.slice(0, 2), FIVE]) {
+      const rig = started("right", { cases });
+      const name = shown(rig);
+      rig.act("show-algorithm");
+      rig.act("skip");
+      rig.wait(100);
+      while (rig.view.phase !== "stopped") doIt(rig);
+      expect(gradesOf(rig, name)).toEqual(["again"]);
+    }
+  });
+
   test("it cannot put each pair beside its inverse", () => {
     expect(() => started("asked", { settings: { besideInverse: true } })).toThrow("sorting");
+  });
+});
+
+describe("in a wrong orientation", () => {
+  // The setting says orange in front. He has green there.
+  const settings = { hold: { top: "U", front: "L" } } as const;
+  const T0 = Date.parse("2027-01-04T08:00:00.000Z");
+  const longAgo = (name: string): Attempt[] =>
+    [-60, -50, -30].map((day, i) => ({ ...newAttempt("s"), id: `${name}${day}`, number: i + 1, case: name, done: name, promptedAt: new Date(T0 + day * DAY).toISOString() }));
+
+  function grades(third: (rig: Rig) => void, wrong = 2) {
+    const rig = Rig.started(cube, { cases: FIVE, once: "right", wall: T0, settings });
+    const names: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const name = shown(rig);
+      names.push(name);
+      if (i >= wrong) {
+        third(rig);
+        break;
+      }
+      rig.turn(turns(name));
+      rig.wait(700);
+      if (shown(rig) === name) rig.act("skip");
+      rig.wait(100);
+    }
+    rig.act("stop");
+    rig.wait(3000);
+    const sessions = [{ ...newSession(), id: "s", endedAt: null, cube: "bluetooth" as const }, { ...newSession(), id: "now", endedAt: null, cube: "bluetooth" as const, settings: { ...newSession().settings, ...settings } }];
+    const attempts = [...names.flatMap(longAgo), ...rig.settled.map(({ record }) => ({ ...record, id: `n${record.number}`, sessionId: "now" }))];
+    const { cards } = scheduleOf(cube, sessions, attempts, { algorithms: [], nowMs: T0 + DAY });
+    return { last: rig.settled.at(-1)!.record, grades: names.map((name) => cards.get(name)!.reviews.slice(3).map(({ grade }) => grade)) };
+  }
+
+  test("the attempt that is stopped by taking the offer is the third, so none counts", () => {
+    const done = grades((rig) => (rig.turn(turns(shown(rig))), rig.wait(700)));
+    expect(done.last).toMatchObject({ outcome: "invalid", invalidReason: "stopped" });
+    expect(done.grades).toEqual([[], [], []]);
+    // Also if he paused first, or turned on because nothing happened.
+    expect(grades((rig) => (rig.turn(turns(shown(rig))), rig.wait(700), rig.act("pause"))).grades).toEqual([[], [], []]);
+    expect(grades((rig) => (rig.turn(turns(shown(rig))), rig.wait(700), rig.turn(["R", "U"]), rig.wait(700))).grades).toEqual([[], [], []]);
+  });
+
+  test("a pause in the middle of another attempt does not hide that three were right in one other orientation", () => {
+    const done = grades((rig) => {
+      rig.turn(["R", "U"]);
+      rig.act("pause");
+      rig.act("resume");
+      rig.turn(turns(shown(rig)));
+      rig.wait(700);
+    });
+    expect(done.grades.slice(0, 2)).toEqual([[], []]);
+  });
+
+  test("a stopped attempt that fits no other orientation is no third", () => {
+    expect(grades((rig) => rig.turn(["R", "U"])).grades).toEqual([["again"], ["again"], []]);
+    // Nor are two enough.
+    expect(grades((rig) => (rig.turn(turns(shown(rig))), rig.wait(700)), 1).grades[0]).toEqual(["again"]);
   });
 });
 

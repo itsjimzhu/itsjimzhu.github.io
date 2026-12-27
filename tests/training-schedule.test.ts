@@ -1,6 +1,6 @@
 // When pairs come back, with the app's own storage and backup files. SYNTHETIC: every attempt is made up.
 import { IDBFactory } from "fake-indexeddb";
-import { beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import { SOLVED_FACELETS } from "../src/cube/facelets";
 import { loadCube, type KPuzzle } from "../src/cube/state";
 import { addAlgorithm, listAlgorithms, setMainAlgorithm } from "../src/storage/algorithms";
@@ -12,16 +12,11 @@ import { inverseCase } from "../src/training/cases";
 import { seededRandom } from "../src/training/choose";
 import { newAttempt, newSession } from "./storage-helpers";
 import { madeUpAlgs, turnsOf } from "./training-helpers";
-import { DAY, dueNow, scheduleOf, type Card, type Grade } from "../src/training/schedule";
+import { DAY, dueNow, scheduleOf, type Card, type SavedAlgorithm, type ScheduleOptions } from "../src/training/schedule";
 
-let cube: KPuzzle;
-let algs: Map<string, string>;
-let names: string[];
-beforeAll(async () => {
-  cube = await loadCube();
-  algs = madeUpAlgs(cube, "UFR");
-  names = [...algs.keys()];
-});
+const cube: KPuzzle = await loadCube();
+const algs = madeUpAlgs(cube, "UFR");
+const names = [...algs.keys()];
 
 const T0 = Date.parse("2027-01-04T09:00:00.000Z");
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -36,12 +31,16 @@ const tried = (day: number, more: Partial<Attempt> = {}): Attempt => {
   const base = { ...newAttempt("s"), id: `a${count}`, number: count, case: names[0], done: names[0], recallMs: 1000, executionMs: 2000 };
   return { ...base, promptedAt: iso(T0 + day * DAY), endedAt: iso(T0 + day * DAY + 3000), moves: ["R", "U", "R'", "U'"], moveMs: [0, 500, 1000, 2000], ...more };
 };
-const cardOf = (attempts: Attempt[], sessions = [session()], corrections?: Map<string, Grade | null>) => scheduleOf(cube, sessions, attempts, corrections).cards.get(names[0]);
+/** Long after everything here. */
+const nowMs = T0 + 10_000 * DAY;
+const none = { algorithms: [], nowMs };
+const cardOf = (attempts: Attempt[], sessions = [session()], more: Partial<ScheduleOptions> = {}) => scheduleOf(cube, sessions, attempts, { ...none, ...more }).cards.get(names[0]);
 const grades = (card: Card | undefined) => card?.reviews.map(({ grade }) => grade) ?? [];
 /** 20 other pairs done right in the usual times, so that times count. */
 const enough = () => names.slice(1, 21).map((name) => tried(-1, { case: name, done: name }));
 const wrong = { outcome: "incorrect", done: "other", executionMs: null } as const;
 const lost = { outcome: "invalid", invalidReason: "disconnected", done: null, executionMs: null } as const;
+const algorithm = (id: string, text: string): SavedAlgorithm => ({ id, text, faceTurns: null, hold: null });
 const skipped: Partial<Attempt> = { outcome: "skipped", done: null, moves: [], moveMs: [], moveTiming: null, recallMs: null, recallTiming: null, executionMs: null };
 
 describe("grades", () => {
@@ -73,7 +72,7 @@ describe("grades", () => {
     expect(grades(card)).toEqual(["good", "good"]);
     const after = [...before, tried(3, lost)];
     const now = T0 + 3.02 * DAY;
-    expect(dueNow(scheduleOf(cube, [session()], after), now, now + 1).map((c) => c.case)).toContain(names[0]);
+    expect(dueNow(scheduleOf(cube, [session()], after, none), now, now + 1).map((c) => c.case)).toContain(names[0]);
   });
 
   test("three timeouts in a row without a turn: nobody was there", () => {
@@ -108,10 +107,22 @@ describe("which tries count", () => {
     expect(cardOf([tried(0, { hinted: true }), tried(0.01)])).toMatchObject({ learned: true, days: 1 });
   });
 
-  test("another main algorithm starts the pair again", () => {
-    const with_ = (id: string) => ({ algorithmId: id });
-    expect(grades(cardOf([tried(0, with_("x")), tried(3, with_("x")), tried(14, with_("y"))]))).toEqual(["good"]);
-    expect(grades(cardOf([tried(0, with_("x")), tried(3), tried(14, with_("x"))]))).toEqual(["good", "good", "good"]);
+  test("a miss comes back after a day, however well the pair was known", () => {
+    const right = [0, 3, 14, 60, 140].map((day) => tried(day));
+    expect(cardOf(right)!.days).toBeGreaterThan(60);
+    expect(cardOf([...right, tried(230, wrong)])).toMatchObject({ days: 1, dueAt: iso(T0 + 231 * DAY) });
+  });
+
+  test("never more than 90 days", () => {
+    const attempts: Attempt[] = [];
+    let day = 0;
+    for (let i = 0; i < 12; i++) {
+      attempts.push(tried(day));
+      const { days, memory } = cardOf(attempts)!;
+      expect(days).toBeLessThanOrEqual(90);
+      if (i > 5) expect(memory!.stability).toBeGreaterThan(90);
+      day += days!;
+    }
   });
 
   test("the simulated cube counts for nothing", () => {
@@ -120,18 +131,127 @@ describe("which tries count", () => {
 
   test("a correction changes one try", () => {
     const [a, b] = [tried(0), tried(3, wrong)];
-    expect(grades(cardOf([a, b], undefined, new Map([[b.id, null]])))).toEqual(["good"]);
-    expect(grades(cardOf([a, b], undefined, new Map([[b.id, "hard"]])))).toEqual(["good", "hard"]);
+    expect(grades(cardOf([a, b], undefined, { corrections: new Map([[b.id, null]]) }))).toEqual(["good"]);
+    expect(grades(cardOf([a, b], undefined, { corrections: new Map([[b.id, "hard"]]) }))).toEqual(["good", "hard"]);
+  });
+});
+
+describe("small rules for grades", () => {
+  const known = [...enough(), tried(-0.9)];
+
+  test("beside its inverse nothing is easy, because the first gives the second away", () => {
+    const beside = session("beside", { trainer: { ...newSession().trainer, besideInverse: true } });
+    const quick = tried(3, { recallMs: 600 });
+    expect(grades(cardOf([...known, quick])).at(-1)).toBe("easy");
+    expect(grades(cardOf([...known, { ...quick, sessionId: "beside" }], [session(), beside])).at(-1)).toBe("good");
+  });
+
+  test("in a round with one pair the recall says nothing, because he knew what came", () => {
+    const one = session("one", { caseCount: 1 });
+    for (const recallMs of [600, 9000]) expect(grades(cardOf([...known, tried(3, { recallMs, sessionId: "one" })], [session(), one])).at(-1)).toBe("good");
+    expect(grades(cardOf([...known, tried(3, { recallMs: 9000 })])).at(-1)).toBe("hard");
+  });
+
+  test("a new main algorithm has its own turning times", () => {
+    const slow = { executionMs: 4500 };
+    const algorithms = [algorithm("x", "R U"), algorithm("y", "R U2")];
+    const [x, y] = [{ algorithmId: "x" }, { algorithmId: "y" }];
+    const fast = [3, 14, 60].map((day) => tried(day, { ...x, executionMs: 1000 }));
+    // Slow for this pair with the old one, but usual for so many turns.
+    expect(grades(cardOf([...known, ...fast, tried(140, { ...x, executionMs: 2500 })], undefined, { algorithms })).at(-1)).toBe("hard");
+    expect(grades(cardOf([...known, ...fast, tried(140, { ...y, executionMs: 2500 })], undefined, { algorithms }))).toEqual(["good"]);
+    expect(grades(cardOf([...known, ...fast, tried(140, { ...y, ...slow })], undefined, { algorithms }))).toEqual(["hard"]);
+  });
+});
+
+describe("another algorithm", () => {
+  const [x, y] = [algorithm("x", "R U R'"), algorithm("y", "R U' R'")];
+  /** Done with the turns of that algorithm, or with others. */
+  const did = (day: number, { id, text }: SavedAlgorithm, turns = text!, more: Partial<Attempt> = {}) => {
+    const moves = turnsOf(turns, newSession().settings.hold);
+    return tried(day, { algorithmId: id, moves, moveMs: moves.map((_, i) => i * 90), ...more });
+  };
+  const withX = [0, 3, 14].map((day) => did(day, x));
+  const count = (attempts: Attempt[], algorithms: SavedAlgorithm[]) => grades(cardOf(attempts, undefined, { algorithms })).length;
+
+  test("starts the pair again if the one before still exists", () => {
+    expect(count([...withX, did(60, y)], [x, y])).toBe(1);
+    expect(count([...withX, tried(60), did(70, x)], [x, y])).toBe(5);
+  });
+
+  test("one that is gone says nothing, so deleting a list and importing it again changes nothing", () => {
+    const again = { ...x, id: "x again" };
+    const before = cardOf(withX, undefined, { algorithms: [x] })!;
+    expect(cardOf(withX, undefined, { algorithms: [again] })).toEqual(before);
+    expect(count([...withX, did(60, again)], [again])).toBe(4);
+    // Also if his own way of doing it is not what the list says.
+    const own = [0, 3, 14].map((day) => did(day, x, "R2 U R2"));
+    expect(count([...own, did(60, again, "R2 U R2")], [again])).toBe(4);
+    expect(count([...own, did(60, again, "R U2 R'")], [again])).toBe(4);
+    // A miss is a miss, but not a new start.
+    expect(count([...withX, did(60, again, "R", wrong)], [again])).toBe(4);
+  });
+
+  test("a pair that has started again stays so when the old one is deleted later", () => {
+    const attempts = [...withX, did(60, y, "R", wrong), did(60.01, y), did(61, y)];
+    const both = cardOf(attempts, undefined, { algorithms: [x, y] })!;
+    expect(both.reviews).toHaveLength(2);
+    expect(cardOf(attempts, undefined, { algorithms: [y] })).toEqual(both);
+  });
+
+  test("the same turns under two ids are the same movement", () => {
+    const hold = { top: "D", front: "F" } as const;
+    const same = [
+      algorithm("spelled otherwise", "R U2 U' R'"),
+      { id: "from the cube", text: null, faceTurns: turnsOf(x.text!, hold), hold },
+    ];
+    for (const other of same) expect(count([...withX, did(60, other, x.text!)], [x, other])).toBe(4);
+    expect(count([...withX, did(60, { ...y, id: "z" })], [x, { ...same[1], id: "z", faceTurns: turnsOf(y.text!, hold) }])).toBe(1);
+  });
+});
+
+describe("a wrong clock", () => {
+  const right = [0, 3, 14].map((day) => tried(day));
+  const at = (day: number, attempts: Attempt[]) => {
+    const now = T0 + day * DAY;
+    const schedule = scheduleOf(cube, [session()], attempts, { algorithms: [], nowMs: now });
+    return { card: schedule.cards.get(names[0]), isDue: dueNow(schedule, now, now + DAY / 2).some((card) => card.case === names[0]) };
+  };
+
+  test("an attempt from the future does not hide its pair, and what he does since counts", () => {
+    const future = tried(400, { executionMs: 2000 });
+    expect(at(15, [...right, future]).isDue).toBe(false);
+    expect(at(110, [...right, future]).isDue).toBe(true);
+    expect(at(110.1, [...right, tried(110), future])).toMatchObject({ isDue: false, card: { reviewedAt: iso(T0 + 110 * DAY) } });
+    expect(at(112, [...right, tried(110, wrong), future]).isDue).toBe(true);
+    // A few hours ahead is no reason for doubt.
+    expect(at(14, [...right.slice(0, 2), tried(14.5)]).card!.reviewedAt).toBe(iso(T0 + 14.5 * DAY));
+  });
+
+  test("what he learned while it was wrong stays learned, with the same dates every day until he tries it", () => {
+    const wrongWeek = [tried(400), tried(403), tried(407, { case: names[1], done: names[1] })];
+    const [early, late] = [20, 60].map((day) => at(day, [tried(10, { case: names[2], done: names[2] }), ...wrongWeek]));
+    expect(early.card).toMatchObject({ learned: true });
+    expect(grades(early.card)).toEqual(["good", "good"]);
+    expect(late.card).toEqual(early.card);
+    expect(late.isDue).toBe(true);
+  });
+
+  test("with nothing else to go by, and while the clock is far behind, all are due and none is new", () => {
+    expect(at(-300, right)).toMatchObject({ isDue: true, card: { learned: true } });
+    expect(at(-300, right).card!.reviews).toHaveLength(3);
+    // What he does meanwhile counts after them.
+    expect(grades(at(-299.9, [...right, tried(-300, wrong)]).card).at(-1)).toBe("again");
   });
 });
 
 // ---- Whole histories, through the app's own database and backup files
 
-const load = async (db: IDBDatabase) => ({ sessions: await listSessions(db), attempts: await listAttempts(db) });
+const load = async (db: IDBDatabase) => ({ sessions: await listSessions(db), attempts: await listAttempts(db), known: { algorithms: await listAlgorithms(db), nowMs } });
 /** What must be equal on two devices. The ids of algorithms may differ: see storage/transfer.ts. */
 const plan = async (db: IDBDatabase) => {
-  const { sessions, attempts } = await load(db);
-  const { cards } = scheduleOf(cube, sessions, attempts);
+  const { sessions, attempts, known } = await load(db);
+  const { cards } = scheduleOf(cube, sessions, attempts, known);
   return [...cards.values()].map(({ algorithmId: _, ...card }) => card).sort((a, b) => (a.case < b.case ? -1 : 1));
 };
 const fileOf = async (db: IDBDatabase) => {
@@ -188,10 +308,10 @@ describe("the schedule from saved attempts", () => {
   });
 
   test("is the same twice, whatever order the attempts come in", async () => {
-    const { sessions, attempts } = await load(phone);
-    const once = scheduleOf(cube, sessions, attempts);
-    expect(scheduleOf(cube, sessions, attempts)).toEqual(once);
-    expect(scheduleOf(cube, [...sessions].reverse(), [...attempts].reverse())).toEqual(once);
+    const { sessions, attempts, known } = await load(phone);
+    const once = scheduleOf(cube, sessions, attempts, known);
+    expect(scheduleOf(cube, sessions, attempts, known)).toEqual(once);
+    expect(scheduleOf(cube, [...sessions].reverse(), [...attempts].reverse(), known)).toEqual(once);
     expect(once.cards.size).toBe(40);
   });
 
@@ -222,8 +342,8 @@ describe("the schedule from saved attempts", () => {
   });
 
   test("a change of the main algorithm is known before the pair is tried again", async () => {
-    const { sessions, attempts } = await load(phone);
-    const card = scheduleOf(cube, sessions, attempts).cards.get(names[0])!;
+    const { sessions, attempts, known } = await load(phone);
+    const card = scheduleOf(cube, sessions, attempts, known).cards.get(names[0])!;
     const second = await addAlgorithm(phone, cube, { source: "typed", case: names[0], text: `${algs.get(names[0])!} U U'` });
     if (!second.ok) throw new Error(second.message);
     await setMainAlgorithm(phone, second.value.id);
@@ -242,7 +362,7 @@ test("50,000 attempts over a year are quick enough to work out each time", () =>
     }
   }
   const start = performance.now();
-  const { cards } = scheduleOf(cube, sessions, attempts);
+  const { cards } = scheduleOf(cube, sessions, attempts, none);
   console.log(`${attempts.length} attempts, ${cards.size} pairs: ${(performance.now() - start).toFixed(0)} ms`);
   expect(cards.size).toBe(378);
 });

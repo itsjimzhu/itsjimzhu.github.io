@@ -66,6 +66,7 @@
  *   as long as that takes, and the view says "confirming". "stop" ends that as usual.
  * - "asked" is for sorting. There, "skip" means that he does not know the pair, and is saved
  *   as `hinted`: see `verdictOf` in results.ts. Nothing is asked twice, unless the user retries.
+ *   Then it is asked as if it had not been: the algorithm is only shown if it was before.
  * - "retry" and "retry-last" work as always, also for a pair that has left.
  */
 import { pairBetween, pairTarget, type Pair } from "../algs/pairs";
@@ -266,6 +267,8 @@ export interface Session {
   /** After stopping: when to give up on `pending`. */
   readonly closeAt: number;
   readonly last: Ended | null;
+  /** The number of the latest attempt that is `hinted` only because he skipped it while sorting. Nothing was shown. */
+  readonly notShown: number | null;
 }
 
 export interface SessionView {
@@ -341,6 +344,7 @@ export function createSession({ cube, cases, settings, random, tracking, once = 
     pending: [],
     closeAt: Infinity,
     last: null,
+    notShown: null,
   };
 }
 
@@ -929,7 +933,11 @@ function act(d: Draft, action: Action) {
       return;
     case "skip":
       // Here it means "don't know".
-      if (d.once === "asked") d.attempt = { ...d.attempt!, hinted: true };
+      if (d.once === "asked") {
+        const { number, hinted } = d.attempt!;
+        if (!hinted) d.notShown = number;
+        d.attempt = { ...d.attempt!, hinted: true };
+      }
       end(d, "skipped", d.clockMs, { done: whatWasDone(d) });
       begin(d);
       return;
@@ -965,7 +973,7 @@ const canRetryLast = ({ attempt, last }: Session): boolean =>
 
 function retryLast(d: Draft) {
   const { turns, name, hinted } = d.attempt!;
-  const { case: last, hinted: lastHinted } = d.last!.record;
+  const { number, case: last, hinted: lastHinted } = d.last!.record;
   if (turns.length > 0) end(d, "skipped", d.clockMs, { done: whatWasDone(d) });
   else {
     drop(d);
@@ -973,7 +981,7 @@ function retryLast(d: Draft) {
     d.putOff = { name, hinted };
     d.chooser = { ...d.chooser, count: d.chooser.count - 1 };
   }
-  d.retry = { name: last, hinted: lastHinted };
+  d.retry = { name: last, hinted: lastHinted && number !== d.notShown };
   begin(d);
 }
 

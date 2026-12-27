@@ -14,7 +14,10 @@ export const LIST_RULES = {
   reviewMs: 8_000,
   /** Of his middle time for a right one. The rest is for misses, which take longer, and for pauses. */
   timesMiddle: 1.5,
+  /** The same for a new pair. */
   newMs: 60_000,
+  /** Of his middle time for a new one. */
+  timesMiddleNew: 1.2,
   /** New pairs for each minute of the round, and at most: 4, 8 and 15 for 5, 10 and 20 minutes. */
   newEachMinute: 0.8,
   mostNew: 15,
@@ -41,6 +44,8 @@ export interface TodayOptions<P extends ListPair> {
   endOfDayMs: number;
   /** Instead of the number that goes with the minutes. 0 for reviews only. */
   mostNew?: number;
+  /** How many of those he has learned today already, in all rounds and of both kinds: see `learnedSince`. */
+  newToday?: number;
 }
 
 export interface Today<P extends ListPair> {
@@ -68,11 +73,20 @@ function reviewMs({ reviewMs: middle }: Schedule, name: string): number {
   return own === null ? LIST_RULES.reviewMs : own * LIST_RULES.timesMiddle;
 }
 
+const newMs = ({ newMs: own }: Schedule): number => (own === null ? LIST_RULES.newMs : own * LIST_RULES.timesMiddleNew);
+
 /** Never right yet, or not with the algorithm that is the main one now. */
-export function isNew({ cards }: Schedule, { case: name, algorithmId }: ListPair): boolean {
+export function isNew({ cards, algorithms }: Schedule, { case: name, algorithmId }: ListPair): boolean {
   const card = cards.get(name);
-  return !card?.learned || isAnother(card, algorithmId);
+  return !card?.learned || isAnother(algorithms, card.algorithmId, algorithmId);
 }
+
+/**
+ * How many new pairs he has learned since then, corners and edges together. Give it the start of
+ * his day, such as the last 4 in the morning where he is. Pairs that he knew before do not count.
+ */
+export const learnedSince = ({ cards }: Schedule, sinceMs: number): number =>
+  [...cards.values()].filter(({ taughtAt }) => taughtAt !== null && Date.parse(taughtAt) >= sinceMs).length;
 
 /** The learned ones, with their cards. */
 const learned = <P extends ListPair>(schedule: Schedule, pairs: readonly P[]): { pair: P; card: Card }[] =>
@@ -90,7 +104,7 @@ function fitting<P extends ListPair>(schedule: Schedule, pairs: readonly P[], ms
   return { chosen: pairs.slice(0, count), ms: used };
 }
 
-export function todayOf<P extends ListPair>({ schedule, pairs, minutes, nowMs, endOfDayMs, mostNew }: TodayOptions<P>): Today<P> {
+export function todayOf<P extends ListPair>({ schedule, pairs, minutes, nowMs, endOfDayMs, mostNew, newToday = 0 }: TodayOptions<P>): Today<P> {
   const known = learned(schedule, pairs);
   const order = byChance(nowMs);
   const allDue = known.filter(({ card }) => isDue(card, nowMs, endOfDayMs)).sort((a, b) => order(a.card, b.card));
@@ -104,9 +118,10 @@ export function todayOf<P extends ListPair>({ schedule, pairs, minutes, nowMs, e
     return card?.learned ? 0 : card ? 1 : 2;
   };
   const allNew = pairs.filter((pair) => isNew(schedule, pair)).sort((a, b) => rank(a) - rank(b));
-  const most = mostNew ?? Math.min(LIST_RULES.mostNew, Math.round(minutes * LIST_RULES.newEachMinute));
-  const room = Math.floor((minutes * 60_000 - reviews.ms) / LIST_RULES.newMs);
-  const fresh = dueLeft > 0 ? [] : allNew.slice(0, Math.max(0, Math.min(most, room)));
+  const most = (mostNew ?? Math.min(LIST_RULES.mostNew, Math.round(minutes * LIST_RULES.newEachMinute))) - newToday;
+  // One always fits in an empty round, or someone slow would never learn any.
+  const room = Math.max(reviews.chosen.length > 0 ? 0 : 1, Math.floor((minutes * 60_000 - reviews.ms) / newMs(schedule)));
+  const fresh = dueLeft > 0 ? [] : newOnes(schedule, allNew, rank, Math.max(0, Math.min(most, room)), Math.floor(endOfDayMs / DAY));
 
   const ahead = Array.from({ length: RULES.mostDays + 1 }, () => 0);
   for (const { card } of known) {
@@ -118,9 +133,26 @@ export function todayOf<P extends ListPair>({ schedule, pairs, minutes, nowMs, e
     fresh,
     dueLeft,
     freshLeft: allNew.length - fresh.length,
-    estimateMs: reviews.ms + fresh.length * LIST_RULES.newMs,
+    estimateMs: reviews.ms + fresh.length * newMs(schedule),
     ahead,
   };
+}
+
+/**
+ * Which new ones, in the order of `allNew`. After those with a new main algorithm, half of the
+ * places are for the ones he tried last, so that he goes on with them. The other half are for
+ * those never tried, and then for those tried longest ago. So a pair that is never right cannot
+ * keep the others out. An odd place changes sides every day.
+ */
+function newOnes<P extends ListPair>({ cards }: Schedule, allNew: readonly P[], rank: (pair: P) => number, places: number, day: number): P[] {
+  const lastAt = (pair: P) => Date.parse(cards.get(pair.case)!.lastAt);
+  const changed = allNew.filter((pair) => rank(pair) === 0).slice(0, places);
+  const latest = allNew.filter((pair) => rank(pair) === 1).sort((a, b) => lastAt(b) - lastAt(a));
+  const others = allNew.filter((pair) => rank(pair) === 2);
+  const free = places - changed.length;
+  const goingOn = latest.splice(0, Math.floor((free + (day % 2)) / 2));
+  const chosen = new Set([...changed, ...goingOn, ...[...others, ...latest.reverse()].slice(0, free - goingOn.length)]);
+  return allNew.filter((pair) => chosen.has(pair));
 }
 
 export interface Sorting<P extends ListPair> {

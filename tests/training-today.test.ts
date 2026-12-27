@@ -3,8 +3,8 @@ import { describe, expect, test } from "vitest";
 import { loadCube } from "../src/cube/state";
 import type { Attempt, Session } from "../src/storage/types";
 import { inverseCase } from "../src/training/cases";
-import { chanceAt, DAY, RULES, scheduleOf } from "../src/training/schedule";
-import { sortingOf, todayOf, weakestOf, type ListPair } from "../src/training/today";
+import { chanceAt, DAY, RULES, scheduleOf, type SavedAlgorithm } from "../src/training/schedule";
+import { isNew, learnedSince, LIST_RULES, sortingOf, todayOf, weakestOf, type ListPair, type TodayOptions } from "../src/training/today";
 import { random } from "./algs-helpers";
 import { newAttempt, newSession } from "./storage-helpers";
 import { madeUpAlgs } from "./training-helpers";
@@ -18,17 +18,20 @@ const endOf = (day: number) => T0 + day * DAY + 20 * HOUR;
 const session: Session = { ...newSession(), id: "s", endedAt: null, cube: "bluetooth" };
 
 let count = 0;
-/** Right, in 1 s and 2 s, unless said otherwise. */
+/** Right, in 1 s and 2 s, unless said otherwise. With all around it, each takes 25 s, so a new pair takes about a minute. */
 const tried = (name: string, day: number, more: Partial<Attempt> = {}): Attempt => {
   count++;
   const at = new Date(T0 + day * DAY).toISOString();
-  return { ...newAttempt("s"), id: `a${count}`, number: count, case: name, done: name, recallMs: 1000, executionMs: 2000, promptedAt: at, endedAt: at, ...more };
+  return { ...newAttempt("s"), id: `a${count}`, number: count, case: name, done: name, recallMs: 1000, executionMs: 2000, promptedAt: at, endedAt: new Date(T0 + day * DAY + 25_000).toISOString(), ...more };
 };
+/** Two that do different things, for the tests with ids. */
+const algorithms: SavedAlgorithm[] = ["old", "new"].map((id) => ({ id, text: null, faceTurns: null, hold: null }));
+const known = { algorithms, nowMs: T0 + 1000 * DAY };
 const wrong = { outcome: "incorrect", done: "other", executionMs: null } as const;
 const dontKnow: Partial<Attempt> = { outcome: "skipped", hinted: true, done: null, moves: [], moveMs: [], moveTiming: null, recallMs: null, recallTiming: null, executionMs: null };
 const pairsOf = (list: readonly string[], algorithmId: string | null = null): ListPair[] => list.map((name) => ({ case: name, algorithmId }));
-const plan = (attempts: readonly Attempt[], pairs: readonly ListPair[], day: number, minutes = 10, mostNew?: number) =>
-  todayOf({ schedule: scheduleOf(cube, [session], attempts), pairs, minutes, nowMs: T0 + day * DAY, endOfDayMs: endOf(day), mostNew });
+const plan = (attempts: readonly Attempt[], pairs: readonly ListPair[], day: number, minutes = 10, mostNew?: number, more: Partial<TodayOptions<ListPair>> = {}) =>
+  todayOf({ schedule: scheduleOf(cube, [session], attempts, { algorithms, nowMs: T0 + day * DAY }), pairs, minutes, nowMs: T0 + day * DAY, endOfDayMs: endOf(Math.floor(day)), mostNew, ...more });
 const cases = (list: readonly ListPair[]) => list.map((pair) => pair.case);
 /** Learned on day -5 with help, right on day -4, so due again on day -2. */
 const learnedLongAgo = (list: readonly string[]) => list.flatMap((name) => [tried(name, -5, { hinted: true }), tried(name, -4.99), tried(name, -4)]);
@@ -114,9 +117,88 @@ describe("today", () => {
   });
 });
 
+describe("new ones", () => {
+  test("half of the places are for those tried last, so that pairs he never gets right do not keep the others out", () => {
+    const stuck = names.slice(0, 8);
+    const attempts: Attempt[] = stuck.map((name, i) => tried(name, -1 + i * 0.001, wrong));
+    const today = cases(plan(attempts, pairsOf(names), 0).fresh);
+    expect(today).toEqual([...names.slice(4, 8), ...names.slice(8, 12)]);
+
+    // He stops every round before anything is right. Every pair is asked all the same.
+    const list = names.slice(0, 40);
+    const met = new Set<string>();
+    for (let day = 0; day < 40; day++) {
+      const { fresh } = plan(attempts, pairsOf(list), day);
+      expect(fresh).toHaveLength(8);
+      fresh.forEach(({ case: name }, i) => (met.add(name), attempts.push(tried(name, day + i * 0.001, wrong))));
+    }
+    expect(met.size).toBe(40);
+  });
+
+  test("with one place, it changes sides every day", () => {
+    const attempts = [tried(names[0], -1, wrong)];
+    const days = [0, 1, 2, 3].map((day) => cases(plan(attempts, pairsOf(names), day, 10, 1).fresh)[0]);
+    expect(new Set(days)).toEqual(new Set([names[0], names[1]]));
+    expect(days[0]).not.toBe(days[1]);
+    expect(days.slice(2)).toEqual(days.slice(0, 2));
+  });
+
+  test("the limit is for the day: those learned since the morning count, in all rounds and of both kinds", () => {
+    const startOfDay = endOf(-1);
+    const learn = (name: string, day: number) => [tried(name, day, { hinted: true }), tried(name, day + 0.001)];
+    const attempts = [
+      ...learn(names[0], -0.5), ...learn(names[1], 0.1), ...learn("UF>UB>UR", 0.2),
+      // Tried yesterday, right today. Known before. And only a repeat.
+      tried(names[2], -1, wrong), tried(names[2], 0.1), tried(names[3], 0.1), tried(names[0], 0.2),
+      // Not right yet.
+      tried(names[4], 0.1, wrong),
+    ];
+    const learned = learnedSince(scheduleOf(cube, [session], attempts, known), startOfDay);
+    expect(learned).toBe(3);
+    expect(plan(attempts, pairsOf(names), 0.3, 10, undefined, { newToday: learned }).fresh).toHaveLength(5);
+    expect(plan(attempts, pairsOf(names), 0.3, 10, undefined, { newToday: 20 }).fresh).toEqual([]);
+
+    const rounds: Attempt[] = [];
+    const counts = [0, 1, 2].map((i) => {
+      const newToday = learnedSince(scheduleOf(cube, [session], rounds, known), startOfDay);
+      const { fresh } = plan(rounds, pairsOf(names), i * 0.02, 10, undefined, { newToday });
+      rounds.push(...fresh.flatMap(({ case: name }) => learn(name, i * 0.02)));
+      return fresh.length;
+    });
+    expect(counts).toEqual([8, 0, 0]);
+  });
+
+  test("they count with his own time once he has learned ten", () => {
+    const learn = (name: string, i: number, ms: number) => {
+      const day = -5 + i * 0.01;
+      const ended = new Date(T0 + day * DAY + ms).toISOString();
+      return [tried(name, day, { hinted: true, endedAt: ended }), tried(name, day + 0.005)];
+    };
+    const minutesFor = (many: number, ms: number) => {
+      const attempts = names.slice(0, many).flatMap((name, i) => learn(name, i, ms));
+      // None of them is asked for here.
+      const { fresh, estimateMs } = plan(attempts, pairsOf(names.slice(100)), 0);
+      return [fresh.length, estimateMs / fresh.length / 60_000];
+    };
+    expect(minutesFor(9, 125_000)).toEqual([8, 1]);
+    // 125 s and 25 s, and a fifth for the rest.
+    expect(minutesFor(10, 125_000)).toEqual([3, 3]);
+    // Longer than the round: still one.
+    expect(minutesFor(10, 1_000_000)[0]).toBe(1);
+    expect(LIST_RULES.newMs).toBe(60_000);
+  });
+});
+
+test("another algorithm makes a pair new only while the one before still exists", () => {
+  const schedule = scheduleOf(cube, [session], [tried(names[0], -3, { algorithmId: "old" }), tried(names[1], -3, { algorithmId: "gone" })], known);
+  expect(isNew(schedule, { case: names[0], algorithmId: "new" })).toBe(true);
+  expect(isNew(schedule, { case: names[1], algorithmId: "new" })).toBe(false);
+  expect(isNew(schedule, { case: names[0], algorithmId: "not read yet" })).toBe(false);
+});
+
 describe("sorting", () => {
   const sort = (attempts: readonly Attempt[], list: readonly string[] = names, minutes = 10) =>
-    sortingOf({ schedule: scheduleOf(cube, [session], attempts), pairs: pairsOf(list), minutes });
+    sortingOf({ schedule: scheduleOf(cube, [session], attempts, known), pairs: pairsOf(list), minutes });
 
   test("is offered while over 100 were never tried", () => {
     expect(sort([])).toMatchObject({ left: 378, isWorthIt: true });
@@ -164,25 +246,44 @@ describe("sorting", () => {
 
   test("of those he knows, at most 25 come back on one day, in whatever order the attempts come", () => {
     const attempts = names.map((name, i) => tried(name, i * 0.0001));
-    const { cards } = scheduleOf(cube, [session], attempts);
+    const { cards } = scheduleOf(cube, [session], attempts, known);
     const days = [...cards.values()].map((card) => card.days!);
     const perDay = new Map<number, number>();
     for (const day of days) perDay.set(day, (perDay.get(day) ?? 0) + 1);
     expect(Math.max(...perDay.values())).toBe(RULES.knownADay);
     expect([Math.min(...days), Math.max(...days)]).toEqual([2, 17]);
-    expect(scheduleOf(cube, [session], [...attempts].reverse()).cards).toEqual(cards);
+    expect(scheduleOf(cube, [session], [...attempts].reverse(), known).cards).toEqual(cards);
     // One more changes nothing for the others.
-    const { cards: more } = scheduleOf(cube, [session], [...attempts, tried("UF>UB>UR", 0.5)]);
+    const { cards: more } = scheduleOf(cube, [session], [...attempts, tried("UF>UB>UR", 0.5)], known);
     for (const name of names) expect(more.get(name)).toEqual(cards.get(name));
+  });
+
+  test("those he only just knew come back first, also if he goes on sorting for days", () => {
+    for (const perDay of [378, 60]) {
+      // Every sixth took nearly twice as long as usual.
+      const isSlow = (i: number) => i % 6 === 5;
+      const attempts = names.map((name, i) => tried(name, Math.floor(i / perDay) + (i % perDay) * 0.0001, isSlow(i) ? { recallMs: 1900 } : {}));
+      const { cards } = scheduleOf(cube, [session], attempts, known);
+      const waits = (slow: boolean) => names.filter((_, i) => isSlow(i) === slow).map((name) => cards.get(name)!.days!);
+      expect(Math.max(...waits(true))).toBeLessThanOrEqual(perDay === 378 ? 4 : 3);
+      expect(Math.max(...waits(false))).toBeLessThanOrEqual(17);
+      const perDate = new Map<string, number>();
+      for (const { dueAt } of cards.values()) perDate.set(dueAt!.slice(0, 10), (perDate.get(dueAt!.slice(0, 10)) ?? 0) + 1);
+      expect(Math.max(...perDate.values())).toBe(RULES.knownADay);
+    }
   });
 
   test("a pair that was tried before, or that was hard, does not wait in that queue", () => {
     const [last] = names.slice(-1);
     const many = names.slice(0, 200).map((name, i) => tried(name, i * 0.0001));
-    const daysOf = (more: Attempt[]) => scheduleOf(cube, [session], [...many, ...more]).cards.get(last)!.days;
+    const daysOf = (more: Attempt[]) => scheduleOf(cube, [session], [...many, ...more], known).cards.get(last)!.days;
     expect(daysOf([tried(last, 0.1)])).toBe(10);
     expect(daysOf([tried(last, 0.1, { recovered: true, recoveredFrom: 1 })])).toBe(1);
     expect(daysOf([tried(last, -1, wrong), tried(last, 0.1)])).toBe(2);
+    // Nor do hard ones, however many there are.
+    const hard = names.slice(200, 240).map((name) => tried(name, 0.05, { recovered: true, recoveredFrom: 1 }));
+    const { cards } = scheduleOf(cube, [session], hard, known);
+    expect(hard.map((attempt) => cards.get(attempt.case)!.days)).toEqual(hard.map(() => 1));
   });
 });
 
@@ -191,7 +292,7 @@ describe("weakest", () => {
     const next = random(8);
     const list = names.slice(0, 30);
     const attempts = list.flatMap((name) => [0, 1, 2, 3].map(() => tried(name, -20 + 20 * next(), next() < 0.7 ? {} : wrong)));
-    const schedule = scheduleOf(cube, [session], attempts);
+    const schedule = scheduleOf(cube, [session], attempts, known);
     const weakest = cases(weakestOf({ schedule, pairs: pairsOf(names), nowMs: T0 }));
     expect(weakest.length).toBeGreaterThan(20);
     expect(weakest.every((name) => schedule.cards.get(name)!.learned)).toBe(true);
@@ -203,7 +304,7 @@ describe("weakest", () => {
     const [a, b, c] = names;
     const attempts = learnedLongAgo([a, b, c]);
     const pairs = [...pairsOf([a, b]), ...pairsOf([c], "new")];
-    const order = (all: Attempt[]) => cases(weakestOf({ schedule: scheduleOf(cube, [session], all), pairs, nowMs: T0 + 1000 }));
+    const order = (all: Attempt[]) => cases(weakestOf({ schedule: scheduleOf(cube, [session], all, known), pairs, nowMs: T0 + 1000 }));
     const [first] = order(attempts);
     expect(order([...attempts, tried(first, 0)]).at(-1)).toBe(first);
     expect(order([...attempts, tried(c, 0, { algorithmId: "old" })])).not.toContain(c);

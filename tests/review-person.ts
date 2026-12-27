@@ -7,7 +7,7 @@ import type { Attempt, Session } from "../src/storage/types";
 import { pairOfCase } from "../src/training/cases";
 import { DAY, scheduleOf } from "../src/training/schedule";
 import type { Once } from "../src/training/session";
-import { sortingOf, todayOf, type ListPair } from "../src/training/today";
+import { learnedSince, LIST_RULES, sortingOf, todayOf, type ListPair } from "../src/training/today";
 import { random } from "./algs-helpers";
 import { newSession } from "./storage-helpers";
 import { Rig, undo } from "./training-helpers";
@@ -154,14 +154,16 @@ export function live({ cube, algs, knows, minutes, days, seed, sortAtOnce = fals
     const now = () => morning + usedMs * PAUSES + 1000;
     const read = () => {
       const began = performance.now();
-      const schedule = scheduleOf(cube, sessions, attempts);
+      const schedule = scheduleOf(cube, sessions, attempts, { algorithms: [], nowMs: now() });
       row.scheduleMs = Math.max(row.scheduleMs, performance.now() - began);
       return schedule;
     };
     const today = [...(day % 2 ? kinds : [...kinds].reverse())];
     let schedule = read();
     const plan = (list: readonly ListPair[], time: number, mostNew?: number) =>
-      todayOf({ schedule, pairs: list, minutes: time, nowMs: now(), endOfDayMs, mostNew });
+      todayOf({ schedule, pairs: list, minutes: time, nowMs: now(), endOfDayMs, mostNew, newToday: learnedSince(schedule, endOfDayMs - DAY) });
+    // For the day, not for the round.
+    const newADay = Math.min(LIST_RULES.mostNew, Math.round(minutes * LIST_RULES.newEachMinute));
     const before = [...schedule.cards.values()].filter((card) => card.learned).length;
     row.due = today.reduce((sum, list) => sum + plan(list, minutes).due.length + plan(list, minutes).dueLeft, 0);
     const isSorting = knows > 0 && today.some((list) => sortingOf({ schedule, pairs: list, minutes }).left > 0);
@@ -170,7 +172,7 @@ export function live({ cube, algs, knows, minutes, days, seed, sortAtOnce = fals
       // Two rounds, one of each kind. The second has all the time that is left.
       const time = i === 0 ? minutes / 2 : left();
       if (time < 0.5) return;
-      const { due, fresh } = plan(list, time, isSorting ? 0 : undefined);
+      const { due, fresh } = plan(list, time, isSorting ? 0 : newADay);
       if (due.length + fresh.length === 0) return;
       usedMs += round([...due, ...fresh], "right", day, now(), row);
       schedule = read();
