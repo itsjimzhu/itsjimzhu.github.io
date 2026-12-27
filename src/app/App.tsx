@@ -41,6 +41,7 @@ export function App() {
     shared.setCubeUsed(place !== "algorithms");
     return () => shared.leavePage();
   }, [shared, place]);
+  useEffect(() => shared.followFreezing(), [shared]);
   useEffect(() => () => shared.close(), [shared]);
 
   switch (page) {
