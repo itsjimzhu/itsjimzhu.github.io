@@ -33,7 +33,7 @@ solving the cube. (Handover)
 - Colourblind-friendly: prefer blue/orange, and never rely on red versus green alone. Pair colour with text or icons. (Handover)
 - The live cube is a 3D render. (Confirmed)
   - It looks like a stickerless cube, with top, front and right showing, and its sides turn as they are turned. (Default)
-  - Without a gyro it stands in the solving orientation. It can be dragged to see the other sides, and Reset puts it back. (Default)
+  - Without a gyro it stands in the solving orientation. It can be dragged to see the other sides, and Reset puts it back. When it starts to follow a gyro, a drag ends. (Default)
   - With a gyro it follows the user's hands, about 1/8 of a second late. Reset puts it in the solving orientation, and following can be switched off. (Default)
   - The gyro only turns the picture. It never changes the cube's state, the solving orientation, a judgement or a recording. The screen says that the position is approximate, and drift is not corrected silently. (Default)
   - The flat picture, with all six sides at once, is one tap away. The choice is remembered in that browser. (Default)
@@ -155,3 +155,4 @@ solving the cube. (Handover)
 - 2026-12-27: Confirmed: the app says "solving orientation" or "orientation", not "hold". The CSV export uses it too.
 - 2026-12-27: A 3D render of the live cube, and the colours of a production GAN cube, requested. The vivid colours replace the darkened ones that were chosen for their difference in brightness. Defaults added for following the gyro, Reset and the flat picture.
 - 2026-12-27: The owner said that the algorithms are not private and can be the app's defaults. The rule against full algorithm sheets no longer applies to this set, which is now built in.
+- 2026-12-27: Default added for the 3D cube: a drag ends when it starts to follow a gyro. The sentence on where the colours come from is corrected.

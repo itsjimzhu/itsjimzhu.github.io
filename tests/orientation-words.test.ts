@@ -5,6 +5,8 @@ import { expect, test } from "vitest";
 const sources = import.meta.glob<string>("../src/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true });
 const pages = import.meta.glob<string>("../*.html", { query: "?raw", import: "default", eager: true });
 
+const spec = Object.values(import.meta.glob<string>("../docs/SPEC.md", { query: "?raw", import: "default", eager: true }))[0];
+
 const OLD = /\b(hold|holds|held|holding)\b/i;
 /** An instruction, and three texts about files in which the word means "contain". */
 const OTHER_MEANING = /Hold the cube still|could hold a name or address|held what looks like an address|must hold only the letters/g;
@@ -38,6 +40,12 @@ test("no text in the app says hold for the solving orientation", () => {
   expect(files.flatMap(([file, code]) => oldWords(code, file.endsWith("x") ? "tsx" : "ts").map((text) => `${file}: ${text}`))).toEqual([]);
   expect(Object.keys(pages)).toContain("../index.html");
   expect(Object.entries(pages).filter(([, page]) => OLD.test(page)).map(([file]) => file)).toEqual([]);
+});
+
+test("the spec says hold only where it names the word itself", () => {
+  const lines = spec.split("\n").filter((line) => OLD.test(line.replace(/how the cube is held to solve it|"Hold the cube still"|(never|not) "hold"/g, "")));
+  expect(spec).toContain("solving orientation");
+  expect(lines).toEqual([]);
 });
 
 test("the check finds the old word in every kind of text, and leaves names in the code alone", () => {
