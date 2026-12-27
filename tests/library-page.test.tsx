@@ -390,7 +390,8 @@ describe("backup", () => {
 
   test("damaged records are named", async () => {
     await fill();
-    await transact(db, "readwrite", ["attempts"], (tx) => void tx.objectStore("attempts").put({ id: "damaged" }));
+    // Records are read in the order of their ids. This one comes after any random id, so it is always the second.
+    await transact(db, "readwrite", ["attempts"], (tx) => void tx.objectStore("attempts").put({ id: "z-damaged" }));
     await show();
     tab("Backup");
     await tap("Save a backup");
