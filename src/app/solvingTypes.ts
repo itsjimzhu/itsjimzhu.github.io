@@ -43,6 +43,8 @@ export interface SolvingState {
   kind: SolveKind;
   /** Null until it is read. */
   hold: Hold | null;
+  /** False if it is only the app's assumption. Then ask before the scramble. */
+  holdChosen: boolean;
   /** The scramble, as he sees the turns. `at` of them are done. */
   turns: readonly string[];
   at: number;
@@ -61,6 +63,8 @@ export interface SolvingActions {
   setKind(kind: SolveKind): void;
   /** What Space and a tap do: start the memo, or give the next scramble after a solve. Otherwise nothing. */
   press(): void;
+  /** Saves the solving orientation, also to confirm it as it is, and shows the same scramble in it. Not while the clock runs. Never rejects. */
+  saveHold(hold: Hold): Promise<void>;
   /** Ends a memo or solve as a DNF. Otherwise it does nothing. */
   giveUp(): void;
   /** Saves the new algorithm of the pair at this place in the result, beside his others. */

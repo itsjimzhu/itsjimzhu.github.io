@@ -83,7 +83,8 @@ export function HoldPart({ hold, holdChosen, changingHold, otherwise, actions, p
   );
 }
 
-function Colours({ label, value, faces, onChoose }: { label: string; value: Face | null; faces: readonly Face[]; onChoose: (face: Face) => void }) {
+/** Needs .practice around it. */
+export function Colours({ label, value, faces, onChoose }: { label: string; value: Face | null; faces: readonly Face[]; onChoose: (face: Face) => void }) {
   return (
     <div role="group" aria-label={label}>
       <h3>{label}</h3>

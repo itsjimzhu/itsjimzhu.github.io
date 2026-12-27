@@ -6,7 +6,7 @@
  * how far the cube has turned since `reset`, and it can drift. Nothing here corrects that by
  * itself, and nothing may be read from it about the cube's state or its hold.
  */
-import { frameOf, type Hold } from "../../algs/hold";
+import { frameOf, HOLDS, rotationAlg, type Axis, type Hold } from "../../algs/hold";
 import { FACES, type Face } from "../../cube/moves";
 import { OUTWARD, type Vector } from "./geometry";
 
@@ -65,6 +65,11 @@ export interface Turned {
   axis: Vector;
   degrees: number;
 }
+function turnedBy(axis: Vector, w: number): Turned {
+  const size = Math.hypot(...axis);
+  if (size < 1e-9) return { axis: [0, 1, 0], degrees: 0 };
+  return { axis: [axis[0] / size, axis[1] / size, axis[2] / size], degrees: (2 * Math.atan2(size, w) * 180) / Math.PI };
+}
 export interface Dragged {
   sideways: number;
   down: number;
@@ -100,7 +105,7 @@ export class CubeMotion {
   setFollowing(following: boolean): void {
     this.#following = following;
     this.#dragged = { sideways: 0, down: 0 };
-    this.#tell();
+    this.tell();
   }
 
   /** Another hold is shown at once, so what the gyro says now counts as that one. */
@@ -127,7 +132,7 @@ export class CubeMotion {
     const time = Math.max(at, last?.until ?? at);
     this.#samples.push({ at: time, until: time, q });
     if (this.#samples.length > 50) this.#samples.shift();
-    this.#tell();
+    this.tell();
   }
 
   /** There is no gyro any more. The cube stands in its hold again, and the next sample counts as that. */
@@ -135,7 +140,7 @@ export class CubeMotion {
     if (this.#samples.length === 0) return;
     this.#samples = [];
     this.#zero = null;
-    this.#tell();
+    this.tell();
   }
 
   /** From now on the cube is shown exactly in the hold, however it is turned. */
@@ -144,7 +149,7 @@ export class CubeMotion {
     this.#zero = last?.q ?? null;
     if (last) this.#samples = [last];
     this.#dragged = { sideways: 0, down: 0 };
-    this.#tell();
+    this.tell();
   }
 
   /** By this many pixels. Does nothing while it follows the gyro. */
@@ -155,13 +160,13 @@ export class CubeMotion {
       sideways: sideways + right * DEGREES_PER_PIXEL,
       down: Math.max(-STEEPEST, Math.min(STEEPEST, before - down * DEGREES_PER_PIXEL)),
     };
-    this.#tell();
+    this.tell();
   }
 
   /** As it was left by an earlier drag. */
   place(dragged: Dragged): void {
     this.#dragged = dragged;
-    this.#tell();
+    this.tell();
   }
 
   get dragged(): Dragged {
@@ -179,9 +184,7 @@ export class CubeMotion {
     const place = (colour: Face) => OUTWARD[FACES.find((each) => frame[each] === colour)!];
     const [red, blue, white] = [place("R"), place("B"), place("U")];
     const axis = [0, 1, 2].map((i) => -(q.x * red[i] + q.y * blue[i] + q.z * white[i])) as [number, number, number];
-    const size = Math.hypot(...axis);
-    if (size < 1e-9) return { axis: [0, 1, 0], degrees: 0 };
-    return { axis: axis.map((v) => v / size) as [number, number, number], degrees: (2 * Math.atan2(size, q.w) * 180) / Math.PI };
+    return turnedBy(axis, q.w);
   }
 
   /** Whether the picture still changes after this time, if nothing new arrives. */
@@ -199,7 +202,78 @@ export class CubeMotion {
     return time <= from ? last.q : between(last.q, next.q, (time - from) / (next.at - from));
   }
 
-  #tell(): void {
+  protected tell(): void {
     for (const listener of [...this.#listeners]) listener();
+  }
+}
+
+/** How long the cube takes to stand straight once it is let go. */
+const SETTLE_MS = 150;
+const AXES: Record<Axis, Vector> = { x: OUTWARD.R, y: OUTWARD.U, z: OUTWARD.F };
+
+function about([x, y, z]: Vector, degrees: number): Quaternion {
+  const [s, c] = [Math.sin((degrees * Math.PI) / 360), Math.cos((degrees * Math.PI) / 360)];
+  return { x: x * s, y: y * s, z: z * s, w: c };
+}
+
+/** How each hold is turned from U on top and F in front, about the axes of CSS. */
+const PLACES = HOLDS.map((hold) => ({
+  hold,
+  q: rotationAlg(hold).split(" ").filter(Boolean).reduce((q, axis) => multiply(about(AXES[axis as Axis], 90), q), NONE),
+}));
+const placeOf = ({ top, front }: Hold) => PLACES.find(({ hold }) => hold.top === top && hold.front === front)!.q;
+
+/**
+ * For choosing a hold: a drag turns the cube itself, any way round, and tells the nearest hold.
+ * Let go, or given another hold, it turns until it stands in that one.
+ */
+export class ChoosingMotion extends CubeMotion {
+  /** How the cube is turned now, and in the hold that is shown. As in `PLACES`. */
+  #now: Quaternion;
+  #target: Quaternion;
+  #settling: { from: Quaternion; since: number | null } | null = null;
+  #dragging = false;
+  #onHold: (hold: Hold) => void;
+
+  constructor(hold: Hold, onHold: (hold: Hold) => void) {
+    super();
+    this.#now = this.#target = placeOf(hold);
+    this.#onHold = onHold;
+  }
+
+  override setHold(hold: Hold | null): void {
+    if (hold) this.#target = placeOf(hold);
+    if (!this.#dragging) this.drop();
+  }
+
+  override drag(right: number, down: number): void {
+    this.#dragging = true;
+    this.#settling = null;
+    const turn = multiply(about([1, 0, 0], -down * DEGREES_PER_PIXEL), about([0, 1, 0], right * DEGREES_PER_PIXEL));
+    this.#now = multiply(turn, this.#now);
+    this.tell();
+    const near = ({ q }: { q: Quaternion }) => Math.abs(dot(q, this.#now));
+    this.#onHold(PLACES.reduce((best, each) => (near(each) > near(best) ? each : best)).hold);
+  }
+
+  drop = (): void => {
+    this.#dragging = false;
+    this.#settling = { from: this.#now, since: null };
+    this.tell();
+  };
+
+  override turned(now: number): Turned {
+    if (this.#settling) {
+      const { from, since } = this.#settling;
+      const part = Math.min(1, (now - (since ?? now)) / SETTLE_MS);
+      this.#now = between(from, this.#target, part);
+      this.#settling = part < 1 ? { from, since: since ?? now } : null;
+    }
+    const { x, y, z, w } = multiply(this.#now, inverse(this.#target));
+    return turnedBy([x, y, z], w);
+  }
+
+  override moving(): boolean {
+    return this.#settling !== null;
   }
 }

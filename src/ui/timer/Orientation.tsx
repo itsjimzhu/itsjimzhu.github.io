@@ -1,0 +1,74 @@
+/** The solving orientation on the home page: the line by the scramble, the question on a first visit, and the chooser. */
+import { useState } from "react";
+import type { Hold } from "../../algs/hold";
+import { SOLVED_FACELETS } from "../../cube/facelets";
+import { FACES, type Face } from "../../cube/moves";
+import { Cube3D } from "../cube/Cube3D";
+import { ChoosingMotion } from "../cube/motion";
+import { canBeInFront } from "../library/colours";
+import { Colours } from "../practice/HoldPart";
+import { holdWords } from "../practice/words";
+import "../practice/practice.css";
+
+export function OrientationLine({ label, hold, onChange }: { label: string; hold: Hold; onChange: () => void }) {
+  return (
+    <div className="timer-orientation">
+      <p>
+        <span>{label}</span> <b>{holdWords(hold)}</b>
+      </p>
+      <button type="button" aria-label="Change the solving orientation" onClick={onChange}>
+        Change
+      </button>
+    </div>
+  );
+}
+
+/** On a first visit, before the scramble. The cube cannot be dragged here, or it would seem to change the answer. */
+export function AskOrientation({ hold, onYes, onChange }: { hold: Hold; onYes: () => void; onChange: () => void }) {
+  return (
+    <main className="timer-stage timer-orient" data-ask="true">
+      <h2>Is this your solving orientation?</h2>
+      <Cube3D facelets={SOLVED_FACELETS} hold={hold} />
+      <p className="practice-hold">{holdWords(hold)}</p>
+      <p>You scramble and solve with the cube this way round.</p>
+      <div className="lab-actions">
+        <button type="button" onClick={onChange}>
+          Change
+        </button>
+        <button type="button" className="lab-primary" onClick={onYes}>
+          Yes
+        </button>
+      </div>
+    </main>
+  );
+}
+
+/** He turns the cube, or taps the colours. Nothing is saved before "Use this". */
+export function ChooseOrientation({ saved, onUse, onCancel }: { saved: Hold; onUse: (hold: Hold) => void; onCancel: () => void }) {
+  const [hold, setHold] = useState(saved);
+  const [motion] = useState(() => new ChoosingMotion(saved, setHold));
+  const { top, front } = hold;
+  // If the new top was in front or behind, the old top comes to the front.
+  const putOnTop = (face: Face) => setHold({ top: face, front: canBeInFront(face, front) ? front : top });
+  return (
+    <main className="timer-stage timer-orient practice">
+      <h2>Turn the cube to your solving orientation</h2>
+      <Cube3D facelets={SOLVED_FACELETS} hold={hold} motion={motion} onDrop={motion.drop} />
+      <p className="practice-hold" role="status">
+        {holdWords(hold)}
+      </p>
+      <div className="timer-colours">
+        <Colours label="On top" value={top} faces={FACES} onChoose={putOnTop} />
+        <Colours label="In front" value={front} faces={FACES.filter((face) => canBeInFront(top, face))} onChoose={(face) => setHold({ top, front: face })} />
+      </div>
+      <div className="lab-actions">
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="button" className="lab-primary" onClick={() => onUse(hold)}>
+          Use this
+        </button>
+      </div>
+    </main>
+  );
+}
