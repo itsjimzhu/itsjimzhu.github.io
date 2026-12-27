@@ -6,7 +6,7 @@ import { pairLetters, type Lettering } from "../../algs/lettering";
 import { pairOf } from "../../storage/cases";
 import type { SettingName } from "../../storage/types";
 
-const RECORDS = { algorithms: "Algorithm", sessions: "Practice session", attempts: "Attempt" } as const;
+const RECORDS = { algorithms: "Algorithm", sessions: "Practice session", attempts: "Attempt", solves: "Solve" } as const;
 const SETTINGS: Record<SettingName, string> = {
   edgeBuffer: "The edge buffer is damaged.",
   cornerBuffer: "The corner buffer is damaged.",
@@ -22,7 +22,7 @@ export function plainProblem(problem: string, lettering: Lettering): string {
     return pair ? pairLetters(lettering, pair) : name;
   };
 
-  const inRecord = /^(algorithms|sessions|attempts)\[(\d+)\](\S*) (.*)$/s.exec(problem);
+  const inRecord = /^(algorithms|sessions|attempts|solves)\[(\d+)\](\S*) (.*)$/s.exec(problem);
   if (inRecord) {
     const [, kind, index, field, what] = inRecord;
     const which = `${RECORDS[kind as keyof typeof RECORDS]} ${Number(index) + 1}`;
@@ -36,7 +36,7 @@ export function plainProblem(problem: string, lettering: Lettering): string {
 
   const setting = /^(?:settings\.)?(edgeBuffer|cornerBuffer|lettering|hold)\b/.exec(problem);
   if (setting) return SETTINGS[setting[1] as SettingName];
-  if (/^(The file|settings|settingsChosen|algorithms|sessions|attempts)\b/.test(problem)) return "This backup is damaged or not complete.";
+  if (/^(The file|settings|settingsChosen|algorithms|sessions|attempts|solves)\b/.test(problem)) return "This backup is damaged or not complete.";
 
   const twice = /^Algorithm \S+ is a second (main algorithm|copy of the same algorithm) for (\S+)\.$/.exec(problem);
   if (twice) return `${lettersOf(twice[2])} has ${twice[1] === "main algorithm" ? "two main algorithms" : "the same algorithm twice"}.`;

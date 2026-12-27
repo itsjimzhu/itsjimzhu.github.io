@@ -5,7 +5,7 @@
  *     let solve = createSolve({ cube, kind, target: randomTarget(cube, kind), tracking });
  *     solve = step(solve, input);
  *
- * - Pass every device event with the tracking that `track` gave for it, and the user's actions.
+ * - Pass the tracking after every device event, and the user's actions.
  * - When `scrambleFrom` becomes another state, call `makeScramble(cube, scrambleFrom, target)`
  *   and pass what it gives as "scramble".
  * - Save a result only once it is `confirmed`: go on passing events until then. The regular
@@ -15,7 +15,7 @@
  */
 import { solvedState, statesEqual, type CubeState, type KPuzzle } from "../cube/state";
 import { movesBetween, type Tracking } from "../device/tracker";
-import type { DeviceEvent, MoveEvent } from "../device/types";
+import type { MoveEvent } from "../device/types";
 import { timeMoves, timeRecall, type MoveTimes, type Timing } from "../training/timing";
 import { findPlace, type Place, type Scramble, type SolveKind } from "./scramble";
 
@@ -27,7 +27,7 @@ const CLOCK_TOLERANCE_MS = 1000;
  * - "ready": the scramble is done. A turn now goes back to "scrambling".
  * - "memo": since the spacebar or a tap. His first turn starts "solving".
  * - "done": the cube is solved.
- * - "given-up": by him, or because turns were lost. Then there is a `result` only if he had begun to solve.
+ * - "given-up": by him, or because turns were lost. There is a `result` if the memo had started.
  */
 export type SolvePhase = "scrambling" | "ready" | "memo" | "solving" | "done" | "given-up";
 
@@ -64,11 +64,11 @@ export interface Solve {
 
 /** `nowMs` is `performance.now()`, the clock of `hostReceivedMs`. */
 export type SolveInput =
-  | { type: "cube"; nowMs: number; event: DeviceEvent; tracking: Tracking }
+  | { type: "cube"; nowMs: number; tracking: Tracking }
   | { type: "scramble"; scramble: Scramble }
   /** The spacebar or a tap. Does nothing unless "ready". */
   | { type: "start-memo"; nowMs: number }
-  | { type: "give-up" };
+  | { type: "give-up"; nowMs: number };
 
 export interface SolveOptions {
   cube: KPuzzle;
@@ -94,6 +94,11 @@ export function step(solve: Solve, input: SolveInput): Solve {
       return phase === "ready" ? { ...solve, phase: "memo", memoStartedMs: input.nowMs, from: solve.tracking } : solve;
     case "give-up":
       if (phase === "solving") return finish(solve, "given-up");
+      if (phase === "memo") {
+        const memo = { memoMs: input.nowMs - solve.memoStartedMs!, memoTiming: "host" as const };
+        // Without turns there is nothing for the cube to confirm.
+        return { ...solve, phase: "given-up", result: { outcome: "given-up", ...memo, ...timeMoves([], CLOCK_TOLERANCE_MS), moves: [], confirmed: true } };
+      }
       return phase === "done" ? solve : { ...solve, phase: "given-up", scrambleFrom: null };
     case "cube": {
       const now = { ...solve, tracking: input.tracking };

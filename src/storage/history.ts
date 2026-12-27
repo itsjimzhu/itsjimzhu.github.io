@@ -1,8 +1,8 @@
-/** Training sessions and their attempts. Bad records are bugs, so they throw a `StorageError`. */
-import { Invalid, checkAttempt, checkSession } from "./check";
+/** Training sessions with their attempts, and timed solves. Bad records are bugs, so they throw a `StorageError`. */
+import { Invalid, checkAttempt, checkSession, checkSolve } from "./check";
 import { StorageError, done, transact } from "./database";
 import { oldestFirst } from "./order";
-import type { Algorithm, Attempt, Session } from "./types";
+import type { Algorithm, Attempt, SavedSolve, Session } from "./types";
 
 export { oldestFirst };
 
@@ -50,6 +50,15 @@ export async function addAttempt(db: IDBDatabase, given: Omit<Attempt, "id">): P
     tx.objectStore("attempts").put(attempt);
     return attempt;
   });
+}
+
+/** Resolves once it is safely saved. */
+export async function addSolve(db: IDBDatabase, given: Omit<SavedSolve, "id">): Promise<SavedSolve> {
+  const solve = build(() => checkSolve({ ...given, id: crypto.randomUUID() }, "The solve"));
+  await transact(db, "readwrite", ["solves"], (tx) => {
+    tx.objectStore("solves").put(solve);
+  });
+  return solve;
 }
 
 /** Oldest first. */

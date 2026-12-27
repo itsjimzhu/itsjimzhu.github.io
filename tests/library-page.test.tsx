@@ -417,7 +417,7 @@ describe("backup", () => {
     tab("Backup");
     choose("Backup file", file, "b.json");
     await seen("Load this backup?");
-    await seen("Adds no algorithms, sessions or attempts.");
+    await seen("Adds no algorithms, sessions, attempts or solves.");
     await seen("Already here: 2 algorithms, 1 session and 1 attempt.");
     await seen("Deletes everything here: 3 algorithms, 1 session and 1 attempt, and your solving orientation.");
     await tap("Replace…");

@@ -1,11 +1,8 @@
 import { useEffect, useState, type MouseEvent } from "react";
-import type { HoldController } from "../../app/holdTypes";
 import type { LabController } from "../../app/types";
 import { CubeConnection } from "../lab/CubeConnection";
-import { useHold } from "../lab/HoldPart";
 import { describeStatus, statusInputs } from "../lab/status";
 import { useLab } from "../lab/useLab";
-import { LiveCube } from "./LiveCube";
 import "../lab/lab.css";
 import "./timer.css";
 
@@ -70,7 +67,7 @@ export function MenuButton({ onOpen }: { onOpen: () => void }) {
 }
 
 /** Says whether a cube is connected. A tap connects one, and opens the rest about it. */
-export function CubeButton({ lab, onOpen }: { lab: LabController; onOpen: () => void }) {
+export function CubeButton({ lab, onOpen, className = "timer-chip" }: { lab: LabController; onOpen: () => void; className?: string }) {
   const inputs = useLab(lab, statusInputs);
   const { connection, supported } = inputs;
   let text = "Connect cube";
@@ -79,7 +76,7 @@ export function CubeButton({ lab, onOpen }: { lab: LabController; onOpen: () => 
   return (
     <button
       type="button"
-      className="timer-chip"
+      className={className}
       onClick={() => {
         // First, because the browser only allows it in the tap.
         if (connection === "disconnected" && supported) lab.actions.connect();
@@ -131,30 +128,5 @@ export function Tabs({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) {
         </button>
       ))}
     </div>
-  );
-}
-
-/** Not built yet: only the places of things. */
-export function SolveScreen({ lab, holding }: { lab: LabController; holding: HoldController }) {
-  const { hold } = useHold(holding);
-  return (
-    <>
-      <div className="timer-kinds" role="group" aria-label="What to solve">
-        {["Edges", "Corners", "Full"].map((name) => (
-          <button key={name} type="button" disabled>
-            {name}
-            <small>Coming soon</small>
-          </button>
-        ))}
-      </div>
-      <main className="timer-stage timer-solve">
-        <h1 className="lab-hidden">Solve</h1>
-        <LiveCube lab={lab} hold={hold} />
-        <p className="timer-number">
-          0<small>.00</small>
-        </p>
-        <p className="timer-hint">Timed solves are coming soon.</p>
-      </main>
-    </>
   );
 }

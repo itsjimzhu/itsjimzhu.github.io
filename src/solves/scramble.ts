@@ -7,8 +7,9 @@ import { KPattern, type KPuzzle } from "cubing/kpuzzle";
 import { effectBetween } from "../algs/effect";
 import { OUTER_MOVES, invertMove, isOuterMove, isQuarterTurn, type OuterMove } from "../cube/moves";
 import { applyMove, solvedState, statesEqual, type CubeState } from "../cube/state";
+import type { SolveKind } from "../storage/types";
 
-export type SolveKind = "edges" | "corners" | "full";
+export type { SolveKind };
 
 /** Every state of the kind is equally likely. `random` gives 0 up to, but not including, 1. */
 export function randomTarget(cube: KPuzzle, kind: SolveKind, random: () => number = Math.random): CubeState {

@@ -11,19 +11,20 @@
  *   rest are defaults, and importing ignores them, so they never pass for a choice.
  * - `version` is for the file, and is separate from the database's. Any change that could
  *   break a reader raises it. Then keep reading older versions, or old backups are lost.
+ *   Version 2 added `solves`.
  */
 import type { KPuzzle } from "../cube/state";
 import { allAlgorithms, repeatOf, toRow } from "./algorithms";
 import {
-  Invalid, checkAlgorithm, checkAttempt, checkSession, checkSettingNames, checkSettings, fields, list, resultOf, same,
+  Invalid, checkAlgorithm, checkAttempt, checkSession, checkSolve, checkSettingNames, checkSettings, fields, list, resultOf, same,
 } from "./check";
 import { settleBuiltIn } from "./builtIn";
 import { STORES, done, transact } from "./database";
 import { settingsFrom, type SettingRow } from "./settings";
-import type { Algorithm, Attempt, Session, SettingName, Settings } from "./types";
+import type { Algorithm, Attempt, SavedSolve, Session, SettingName, Settings } from "./types";
 
 export const TRAINING_FORMAT = "smart-cube-training";
-export const TRAINING_VERSION = 1;
+export const TRAINING_VERSION = 2;
 
 /**
  * In characters, or about 400,000 attempts. Browsers cannot hold text much more than twice
@@ -35,6 +36,7 @@ interface Records {
   algorithms: Algorithm[];
   sessions: Session[];
   attempts: Attempt[];
+  solves: SavedSolve[];
 }
 
 export interface TrainingFile extends Records {
@@ -102,7 +104,7 @@ function checkRecords(cube: KPuzzle, given: Record<keyof Records, unknown[]>): C
     }
     return true;
   });
-  return { records: { algorithms, sessions, attempts }, problems, withoutSession };
+  return { records: { algorithms, sessions, attempts, solves: good("solves", checkSolve) }, problems, withoutSession };
 }
 
 /** The algorithm may have been deleted, but if it is known it must be for the same case. */
@@ -123,16 +125,17 @@ export interface TrainingExport {
 
 export async function exportTraining(db: IDBDatabase, cube: KPuzzle): Promise<TrainingExport> {
   // One transaction, so that the parts belong together.
-  const [settingRows, algorithms, sessions, attempts] = await transact(db, "readonly", STORES, (tx) =>
+  const [settingRows, algorithms, sessions, attempts, solves] = await transact(db, "readonly", STORES, (tx) =>
     Promise.all([
       done<SettingRow[]>(tx.objectStore("settings").getAll()),
       allAlgorithms(tx),
       done<unknown[]>(tx.objectStore("sessions").getAll()),
       done<unknown[]>(tx.objectStore("attempts").getAll()),
+      done<unknown[]>(tx.objectStore("solves").getAll()),
     ]),
   );
   const { settings, saved, problems } = settingsFrom(settingRows);
-  const found = checkRecords(cube, { algorithms, sessions, attempts });
+  const found = checkRecords(cube, { algorithms, sessions, attempts, solves });
   const file: TrainingFile = {
     format: TRAINING_FORMAT, version: TRAINING_VERSION, settings, settingsChosen: saved, ...found.records,
   };
@@ -158,11 +161,12 @@ export function readTrainingFile(cube: KPuzzle, json: string): TrainingFileResul
     return refuse("This file is damaged or is not JSON.");
   }
   if (whole?.format !== TRAINING_FORMAT) return refuse("This is not a backup from this app.");
-  if (whole.version !== TRAINING_VERSION) {
-    return refuse(`This app can only read version ${TRAINING_VERSION} of the backup file. Reload the page to update it.`);
+  if (whole.version !== 1 && whole.version !== TRAINING_VERSION) {
+    return refuse(`This app can only read version ${TRAINING_VERSION} or older of the backup file. Reload the page to update it.`);
   }
+  if (whole.version === 1) whole = { ...whole, solves: [] };
   const parts = resultOf(() => {
-    const file = fields(whole, "The file", ["format", "version", "settings", "settingsChosen", "algorithms", "sessions", "attempts"]);
+    const file = fields(whole, "The file", ["format", "version", "settings", "settingsChosen", "algorithms", "sessions", "attempts", "solves"]);
     return {
       settings: checkSettings(file.settings, "settings"),
       settingsChosen: checkSettingNames(file.settingsChosen, "settingsChosen"),
@@ -170,6 +174,7 @@ export function readTrainingFile(cube: KPuzzle, json: string): TrainingFileResul
         algorithms: list(file.algorithms, "algorithms"),
         sessions: list(file.sessions, "sessions"),
         attempts: list(file.attempts, "attempts"),
+        solves: list(file.solves, "solves"),
       },
     };
   });
@@ -241,7 +246,7 @@ export async function previewImport(db: IDBDatabase, training: CheckedTraining, 
 }
 
 async function importInto(tx: IDBTransaction, training: CheckedTraining, mode: "merge" | "replace"): Promise<ImportSummary> {
-  const counts = (): Counts => ({ algorithms: 0, sessions: 0, attempts: 0 });
+  const counts = (): Counts => ({ algorithms: 0, sessions: 0, attempts: 0, solves: 0 });
   const summary: ImportSummary = {
     added: counts(), unchanged: counts(), kept: counts(),
     sessionsEnded: 0, attemptsRelinked: 0, mainsKept: [], settingsKept: [], settingsRepaired: [], builtInReplaced: 0, builtInGone: 0, builtInNew: 0,
@@ -334,6 +339,13 @@ async function importInto(tx: IDBTransaction, training: CheckedTraining, mode: "
     }
     if (relink) summary.attemptsRelinked++;
     else summary[!before ? "added" : same(before, attempt) ? "unchanged" : "kept"].attempts++;
+  }
+
+  const solves = new Map((await everything<SavedSolve>("solves")).map((solve) => [solve.id, solve]));
+  for (const solve of training.solves) {
+    const before = solves.get(solve.id);
+    if (!before) tx.objectStore("solves").put(solve);
+    summary[!before ? "added" : same(before, solve) ? "unchanged" : "kept"].solves++;
   }
   return summary;
 }

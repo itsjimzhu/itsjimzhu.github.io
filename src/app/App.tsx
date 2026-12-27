@@ -1,17 +1,23 @@
 import { useCallback, useEffect, useState } from "react";
+import type { Tab } from "../ui/timer/TimerScreens";
 import { AddPage } from "./adding/AddPage";
 import { LabPage } from "./LabPage";
 import { LibraryPage } from "./library/LibraryPage";
 import { NeedsCube, NeedsDatabase } from "./Needs";
 import { isTimer, usePages } from "./pages";
+import { recall, remember } from "./remembered";
 import { Shared } from "./shared";
-import { OPENS_WITH, TimerPage } from "./TimerPage";
+import { TAB_KEY, TimerPage } from "./TimerPage";
 
 /** The home page and the others. It owns what they share, so the cube stays connected between them. */
 export function App() {
   const [shared] = useState(() => new Shared());
   /** Kept here, so that the home page is as he left it. */
-  const [tab, setTab] = useState(OPENS_WITH);
+  const [tab, setTab] = useState(() => recall<Tab>(TAB_KEY, ["solve", "algs"], "solve"));
+  const chooseTab = useCallback((next: Tab) => {
+    setTab(next);
+    remember(TAB_KEY, next);
+  }, []);
   /** Back closes the address prompt first, on every page. */
   const closePrompt = useCallback(() => {
     const lab = shared.getState().cube?.lab;
@@ -22,6 +28,12 @@ export function App() {
   const pages = usePages(closePrompt);
   const { page, leave, leaveAnyway, goTo, beforeLeave } = pages;
   const exit = { leave, leaveAnyway, goTo, beforeLeave };
+
+  // These addresses are about one tab, and back then stays on it.
+  useEffect(() => {
+    if (page === "practice") chooseTab("algs");
+    if (page === "solve") chooseTab("solve");
+  }, [page, chooseTab]);
 
   // Opening something on the home page does not leave it.
   const place = isTimer(page) ? "home" : page;
@@ -57,6 +69,6 @@ export function App() {
       );
     }
     default:
-      return <TimerPage shared={shared} pages={pages} tab={tab} onTab={setTab} />;
+      return <TimerPage shared={shared} pages={pages} tab={tab} onTab={chooseTab} />;
   }
 }

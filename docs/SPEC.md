@@ -43,10 +43,11 @@ solving the cube. (Handover)
   - Words, with orange for careful and blue for go. Not red and green. (Confirmed)
   - All pages share one set of colours, type and buttons, in `src/look.css`. There is no dark theme. (Default)
 - The timer page is the default page. At the top it has Edges, Corners and Full, and a switch to alg training. Everything else is in the sidebar. (Confirmed)
-  - The switch has two tabs, Solve and Alg training. Until timed solves exist, the app opens on Alg training, and Solve shows its three choices as "Coming soon". (Default)
+  - The switch has two tabs, Solve and Alg training. The app opens on Solve the first time, and after that on what was used last in that browser. (Default)
   - The sidebar has Algorithms, Add an algorithm, Lab, Settings and Mollerz memberships. On a phone a menu button opens it. Statistics is added when it exists. (Default)
   - During a round only the round is on the screen: the last result, the cube, the letters, and Show, Skip, Retry and Stop. (Default)
   - The deployment check is at the bottom of the Lab. (Default)
+  - The cube on it is static for now, and the user can turn it to the angle they prefer. (Confirmed) It is dragged with a finger or the mouse, the angle is remembered in that browser, and Reset, shown only when it is turned, puts it back. It changes only the picture, and a drag never counts as a tap. (Default)
 - The spacebar or a tap starts, and the cube does the timing. (Confirmed)
   - In alg training they start a round, pause it and go on. They act on release, and the screen says "Let go" until then. (Default)
   - The tap is anywhere on the middle of the screen. The spacebar does nothing special in a text field or behind an open menu. Two within half a second count as one. (Default)
@@ -56,7 +57,7 @@ solving the cube. (Handover)
   - With a gyro it follows the user's hands, about 1/8 of a second late. Reset puts it in the solving orientation, and following can be switched off. (Default)
   - The gyro only turns the picture. It never changes the cube's state, the solving orientation, a judgement or a recording. The screen says that the position is approximate, and drift is not corrected silently. (Default)
   - The flat picture, with all six sides at once, is one tap away. The choice is remembered in that browser. (Default)
-  - Following, dragging, Reset and the flat picture are in the Lab. On the timer page the cube always stands in the solving orientation, and a tap on it counts as a tap on the middle. (Default)
+  - Following the gyro and the flat picture are only in the Lab. On the timer page a tap on the cube counts as a tap on the middle. (Default)
 - The sticker colours match a production GAN cube, and are not dull. This comes before the largest difference in brightness between them. (Confirmed)
   - They are vivid, close to those measured in product pictures, and the same everywhere in the app. Where there is room, green is kept away from orange and yellow for red-green colour blindness. (Default)
 - The picture of the cube has only colours, without letters on the stickers. (Confirmed)
@@ -136,7 +137,7 @@ solving the cube. (Handover)
 
 ### More ways to practise
 
-Requested by the owner, in the order in which they are built. Only spoken pairs exist yet.
+Requested by the owner, in the order in which they are built. Spoken pairs and timed solves exist.
 - Spoken pairs: the app says the two letters of each new pair, and "DNF" for a mistake, and nothing else. (Confirmed)
   - It is a switch on the practice setup screen, off at first and remembered in that browser. It is hidden if the browser cannot speak. (Default)
   - A new message cuts off the old one. The recall starts when the pair is shown, as without speech. (Default)
@@ -146,6 +147,12 @@ Requested by the owner, in the order in which they are built. Only spoken pairs 
 - Corners-only and edges-only solves: a scramble to a state with only those unsolved, then the solution is timed. (Confirmed)
   - The scramble starts from the cube's present state, so the cube need not be solved first. There is no parity, but twisted or flipped pieces can come up. (Default)
   - The clock stops when the cube is solved. The memo, each commutator and the gaps between them are timed. (Default)
+  - Edges, Corners and Full work the same way. The next turn of the scramble is shown, and after a wrong turn the one that takes it back. After more than one wrong turn there is a new scramble. (Default)
+  - When the scramble is done, space or a tap starts the memo, and the first turn starts the solve. Meanwhile only the time, the word Memo or Solve, the cube and a Stop button are shown. (Default)
+  - Stop, Escape or back ends it as a DNF, also in the memo. The pairs that were done are shown. So does a lost connection. (Default)
+  - Turns that fit no pair are called "Other", such as a twist, a flip, parity or a mistake. (Default)
+  - Every solve is saved, also a DNF, and is in the backup. The pairs are worked out again from its turns. (Default)
+  - Without a cube the page only offers to connect one. (Default)
 - Full blind solve review: memo and execution, the commutators done with their times, and where a failed solve went wrong. (Confirmed)
 - No syncing between devices for now. (Confirmed)
 
@@ -220,3 +227,4 @@ Requested by the owner, in the order in which they are built. Only spoken pairs 
 - 2026-12-27: Features added for the MVP: spoken pairs, speed drill, comparing algorithms, corners-only and edges-only solves, and full blind solve review. No syncing for now.
 - 2026-12-27: Spoken pairs exist. Confirmed: they are kept simple, with only the letters and "DNF".
 - 2026-12-27: Confirmed: the look is inspired by csTimer, design B in light, with words plus orange and blue. The timer page is the default page, with Edges, Corners and Full, a switch to alg training, and everything else in the sidebar. The spacebar or a tap starts, and the cube does the timing. Defaults added for the tabs until solves exist, the round, and the cube on that page.
+- 2026-12-27: Timed solves exist for Edges, Corners and Full, and the app opens on Solve. Defaults added for the scramble, giving up, saving and the page without a cube. Backups have a new version, and older ones still load. Confirmed: the cube on the timer page is static for now, and can be turned by the user.

@@ -12,7 +12,7 @@
  */
 import type { Hold } from "../algs/hold";
 import type { LetteringScheme } from "../algs/lettering";
-import type { QuarterTurn } from "../cube/moves";
+import type { OuterMove, QuarterTurn } from "../cube/moves";
 
 /** Each is saved, chosen and merged separately. */
 export interface Settings {
@@ -231,6 +231,44 @@ export interface Attempt {
   moveTiming: Timing | null;
   /** The cube before the first move, as in cube/facelets.ts. Null if unknown. */
   startFacelets: string | null;
+}
+
+export const SOLVE_KINDS = ["edges", "corners", "full"] as const;
+export type SolveKind = (typeof SOLVE_KINDS)[number];
+
+/**
+ * - "given-up": also during the memo. Then there are no `moves`.
+ * - "lost-track": turns were lost, or the cube never confirmed them. There are no `moves` either.
+ */
+export const SOLVE_OUTCOMES = ["solved", "given-up", "lost-track"] as const;
+
+/** One timed solve. The pairs are not saved: `findPairs` in src/solves/ works them out from this. */
+export interface SavedSolve {
+  id: string;
+  cube: (typeof SESSION_CUBES)[number];
+  /** When the memo started, as in a session. */
+  startedAt: string;
+  appVersion: string;
+  appCommit: string | null;
+  kind: SolveKind;
+  /** By colour, and from `scrambleStart`, which need not be solved. It leads to `startFacelets`. */
+  scramble: OuterMove[];
+  scrambleStart: string;
+  /** The cube when the memo started. */
+  startFacelets: string;
+  outcome: (typeof SOLVE_OUTCOMES)[number];
+  /** By the host's clock. */
+  memoMs: number | null;
+  /** Null exactly when `memoMs` is. */
+  memoTiming: Timing | null;
+  /** From the first turn to the last. */
+  solveMs: number | null;
+  /** These three are as in an attempt. */
+  moves: QuarterTurn[];
+  moveMs: (number | null)[];
+  moveTiming: Timing | null;
+  /** As they were then. The hold is needed to name the pairs. */
+  settings: Settings;
 }
 
 /** For input the user can correct. Storage that does not work throws a `StorageError` instead. */

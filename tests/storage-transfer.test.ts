@@ -5,14 +5,14 @@ import { loadCube, type KPuzzle } from "../src/cube/state";
 import { addAlgorithm, deleteAlgorithm, listAlgorithms, setMainAlgorithm, type NewAlgorithm } from "../src/storage/algorithms";
 import { csvCell, exportAttemptsCsv } from "../src/storage/csv";
 import { STORES, done, transact, type StoreName } from "../src/storage/database";
-import { addAttempt, endSession, listAttempts, listSessions, startSession } from "../src/storage/history";
+import { addAttempt, addSolve, endSession, listAttempts, listSessions, startSession } from "../src/storage/history";
 import { DEFAULT_SETTINGS, readSettings, saveSettings } from "../src/storage/settings";
 import { previewSheet, saveSheet } from "../src/storage/sheet";
 import {
   MAX_FILE_LENGTH, exportTraining, importTraining, previewImport, readTrainingFile, type CheckedTraining, type TrainingFile,
 } from "../src/storage/transfer";
 import type { Settings } from "../src/storage/types";
-import { AA_BRACKET, AB, Aa, Ab, BA, freshBrowser, fromCube, newAttempt, newSession, open, sheet, typed } from "./storage-helpers";
+import { AA_BRACKET, AB, Aa, Ab, BA, freshBrowser, fromCube, newAttempt, newSession, newSolve, open, sheet, typed } from "./storage-helpers";
 
 let cube: KPuzzle;
 let db: IDBDatabase;
@@ -50,6 +50,7 @@ async function fill(to: IDBDatabase) {
   await addAttempt(to, { ...newAttempt(session.id), algorithmId: first.id, recovered: true, recoveredFrom: 2 });
   await addAttempt(to, { ...newAttempt(session.id), algorithmId: second.id, hinted: true, outcome: "incorrect", done: BA });
   await addAttempt(to, { ...newAttempt(session.id), outcome: "invalid", invalidReason: "moves-missing", done: null, executionMs: null });
+  await addSolve(to, newSolve());
 }
 
 const json = async (from: IDBDatabase) => {
@@ -69,8 +70,20 @@ describe("JSON", () => {
     const file = await json(db);
     const other = await open("two");
     const summary = await importTraining(other, read(file), mode);
-    expect(summary.added).toEqual({ algorithms: 4, sessions: 1, attempts: 3 });
+    expect(summary.added).toEqual({ algorithms: 4, sessions: 1, attempts: 3, solves: 1 });
     expect(await json(other)).toBe(file);
+  });
+
+  test("a backup of version 1, from before there were solves, still loads", async () => {
+    await fill(db);
+    const { solves, ...old } = JSON.parse(await json(db)) as TrainingFile;
+    expect(solves).toHaveLength(1);
+    const other = await open("two");
+    await addSolve(other, newSolve());
+    const file = read(JSON.stringify({ ...old, version: 1 }));
+    expect((await importTraining(other, file, "merge")).added).toEqual({ algorithms: 4, sessions: 1, attempts: 3, solves: 0 });
+    // The solve that was here stays.
+    expect(JSON.parse(await json(other)).solves).toHaveLength(1);
   });
 
   test("of an empty database round-trips too", async () => {
@@ -90,7 +103,7 @@ describe("JSON", () => {
       const once = await json(other);
       const again = await importTraining(other, training, mode);
       expect(await json(other)).toBe(once);
-      if (mode === "merge") expect(again.added).toEqual({ algorithms: 0, sessions: 0, attempts: 0 });
+      if (mode === "merge") expect(again.added).toEqual({ algorithms: 0, sessions: 0, attempts: 0, solves: 0 });
     }
     expect(await json(other)).toBe(await json(db));
   });
@@ -223,6 +236,7 @@ describe("replace leaves nothing old", () => {
     await save(to, { lettering: { ...DEFAULT_SCHEME, corner: { ...DEFAULT_SCHEME.corner, UBL: "é" } } });
     await add(to, typed(BA, Ab));
     await addAttempt(to, newAttempt((await startSession(to, newSession())).id));
+    await addSolve(to, newSolve());
   }
 
   test("of any kind, when the backup has other data", async () => {
@@ -238,8 +252,8 @@ describe("replace leaves nothing old", () => {
       Promise.all(STORES.map((name) => done<object[]>(tx.objectStore(name).getAll()))),
     );
     // The hold, and the note that the built-in algorithms are not to be put in.
-    expect(rows.map((each) => each.length)).toEqual([2, 4, 1, 3]);
-    for (const { id } of [...old.algorithms, ...old.sessions, ...old.attempts]) expect(JSON.stringify(rows)).not.toContain(id);
+    expect(rows.map((each) => each.length)).toEqual([2, 4, 1, 3, 1]);
+    for (const { id } of [...old.algorithms, ...old.sessions, ...old.attempts, ...old.solves]) expect(JSON.stringify(rows)).not.toContain(id);
   });
 
   test.each(STORES)("%s: an empty backup empties it", async (name) => {
@@ -421,7 +435,7 @@ describe("refused files", () => {
     ["broken JSON", () => good.slice(0, -5), /damaged/],
     ["not an object", () => "null", /not a backup/],
     ["another format", () => changed((f) => Object.assign(f, { format: "smart-cube-capture" })), /not a backup/],
-    ["an unknown version", () => changed((f) => Object.assign(f, { version: 2 })), /only read version 1/],
+    ["an unknown version", () => changed((f) => Object.assign(f, { version: 3 })), /only read version 2 or older/],
     ["a missing part", () => changed((f) => Reflect.deleteProperty(f, "attempts")), /no "attempts"/],
     ["a wrong type", () => changed((f) => Object.assign(f.attempts[1], { recallMs: "812" })), /attempts\[1\]\.recallMs is not a number/],
     ["a list that is not one", () => changed((f) => Object.assign(f, { sessions: {} })), /sessions is not a list/],

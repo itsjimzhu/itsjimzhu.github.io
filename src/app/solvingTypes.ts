@@ -1,0 +1,66 @@
+/** The contract between the screens for timed solves and the code behind them. */
+import type { Hold } from "../algs/hold";
+import type { SOLVE_OUTCOMES, SolveKind } from "../storage/types";
+
+export type { SolveKind };
+
+/**
+ * - "waiting": for the cube's state, a scramble or the saved settings.
+ * - "scrambling": he follows `turns`.
+ * - "ready": the scramble is done, and Space or a tap starts the memo.
+ * - "memo" and "solving": the clock runs.
+ * - "ended": there is a `result`.
+ */
+export type SolvingPhase = "waiting" | "scrambling" | "ready" | "memo" | "solving" | "ended";
+
+export interface PairTime {
+  /** Null for turns that fit no pair. */
+  letters: string | null;
+  turningMs: number | null;
+  /** Null before the first. */
+  gapMs: number | null;
+}
+
+/** Times are in whole hundredths of a second, so that memo and solve add up to the total. */
+export interface ResultView {
+  outcome: (typeof SOLVE_OUTCOMES)[number];
+  memoMs: number | null;
+  solveMs: number | null;
+  pairs: readonly PairTime[];
+}
+
+export interface SolvingState {
+  phase: SolvingPhase;
+  kind: SolveKind;
+  /** Null until it is read. */
+  hold: Hold | null;
+  /** The scramble, as he sees the turns. `at` of them are done. */
+  turns: readonly string[];
+  at: number;
+  /** What to turn now. With `isFix` it takes back a wrong turn. */
+  next: string | null;
+  isFix: boolean;
+  /** When the memo started, on the clock of `performance.now()`. */
+  startedMs: number | null;
+  result: ResultView | null;
+  /** In plain English. */
+  problem: string | null;
+}
+
+export interface SolvingActions {
+  /** Also gives another scramble. Does nothing while the clock runs, or if it is chosen already. */
+  setKind(kind: SolveKind): void;
+  /** What Space and a tap do: start the memo, or give the next scramble after a solve. Otherwise nothing. */
+  press(): void;
+  /** Ends a memo or solve as a DNF. Otherwise it does nothing. */
+  giveUp(): void;
+}
+
+/** Fits `useSyncExternalStore`, like `LabController`. */
+export interface SolvingController {
+  getState(): SolvingState;
+  subscribe(listener: () => void): () => void;
+  readonly actions: SolvingActions;
+}
+
+export const isRunning = ({ phase }: SolvingState): boolean => phase === "memo" || phase === "solving";

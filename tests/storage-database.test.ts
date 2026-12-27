@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { STEPS, StorageError, askToKeepData, done, openDatabase, transact, type UpgradeStep } from "../src/storage/database";
-import { addAttempt, listAttempts, startSession } from "../src/storage/history";
-import { freshBrowser, newAttempt, newSession, open } from "./storage-helpers";
+import { addAttempt, addSolve, listAttempts, startSession } from "../src/storage/history";
+import { freshBrowser, newAttempt, newSession, newSolve, open } from "./storage-helpers";
 
 beforeEach(freshBrowser);
 
@@ -11,7 +11,7 @@ const codeOf = (promise: Promise<unknown>) =>
     (error: unknown) => (error instanceof StorageError ? error.code : `not a StorageError: ${String(error)}`),
   );
 
-/** A made-up version 2: a new field on old rows, and an index on it. */
+/** A made-up next version: a new field on old rows, and an index on it. */
 const addNote: UpgradeStep = (_, transaction) => {
   const store = transaction.objectStore("attempts");
   store.createIndex("madeUp", "madeUp");
@@ -32,10 +32,21 @@ async function withOneAttempt() {
 }
 
 describe("upgrades", () => {
-  test("from version 1 to a made-up version 2 keep the data", async () => {
+  test("from version 1, before there were solves, keep the data and make room for them", async () => {
+    const old = await open("test", { steps: STEPS.slice(0, 1) });
+    const attempt = await addAttempt(old, newAttempt((await startSession(old, newSession())).id));
+    old.close();
+    const db = await open();
+    expect(db.version).toBe(2);
+    expect(await listAttempts(db)).toEqual([attempt]);
+    const solve = await addSolve(db, newSolve());
+    expect(await transact(db, "readonly", ["solves"], (tx) => done(tx.objectStore("solves").getAll()))).toEqual([solve]);
+  });
+
+  test("to a made-up next version keep the data", async () => {
     const attempt = await withOneAttempt();
     const db = await open("test", { steps: [...STEPS, addNote] });
-    expect(db.version).toBe(2);
+    expect(db.version).toBe(3);
     expect(await listAttempts(db)).toEqual([{ ...attempt, madeUp: 1 }]);
   });
 
@@ -55,7 +66,7 @@ describe("upgrades", () => {
     for (const step of [failAtOnce, failLater]) {
       expect(await codeOf(open("test", { steps: [...STEPS, step] }))).toBe("upgrade-failed");
       const db = await open();
-      expect(db.version).toBe(1);
+      expect(db.version).toBe(2);
       expect(await listAttempts(db)).toEqual([attempt]);
       db.close();
     }
@@ -65,7 +76,7 @@ describe("upgrades", () => {
     const onClosed = vi.fn();
     const old = await open("test", { onClosed });
     const db = await open("test", { steps: [...STEPS, addNote] });
-    expect(db.version).toBe(2);
+    expect(db.version).toBe(3);
     expect(onClosed).toHaveBeenCalledOnce();
     expect(await codeOf(listAttempts(old))).toBe("closed");
   });
@@ -76,10 +87,10 @@ describe("upgrades", () => {
     expect(await codeOf(open("test", { steps: [...STEPS, addNote] }))).toBe("blocked");
     old.close();
     const db = await open("test", { steps: [...STEPS, addNote] });
-    expect(db.version).toBe(2);
+    expect(db.version).toBe(3);
     db.close();
     // The attempt that gave up still finished in the end. Had it stayed open, it would block this.
-    expect((await open("test", { steps: [...STEPS, addNote, () => {}] })).version).toBe(3);
+    expect((await open("test", { steps: [...STEPS, addNote, () => {}] })).version).toBe(4);
   });
 
   test("say so when the user clears the site's data", async () => {

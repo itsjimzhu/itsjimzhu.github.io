@@ -9,7 +9,7 @@ import type { KPuzzle } from "../src/cube/state";
 import type { NewAlgorithm } from "../src/storage/algorithms";
 import { openDatabase, type OpenOptions } from "../src/storage/database";
 import { DEFAULT_SETTINGS } from "../src/storage/settings";
-import type { Attempt, Session } from "../src/storage/types";
+import type { Attempt, SavedSolve, Session } from "../src/storage/types";
 import { read } from "./algs-helpers";
 
 export const Aa = "x R' U R' D2 R U' R' D2 R2 x'";
@@ -71,6 +71,26 @@ export const newAttempt = (sessionId: string): Omit<Attempt, "id"> => ({
   moveMs: [0, null, 180, 240],
   moveTiming: "device",
   startFacelets: SOLVED_FACELETS,
+});
+
+/** Only its shape is right: the turns and states do not belong together. */
+export const newSolve = (): Omit<SavedSolve, "id"> => ({
+  cube: "simulated",
+  startedAt: "2026-01-31T10:00:00.000Z",
+  appVersion: "0.0.1",
+  appCommit: null,
+  kind: "corners",
+  scramble: ["R2", "U'"],
+  scrambleStart: SOLVED_FACELETS,
+  startFacelets: SOLVED_FACELETS,
+  outcome: "given-up",
+  memoMs: 14620.5,
+  memoTiming: "host",
+  solveMs: 240,
+  moves: ["R", "U'", "L"],
+  moveMs: [0, null, 240],
+  moveTiming: "device",
+  settings: DEFAULT_SETTINGS,
 });
 
 export function defaultLettering(): Lettering {

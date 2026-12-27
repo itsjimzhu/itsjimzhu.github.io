@@ -3,7 +3,7 @@
  * page, and #lab, #practice, #algorithms or #add. A page can have a detail after a slash, such
  * as the pair to add in #add/UFR-UBL-FDR. The page reads it once, when it opens.
  *
- * #practice, #menu and #cube are the home page too, with a round, the menu or the connection
+ * #practice, #solve, #menu and #cube are the home page too, with a round, a solve, the menu or the connection
  * open. They have an address so that the back gesture closes that, and not the app.
  *
  * The home page is always the history entry before a page, so that Android's back gesture
@@ -14,7 +14,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PageExit } from "./page";
 
-const PAGES = ["lab", "practice", "algorithms", "add", "menu", "cube"] as const;
+const PAGES = ["lab", "practice", "solve", "algorithms", "add", "menu", "cube"] as const;
 export type PageName = "home" | (typeof PAGES)[number];
 
 export interface Pages extends PageExit {
@@ -26,7 +26,7 @@ export interface Pages extends PageExit {
 }
 
 /** The home page, whatever is open on it. */
-export const isTimer = (page: PageName): boolean => page === "home" || page === "practice" || page === "menu" || page === "cube";
+export const isTimer = (page: PageName): boolean => page === "home" || page === "practice" || page === "solve" || page === "menu" || page === "cube";
 
 const pageHere = (): PageName => PAGES.find((name) => location.hash.split("/")[0] === `#${name}`) ?? "home";
 /** What the address has after the page's name, or null. Anyone can type it, so check it. */

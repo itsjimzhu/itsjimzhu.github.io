@@ -426,7 +426,7 @@ describe("backups", () => {
   test.each([
     ["not ours", "{}", "This is not a backup from this app."],
     ["not JSON", "UBL,UBR", "damaged or is not JSON"],
-    ["newer", '{"format":"smart-cube-training","version":2}', "only read version 1"],
+    ["newer", '{"format":"smart-cube-training","version":3}', "only read version 2 or older"],
   ])("%s: refused, with what to do", async (_, text, words) => {
     await fill();
     const before = await everything();

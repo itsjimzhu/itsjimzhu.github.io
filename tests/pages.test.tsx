@@ -8,6 +8,7 @@ import { App } from "../src/app/App";
 import * as browser from "../src/app/browser";
 import { detailHere, usePages } from "../src/app/pages";
 import { Shared } from "../src/app/shared";
+import { TAB_KEY } from "../src/app/TimerPage";
 import { loadCube } from "../src/cube/state";
 import { declineBuiltIn } from "../src/storage/builtIn";
 import { DATABASE_NAME, StorageError, openDatabase } from "../src/storage/database";
@@ -173,11 +174,25 @@ describe("getting to a page and back", () => {
     expect(back).toHaveBeenCalledTimes(1);
   });
 
-  test("the app opens on alg training, and the menu reaches every page", async () => {
+  test("the app opens on Solve, where without a cube it only offers to connect one, and then on what was used last", async () => {
+    useCube();
+    show();
+    await home();
+    expect(button("Solve").getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() => expect(document.querySelector("main")!.textContent).toBe("Connect cube"));
+    expect(screen.queryByRole("button", { name: "Edges" })).toBeNull();
+    tap("Alg training");
+    await ready("practice");
+    cleanup();
+    show();
+    await ready("practice");
+  });
+
+  test("the menu reaches every page", async () => {
+    localStorage.setItem(TAB_KEY, "algs");
     show();
     await home();
     await ready("practice");
-    expect(button("Alg training").getAttribute("aria-pressed")).toBe("true");
     expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["#", "#algorithms", "#add", "#lab", "#algorithms/settings", "./mollerz.html", "#algorithms"]);
     const menu = () => screen.getByRole("navigation", { name: "Menu" });
     for (const [name, arrived] of [["Algorithms", () => ready("algorithms")], ["Add an algorithm", () => ready("add")], ["Lab", lab], ["Settings", () => screen.findByRole("heading", { level: 1, name: "Settings" })]] as const) {
@@ -198,8 +213,8 @@ describe("getting to a page and back", () => {
     history.back();
     await home();
     expect(screen.getByRole("navigation", { name: "Menu" }).dataset.open).toBe("false");
+    tap("Alg training");
     tap("Solve");
-    expect((await screen.findAllByText("Coming soon")).map((each) => each.parentElement!.textContent)).toEqual(["EdgesComing soon", "CornersComing soon", "FullComing soon"]);
     await openLab();
     goHome("lab");
     await home();
@@ -355,6 +370,7 @@ describe("one cube for all pages", () => {
 
   test("home connects a cube, says so, notices when it is lost, and can disconnect it", async () => {
     const { cube } = useCube();
+    localStorage.setItem(TAB_KEY, "algs");
     show();
     await home();
     await waitFor(() => expect(chip()).toBe("Connect cube"));
@@ -523,6 +539,7 @@ test("no listener, timer or request is left after leaving a page, or doubled aft
   vi.useFakeTimers();
   const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
   const { cube } = useCube();
+  localStorage.setItem(TAB_KEY, "algs");
   show();
   await pass(100);
   fireEvent.click(screen.getByRole("link", { name: "Lab" }));
@@ -593,6 +610,7 @@ test("what arrives after the app was closed is let go", async () => {
 describe("the saved data", () => {
   test("is opened once, for all pages", async () => {
     const open = vi.spyOn(indexedDB, "open");
+    localStorage.setItem(TAB_KEY, "algs");
     show();
     await ready("practice");
     // React closes and opens everything once more, to check that it can.

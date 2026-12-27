@@ -1,13 +1,14 @@
 import { useEffect, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { DOUBLE_TAP_MS } from "../ui/lab/taps";
-import { CubeButton, CubeSheet, Menu, MenuButton, SolveScreen, Tabs, type Tab } from "../ui/timer/TimerScreens";
+import { CubeButton, CubeSheet, Menu, MenuButton, Tabs, type Tab } from "../ui/timer/TimerScreens";
 import { NeedsCube, NeedsDatabase } from "./Needs";
 import type { Pages } from "./pages";
 import { PracticePage } from "./practice/PracticePage";
 import type { Shared } from "./shared";
+import { SolvePage } from "./solving/SolvePage";
 
-/** The tab that the app opens with. "solve" once there are solves. */
-export const OPENS_WITH: Tab = "algs";
+/** The tab that he used last. */
+export const TAB_KEY = "smart-cube-trainer:tab";
 
 interface TimerPageProps {
   shared: Shared;
@@ -59,17 +60,16 @@ export function TimerPage({ shared, pages, tab, onTab }: TimerPageProps) {
             )}
           </NeedsDatabase>
         ) : (
-          <NeedsCube key="solve" shared={shared} title="Solve">
-            {({ lab }) => <Solve shared={shared} lab={lab} />}
-          </NeedsCube>
+          <NeedsDatabase key="solve" shared={shared} title="Solve">
+            {(db) => (
+              <NeedsCube shared={shared} title="Solve">
+                {(parts) => <SolvePage db={db} {...parts} {...pages} onRound={setInRound} />}
+              </NeedsCube>
+            )}
+          </NeedsDatabase>
         )}
       </div>
       {cube && !inRound && <CubeSheet lab={cube.lab} open={page === "cube"} onClose={leaveAnyway} />}
     </div>
   );
-}
-
-function Solve({ shared, lab }: { shared: Shared; lab: Parameters<typeof SolveScreen>[0]["lab"] }) {
-  useEffect(() => shared.hold.follow(), [shared]);
-  return <SolveScreen lab={lab} holding={shared.hold} />;
 }

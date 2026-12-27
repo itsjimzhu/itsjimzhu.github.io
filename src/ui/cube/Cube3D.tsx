@@ -160,6 +160,8 @@ interface Cube3DProps {
   lastTurn?: QuarterTurn | null;
   /** How the whole cube is turned. Without one it stands in the hold and can be dragged. */
   motion?: CubeMotion;
+  /** The finger has let go of it, also after a tap. */
+  onDrop?: () => void;
 }
 
 /**
@@ -167,7 +169,7 @@ interface Cube3DProps {
  * `CubePicture`, and a screen reader gets the same words: all six sides, as in the hold,
  * because how the picture is turned is a guess.
  */
-export const Cube3D = memo(function Cube3D({ facelets, hold, lastTurn = null, motion }: Cube3DProps) {
+export const Cube3D = memo(function Cube3D({ facelets, hold, lastTurn = null, motion, onDrop }: Cube3DProps) {
   const [own] = useState(() => new CubeMotion());
   const moves = motion ?? own;
   const stage = useRef<HTMLDivElement>(null);
@@ -207,6 +209,10 @@ export const Cube3D = memo(function Cube3D({ facelets, hold, lastTurn = null, mo
   }, [facelets, hold, lastTurn]);
 
   const stickers = hold && stickersAsHeld(facelets ?? SOLVED_FACELETS, hold);
+  const drop = () => {
+    if (finger.current) onDrop?.();
+    finger.current = null;
+  };
   const drag = {
     onPointerDown(event: PointerEvent<HTMLDivElement>) {
       if (moves.follows) return;
@@ -218,8 +224,8 @@ export const Cube3D = memo(function Cube3D({ facelets, hold, lastTurn = null, mo
       moves.drag(event.clientX - finger.current.x, event.clientY - finger.current.y);
       finger.current = { x: event.clientX, y: event.clientY };
     },
-    onPointerUp: () => void (finger.current = null),
-    onPointerCancel: () => void (finger.current = null),
+    onPointerUp: drop,
+    onPointerCancel: drop,
   };
   return (
     <div className="cube-3d" role="img" aria-label={pictureLabel(facelets, hold)} data-blank={!facelets || !hold}>

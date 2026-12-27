@@ -10,7 +10,7 @@ import { parseAlg } from "../algs/notation";
 import { namePair, pairBetween, type Pair } from "../algs/pairs";
 import { findSticker, stickerName, type PieceKind } from "../algs/stickers";
 import { readPieces } from "../cube/facelets";
-import { FACES, isQuarterTurn, type QuarterTurn } from "../cube/moves";
+import { FACES, isOuterMove, isQuarterTurn, type QuarterTurn } from "../cube/moves";
 import { applyMoves, solvedState, type KPuzzle } from "../cube/state";
 import { caseOf, pairOf } from "./cases";
 import {
@@ -21,10 +21,13 @@ import {
   SESSION_CUBES,
   SESSION_MODES,
   SETTING_NAMES,
+  SOLVE_KINDS,
+  SOLVE_OUTCOMES,
   TIMINGS,
   type Algorithm,
   type Attempt,
   type Result,
+  type SavedSolve,
   type Session,
   type SettingName,
   type Settings,
@@ -142,6 +145,15 @@ function timingOf(value: unknown, where: string, times: (number | null)[]): Timi
 function pairIn(value: unknown, where: string): Pair {
   return pairOf(text(value, where)) ?? fail(where, 'is not a case such as "UFR>UBL>FDR"');
 }
+
+function possibleCube(value: unknown, where: string): string {
+  const facelets = text(value, where);
+  return readPieces(facelets).ok ? facelets : fail(where, "is not a possible cube");
+}
+
+const appVersion = (value: unknown, where: string) => matching(value, where, /^\d{1,4}\.\d{1,4}\.\d{1,4}$/, 'a version such as "0.0.1"');
+/** Only the full 40 digits: 12 of them could be a MAC address. */
+const appCommit = (value: unknown, where: string) => orNull(value, (found) => matching(found, where, /^[0-9a-f]{40}$/, "a full Git commit"));
 
 function hold(value: unknown, where: string): Hold {
   const given = fields(value, where, ["top", "front"]);
@@ -283,11 +295,8 @@ export function checkSession(value: unknown, where: string): Session {
     cube: oneOf(given.cube, `${where}.cube`, SESSION_CUBES),
     startedAt: date(given.startedAt, `${where}.startedAt`),
     endedAt: orNull(given.endedAt, (value) => date(value, `${where}.endedAt`)),
-    appVersion: matching(given.appVersion, `${where}.appVersion`, /^\d{1,4}\.\d{1,4}\.\d{1,4}$/, 'a version such as "0.0.1"'),
-    // Only the full 40 digits: 12 of them could be a MAC address.
-    appCommit: orNull(given.appCommit, (value) =>
-      matching(value, `${where}.appCommit`, /^[0-9a-f]{40}$/, "a full Git commit"),
-    ),
+    appVersion: appVersion(given.appVersion, `${where}.appVersion`),
+    appCommit: appCommit(given.appCommit, `${where}.appCommit`),
     settings: checkSettings(given.settings, `${where}.settings`),
     trainer: checkTrainer(given.trainer, `${where}.trainer`),
     caseCount: count(given.caseCount, `${where}.caseCount`),
@@ -322,10 +331,7 @@ export function checkAttempt(value: unknown, where: string): Attempt {
     moves,
     moveMs,
     moveTiming: timingOf(given.moveTiming, `${where}.moveTiming`, moveMs),
-    startFacelets: orNull(given.startFacelets, (value) => {
-      const facelets = text(value, `${where}.startFacelets`);
-      return readPieces(facelets).ok ? facelets : fail(`${where}.startFacelets`, "is not a possible cube");
-    }),
+    startFacelets: orNull(given.startFacelets, (value) => possibleCube(value, `${where}.startFacelets`)),
   };
 
   if ((found.recallMs === null) !== (found.recallTiming === null)) {
@@ -337,5 +343,38 @@ export function checkAttempt(value: unknown, where: string): Attempt {
   if (found.outcome === "incorrect" && found.done === found.case) fail(where, "is incorrect, but the case was done");
   if (found.recovered && found.outcome !== "correct") fail(where, "is recovered, but not correct");
   if (found.recovered !== (found.recoveredFrom !== null)) fail(where, "must have a recoveredFrom exactly when it is recovered");
+  return found;
+}
+
+export function checkSolve(value: unknown, where: string): SavedSolve {
+  const given = fields(value, where, [
+    "id", "cube", "startedAt", "appVersion", "appCommit", "kind", "scramble", "scrambleStart", "startFacelets", "outcome",
+    "memoMs", "memoTiming", "solveMs", "moves", "moveMs", "moveTiming", "settings",
+  ]);
+  const moves = turns(given.moves, `${where}.moves`);
+  const moveMs = turnTimes(given.moveMs, `${where}.moveMs`, moves.length);
+  const found: SavedSolve = {
+    id: id(given.id, `${where}.id`),
+    cube: oneOf(given.cube, `${where}.cube`, SESSION_CUBES),
+    startedAt: date(given.startedAt, `${where}.startedAt`),
+    appVersion: appVersion(given.appVersion, `${where}.appVersion`),
+    appCommit: appCommit(given.appCommit, `${where}.appCommit`),
+    kind: oneOf(given.kind, `${where}.kind`, SOLVE_KINDS),
+    scramble: list(given.scramble, `${where}.scramble`).map((move, i) =>
+      typeof move === "string" && isOuterMove(move) ? move : fail(`${where}.scramble[${i}]`, "is not a turn"),
+    ),
+    scrambleStart: possibleCube(given.scrambleStart, `${where}.scrambleStart`),
+    startFacelets: possibleCube(given.startFacelets, `${where}.startFacelets`),
+    outcome: oneOf(given.outcome, `${where}.outcome`, SOLVE_OUTCOMES),
+    memoMs: orNull(given.memoMs, (value) => ms(value, `${where}.memoMs`)),
+    memoTiming: orNull(given.memoTiming, (value) => oneOf(value, `${where}.memoTiming`, TIMINGS)),
+    solveMs: orNull(given.solveMs, (value) => ms(value, `${where}.solveMs`)),
+    moves,
+    moveMs,
+    moveTiming: timingOf(given.moveTiming, `${where}.moveTiming`, moveMs),
+    settings: checkSettings(given.settings, `${where}.settings`),
+  };
+  if ((found.memoMs === null) !== (found.memoTiming === null)) fail(where, "must have both memoMs and memoTiming, or neither");
+  if (found.solveMs !== null && !found.moveTiming) fail(where, "has a solving time, but no move has a time");
   return found;
 }

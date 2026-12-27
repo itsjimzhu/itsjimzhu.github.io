@@ -11,9 +11,9 @@ A static web app: everything runs in the browser. Requirements are in [SPEC.md](
 | `src/device/` | The Bluetooth and simulated cubes, and the state tracker | `cube` |
 | `src/capture/` | Recording, reading and writing capture files, and replaying them | `cube`, `device` |
 | `src/training/` | The trainer's logic: choosing cases, judging attempts, timing them, and when each pair comes back | `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, `types.ts`, `cases.ts`, `order.ts` and `trainer.ts` in `storage`, and `ts-fsrs/models/fsrs-6` |
-| `src/storage/` | Saved settings, algorithms, sessions and attempts, the built-in algorithms, sheet import, and export files | `algs`, `cube` |
+| `src/storage/` | Saved settings, algorithms, sessions, attempts and solves, the built-in algorithms, sheet import, and export files | `algs`, `cube` |
 | `src/learn/` | The logic for adding an algorithm by doing it on the cube | `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, and `timing.ts` in `training` |
-| `src/solves/` | The logic of timed solves: scrambles, following one, timing, and the pairs that were done | `cubing`, `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, and `timing.ts` in `training` |
+| `src/solves/` | The logic of timed solves: scrambles, following one, timing, and the pairs that were done | `cubing`, `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, `types.ts` in `storage`, and `timing.ts` in `training` |
 | `src/ui/` | React screens, one folder per area, with their own styles | `react`, `react-dom`, `cubing`, `cube`, `src/checks.ts`, the contracts below, `hold.ts` and `view.ts` in `algs`, and `storage/types.ts` for the algorithm screens |
 | `src/app/` | The controller and `App.tsx`, which join the others together | everything above |
 | `src/mollerz/` | The Mollerz memberships page: its data, code and styles | nothing |
@@ -39,16 +39,17 @@ Read the comments in these files before building against them. Changing one affe
 | `src/app/libraryTypes.ts` | `LibraryState`, `LibraryActions` and `LibraryController`: the same for the algorithm screens |
 | `src/app/practiceTypes.ts` | `PracticeState`, `PracticeActions` and `PracticeController`: the same for the practice screens |
 | `src/app/addingTypes.ts` | `AddingState`, `AddingActions` and `AddingController`: the same for adding an algorithm |
+| `src/app/solvingTypes.ts` | `SolvingState`, `SolvingActions` and `SolvingController`: the same for timed solves |
 
 ## The app and its pages
 
 `App.tsx` owns what the pages share, in `src/app/shared.ts`: one controller with its cube, and one open database. Each is made when a page first needs it, and closed with the app. `src/app/page.ts` is the contract for a page.
 
-- The home page is `TimerPage.tsx`, with the tabs Solve and Alg training, and the menu. `OPENS_WITH` there decides which tab the app opens with. Its parts are in `src/ui/timer/`.
-- `#practice`, `#menu` and `#cube` are the home page too: alg training with something open, the menu, and the connection. Opening one is not leaving the page, so a round goes on. They are addresses only so that back closes them, and not the app. `isTimer` in `pages.ts` knows them.
-- Space and a tap on the middle are `usePress` in `src/ui/timer/press.tsx`. It takes what they do now, or null. Put `data-press` on the middle.
+- The home page is `TimerPage.tsx`, with the tabs Solve and Alg training, and the menu. The last tab is remembered in this browser: `remembered.ts`. Its parts are in `src/ui/timer/`.
+- `#practice`, `#solve`, `#menu` and `#cube` are the home page too: alg training with something open, a running solve, the menu, and the connection. Opening one is not leaving the page, so a round goes on. They are addresses only so that back closes them, and not the app. `isTimer` in `pages.ts` knows them.
+- Space and a tap on the middle are `usePress` in `src/ui/timer/press.tsx`. It takes what they do now, or null. Put `data-press` on the middle. A drag there, such as turning the cube, does nothing.
 - `src/look.css` has the colours and sizes of every page. Use its variables, not new colours.
-- `src/app/pages.ts` decides which page is shown: home, `#lab`, `#algorithms`, `#add`, or one of the three above. Home is always the history entry before a page, also for a bookmark or an address typed while the app is open, so that the back gesture leads there and can be stopped. Do not call `history` anywhere else.
+- `src/app/pages.ts` decides which page is shown: home, `#lab`, `#algorithms`, `#add`, or one of the four above. Home is always the history entry before a page, also for a bookmark or an address typed while the app is open, so that the back gesture leads there and can be stopped. Do not call `history` anywhere else.
 - To go from one page to another, use `goTo`. It replaces the page's history entry, so back still leads home. It can put a detail in the address, such as `#add/UFR-UBL-FDR` or `#practice/UFR-UBL-FDR`.
 - To ask before a page is left, or to close what is open first, give `beforeLeave` a check. It gets the page that he goes to. The app closes the address prompt by itself.
 - `NeedsCube` and `NeedsDatabase` give a page its parts, or say why it cannot have them. If the browser closes the database, `NeedsDatabase` replaces the page with a request to reload. The Lab does not use it, because it must work without saved data.
@@ -69,6 +70,7 @@ A cube's state and turns are by colour, whatever way it is held. Only the screen
 - `src/algs/view.ts` works out the stickers and the names of turns for a hold. Use it last, for showing. What it gives must never reach the tracker, a recording or saved data.
 - In the code and in JSON files the solving orientation is called `hold`. Every text for the user, and the CSV export, says "solving orientation" or "orientation".
 - The hold is the setting `hold`, for the whole app. A page that needs the database reads it there. The Lab takes `Shared.hold` (`src/app/hold.ts`), which also works without a database: then it gives the default and a `problem` to show. It gives no hold until the saved one is read, so that nothing is drawn in a wrong one.
+- `LiveCube` is the cube of the home page. It never follows the gyro. How far it was dragged is in `localStorage` too, and is only for its `CubeMotion`.
 - Which picture was chosen, and whether it follows the gyro, is in `localStorage` (`look.ts`), because it is about this browser.
 - The sticker colours are in `src/ui/cube/cube.css` as `--sticker-U` and so on, one set for the whole app. They are matched to a GAN stickerless cube. `tests/cube-picture.test.tsx` has the least difference that they must keep, also for red-green colour blindness.
 
@@ -201,7 +203,7 @@ What the screens take care of. Keep it so:
 - `check.ts` limits an attempt or algorithm to `MAX_TURNS` turns and a time to a year, and `transfer.ts` limits a file to `MAX_FILE_LENGTH`. The trainer must end an attempt before it passes the first limit, or it cannot be saved.
 - Turns are saved by colour, as the cube reports them. Algorithms from the cube carry their hold, and attempts use the hold in their session's settings.
 - A unique index allows one main algorithm per case, so a mistake or a second tab cannot save another.
-- To change the schema, add a step to `STEPS` in `database.ts`, and never edit a released one. If the records change, also raise the version in `transfer.ts`, which is separate, and keep reading older files. Both are still version 1, because nothing has been released.
+- To change the schema, add a step to `STEPS` in `database.ts`, and never edit a released one. If the records change, also raise the version in `transfer.ts`, which is separate, and keep reading older files. Version 2 of both added the solves.
 - Open the database once with `openDatabase({ onClosed })`. When another tab upgrades it, this one is closed and must ask for a reload.
 - To import a sheet: `checkSheet`, `previewSheet`, let the user look, then `saveSheet`. To import a file: `readTrainingFile`, `previewImport` to say what will happen, then `importTraining`.
 - Both exports return `problems`: show them. A JSON file leaves out damaged records, and attempts whose session is damaged. The CSV still has those attempts, and its `damage` column says what is wrong.
@@ -265,13 +267,14 @@ What the screens take care of. Keep it so:
 
 ## Timed solves
 
-`src/solves/` is logic only. The files say how to use them.
+`src/solves/` is logic only. The files say how to use them. `src/app/solving/` joins it to the cube and the database, and `SolveScreens.tsx` in `src/ui/timer/` renders its state.
 
-- `scramble.ts` picks a random target and gets a scramble to it from the cube's present state. The solver of `cubing` is loaded by the first `makeScramble`, and runs in a worker. Keep it out of the first load: never import `cubing/search` anywhere else. It needs `modulePreload` as it is in `vite.config.ts`, or it fails in the built app only: the tests do not show that.
+- `scramble.ts` picks a random target and gets a scramble to it from the cube's present state. The solver of `cubing` is loaded by the first `makeScramble`, and runs in a worker. Keep it out of the first load: never import `cubing/search` anywhere else. It needs `modulePreload` and the `cubing` group as they are in `vite.config.ts`: its worker must load nothing of the app. Otherwise it fails in the built app only, which the tests do not show, so try a scramble in a browser after changing either. It first asks for `search-worker-entry.js`, which is not there: that 404 is expected.
 - `solve.ts` is the state machine of one solve. When its `scrambleFrom` becomes another state, make a scramble from there and pass it in. Turns before the memo go back to scrambling.
 - The memo is timed by the host's clock, because only that knows when it started. The solve is timed by the cube's.
 - `pairs.ts` works out the pairs afterwards, from a start state and turns with times, so also from a saved solve. A pair is not always the first 3-cycle that the turns pass through: its top says why.
 - Turns are by colour. Show them with `src/algs/view.ts`.
+- A solve is saved once the cube has confirmed its last turns, also if he is scrambling again or has left the page by then. If it never does, or turns were lost, it is saved as "lost-track", without turns.
 
 ## Dependencies
 

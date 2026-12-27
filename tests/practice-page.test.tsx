@@ -5,6 +5,7 @@ import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "../src/app/App";
+import { TAB_KEY } from "../src/app/TimerPage";
 import { madeUpAlgorithms } from "../src/app/library/preview/madeUp";
 import { CHOICE_KEY } from "../src/app/practice/remember";
 import type { EndView } from "../src/app/practiceTypes";
@@ -369,9 +370,9 @@ describe("in the app", () => {
   });
 
   test("from home to a saved attempt, then back ends the drill, and back again leads home", async () => {
+    localStorage.setItem(TAB_KEY, "algs");
     render(<StrictMode><App /></StrictMode>);
-    await pass(100);
-    await pass(200);
+    await pass(300);
     tap("Connect and start: 12 pairs");
     await pass(100);
     fireEvent.change(screen.getByRole("textbox", { name: "MAC address" }), { target: { value: FAKE_MAC } });

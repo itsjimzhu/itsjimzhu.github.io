@@ -112,7 +112,7 @@ describe("a solve", () => {
     p.act({ type: "start-memo", nowMs: p.clock.now() });
     p.clock.advance(5000);
     turns.slice(0, 12).forEach(({ turn }) => p.turn(turn));
-    p.act({ type: "give-up" });
+    p.act({ type: "give-up", nowMs: p.clock.now() });
     expect(p.solve).toMatchObject({ phase: "given-up", result: { outcome: "given-up", memoMs: 5100 } });
     expect(p.solve.result!.moves).toHaveLength(12);
   });
@@ -221,7 +221,7 @@ async function person(target: CubeState, start: CubeState) {
   let solve: Solve = createSolve({ cube, kind: "full", target, tracking });
   device.subscribe((event) => {
     tracking = track(tracking, event);
-    solve = step(solve, { type: "cube", nowMs: clock.now(), event, tracking });
+    solve = step(solve, { type: "cube", nowMs: clock.now(), tracking });
   });
   const p = {
     clock,

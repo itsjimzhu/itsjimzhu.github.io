@@ -69,6 +69,7 @@ function useCube() {
 test("the first visit: practice with the built-in algorithms, then the Lab with the 3D cube, on one connection", async () => {
   const { cube, choose } = useCube();
   show();
+  await tap("Alg training");
   await seen("The app put in its 818 built-in algorithms, so you can start at once.");
   noOldWords();
   await tap("All");
