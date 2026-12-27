@@ -94,6 +94,29 @@ describe("from Start to saved", () => {
   });
 });
 
+/** GAN cubes label the state that they send at turn 255 as 0. */
+describe("the cube's fault at turn 255", () => {
+  test.each([["ends exactly there", false], ["begins there, just after connecting", true]])("an algorithm that %s is taken and saved, and so is the next", async (_, begins) => {
+    const kit = await addingKit({ connect: false });
+    const turns = kit.turnsFor(CORNER);
+    kit.actions.connect();
+    kit.device.faultyAt255 = true;
+    kit.device.serial = begins ? 255 : 255 - turns.length;
+    kit.device.succeed();
+    kit.clock.advance(ANSWER_MS);
+    await kit.take(turns);
+    expect(kit.device.serial).toBe(begins ? 255 + turns.length : 255);
+    expect(kit.result).toMatchObject({ pair: { case: CORNER }, turns: { count: turns.length }, canSave: true });
+    await kit.save();
+    await kit.take(kit.turnsFor(EDGE));
+    await kit.save();
+    const saved = await kit.saved();
+    expect(saved).toHaveLength(2);
+    for (const name of [CORNER, EDGE]) expect(saved.find((each) => each.case === name)!.faceTurns).toEqual(kit.turnsFor(name));
+    expect(kit.state().cube.discontinuities).toBe(0);
+  });
+});
+
 describe("the notation", () => {
   test("his own is checked, saved only if it is right, and anything else he taps wins again", async () => {
     const kit = await addingKit();

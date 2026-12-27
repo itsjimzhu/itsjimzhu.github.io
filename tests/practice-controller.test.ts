@@ -265,6 +265,33 @@ describe("drilling", () => {
   });
 });
 
+/** GAN cubes label the state that they send at turn 255 as 0. */
+describe("the cube's fault at turn 255", () => {
+  test.each([["ends exactly there", 0], ["begins there, just after connecting", 1]])("an attempt that %s is confirmed and saved, and so is the next", async (_, begins) => {
+    const [name] = CORNERS;
+    const kit = await practiceKit({ cases: [name], connect: false });
+    const turns = kit.turnsFor(name);
+    kit.actions.connect();
+    kit.device.faultyAt255 = true;
+    kit.device.serial = begins ? 255 : 255 - turns.length;
+    await kit.connected();
+    kit.sendStates();
+    kit.practice.actions.setSize(null);
+    kit.practice.actions.start();
+    await kit.pass(20);
+    await kit.right();
+    expect(kit.device.serial).toBe(begins ? 255 + turns.length : 255);
+    // The cube is still at 255, and has sent its state several times.
+    await kit.pass(3000);
+    expect(await outcomes(kit)).toEqual(["correct"]);
+    await kit.right();
+    await kit.pass(1500);
+    expect(await outcomes(kit)).toEqual(["correct", "correct"]);
+    expect((await kit.saved()).attempts.map(({ moves }) => moves)).toEqual([turns, turns]);
+    expect(kit.state().cube).toMatchObject({ sync: "synced", discontinuities: 0 });
+  });
+});
+
 /** The owner's cube sends its state about once a second without being asked, so one can come at any moment. */
 describe("a state that nobody asked for", () => {
   /** Ready to do the pair that is asked, with a cube that answers nothing by itself. */

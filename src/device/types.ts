@@ -121,6 +121,7 @@ export interface FaceletsEvent extends EventBase {
   /**
    * The state includes every move up to this serial. The snapshot can arrive before
    * some of those moves, or late, after moves with a higher serial.
+   * GAN cubes have a fault: for the state after move 255 they give 0. Pass that on too.
    */
   deviceSerial: number | null;
 }

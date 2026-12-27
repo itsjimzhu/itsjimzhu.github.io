@@ -49,6 +49,22 @@ test("a turn is reported with its serial and the time that was passed in", async
   ]);
 });
 
+test("it can imitate the fault of GAN cubes: a snapshot sent at turn 255 says 0", async () => {
+  for (const faultyAt255 of [true, false]) {
+    const { device, events } = setUp({ faultyAt255 });
+    await device.connect();
+    for (let i = 0; i < 257; i++) {
+      device.turn("R");
+      if (i >= 253) await device.send("requestFacelets");
+    }
+    const serials = (type: DeviceEvent["type"]) => events.filter((event) => event.type === type).map((event) => "deviceSerial" in event && event.deviceSerial);
+    expect(serials("facelets")).toEqual([254, faultyAt255 ? 0 : 255, 0, 1]);
+    expect(serials("move").slice(-4)).toEqual([254, 255, 0, 1]);
+    const end = events.reduce(track, startTracking(cube));
+    expect(end).toMatchObject({ status: "synced", serial: 1, snapshotMatched: true, discontinuities: 0 });
+  }
+});
+
 test("a snapshot arrives when asked, from solved or from given facelets", async () => {
   const { device, events } = setUp();
   expect(await device.send("requestFacelets")).toEqual({ status: "not-connected" });

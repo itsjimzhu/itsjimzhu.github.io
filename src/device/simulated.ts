@@ -36,6 +36,8 @@ export interface SimulatedCubeOptions {
    * `sample` gets the time since connecting. By default the cube turns slowly.
    */
   gyro?: { intervalMs: number; sample?: (elapsedMs: number) => GyroSample };
+  /** Imitates a fault of GAN cubes: a snapshot sent while the turn counter is at 255 says 0. */
+  faultyAt255?: boolean;
 }
 
 type Details<E> = E extends DeviceEvent ? Omit<E, "seq" | "hostReceivedMs"> : never;
@@ -139,7 +141,7 @@ export class SimulatedCube implements SimulatedCubeDevice {
           deviceMs: null,
           facelets: toFacelets(this.#state),
           source: "device",
-          deviceSerial: this.#serial,
+          deviceSerial: this.#options.faultyAt255 && this.#serial === 255 ? 0 : this.#serial,
         });
         break;
       case "requestBattery":
