@@ -20,6 +20,13 @@ Main use case: continuous 3-style practice. Show a letter pair, detect from the
 cube's state whether the right 3-cycle was done, then show the next pair without
 solving the cube. (Handover)
 
+## Current phase: MVP
+
+- The project stays in MVP mode until all the features the owner wants are delivered. Rare bugs and edge cases, such as a wrong date on the phone, are fixed after that. (Confirmed)
+- Until then, prefer efficient, minimal code that works 99% of the time over handling every edge case. (Confirmed)
+- Still fixed at once: anything that breaks normal use, loses or corrupts saved data, or makes private data public. (Default)
+- Rare problems that are found go on a list for later, not into the current task. (Default)
+
 ## Requirements
 
 ### Platform
@@ -29,6 +36,7 @@ solving the cube. (Handover)
 - Runs entirely in the browser, with no backend or accounts. (Handover)
 
 ### Interface
+- Having to reset the cube after a disconnect is fine. It needs no special handling. (Confirmed)
 - Usable one-handed in portrait, with prompts readable at a glance. (Handover)
 - Colourblind-friendly: prefer blue/orange, and never rely on red versus green alone. Pair colour with text or icons. (Handover)
 - The live cube is a 3D render. (Confirmed)
@@ -175,3 +183,4 @@ solving the cube. (Handover)
 - 2026-12-27: Default added for the 3D cube: a drag ends when it starts to follow a gyro. The sentence on where the colours come from is corrected.
 - 2026-12-27: Spaced review requested. Defaults added for today's list, grades, sorting and the weakest pairs. The screens for them do not exist yet.
 - 2026-12-27: Spaced review: importing a sheet again, a wrong solving orientation, an accidental "Don't know" and a wrong date no longer cost progress. The limit for new pairs is for the day.
+- 2026-12-27: Confirmed: MVP mode until all wanted features are delivered, with minimal code, and rare edge cases later. Also confirmed: having to reset the cube after a disconnect is fine.
