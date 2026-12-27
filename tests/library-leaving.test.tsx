@@ -148,7 +148,7 @@ test("settings: back closes the editor, and asks first about typed letters", asy
   await back();
   expect(question()).not.toBeNull();
   await tap("Yes, lose it");
-  await screen.findByText("A to X, by face: U F R B L D");
+  await screen.findByRole("group", { name: "Letters" });
   await back();
   await home();
 });
