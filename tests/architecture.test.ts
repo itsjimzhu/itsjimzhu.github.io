@@ -17,7 +17,7 @@ const allowed: Record<string, string[]> = {
   training: ["device/types", "device/tracker", "storage/types", "storage/cases", "storage/trainer", "algs", "cube"],
   storage: ["algs", "cube"],
   learn: ["device/types", "device/tracker", "training/timing", "algs", "cube"],
-  ui: ["app/types", "app/holdTypes", "app/libraryTypes", "app/practiceTypes", "capture/types", "device/types", "storage/types", "algs/hold", "algs/view", "cube", "checks", "react", "react-dom", "cubing"],
+  ui: ["app/types", "app/holdTypes", "app/libraryTypes", "app/practiceTypes", "app/addingTypes", "capture/types", "device/types", "storage/types", "algs/hold", "algs/view", "cube", "checks", "react", "react-dom", "cubing"],
   mollerz: [],
   app: ["ui", "capture", "learn", "training", "device", "storage", "algs", "cube", "checks", "react", "react-dom", "cubing"],
 };

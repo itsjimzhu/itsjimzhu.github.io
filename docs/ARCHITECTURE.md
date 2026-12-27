@@ -36,12 +36,14 @@ Read the comments in these files before building against them. Changing one affe
 | `src/app/holdTypes.ts` | `HoldState` and `HoldController`: how the cube is held, for a page that shows it |
 | `src/app/libraryTypes.ts` | `LibraryState`, `LibraryActions` and `LibraryController`: the same for the algorithm screens |
 | `src/app/practiceTypes.ts` | `PracticeState`, `PracticeActions` and `PracticeController`: the same for the practice screens |
+| `src/app/addingTypes.ts` | `AddingState`, `AddingActions` and `AddingController`: the same for adding an algorithm |
 
 ## The app and its pages
 
 `App.tsx` owns what the pages share, in `src/app/shared.ts`: one controller with its cube, and one open database. Each is made when a page first needs it, and closed with the app. `src/app/page.ts` is the contract for a page.
 
 - `src/app/pages.ts` decides which page is shown: home, `#lab`, `#practice`, `#algorithms` or `#add`. Home is always the history entry before a page, also for a bookmark or an address typed while the app is open, so that the back gesture leads there and can be stopped. Do not call `history` anywhere else.
+- To go from one page to another, use `goTo`. It replaces the page's history entry, so back still leads home. It can put a detail in the address, such as `#add/UFR-UBL-FDR`.
 - To ask before a page is left, or to close what is open first, give `beforeLeave` a check. The app closes the address prompt by itself.
 - `NeedsCube` and `NeedsDatabase` give a page its parts, or say why it cannot have them. If the browser closes the database, `NeedsDatabase` replaces the page with a request to reload. The Lab does not use it, because it must work without saved data.
 - When a page is left, `leavePage()` on the controller keeps a connected Bluetooth cube and drops the rest: a recording, a replay, the simulated cube, an attempt to connect, and a forgotten pause of the checks. So a replay or simulated cube never reaches another page, and a recording is never open outside the Lab.
@@ -176,6 +178,17 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 - The turns are saved as the cube reported them, even if some cancel out. `cancelling` counts those.
 - "The same turns" ignores the order of a slice's two halves, the direction of a half turn, and turns that cancel out.
 - The hold is given with "start" or "again", and the take keeps it. Neither the cube nor this code can tell if that is wrong.
+
+`AddPage` in `src/app/adding/` joins that to the cube and the database, and the screens in `src/ui/adding/` only render its state.
+
+- Everything that reaches `taking.ts` goes through `#input` in `controller.ts`. That is also where the regular checks go on again when an attempt ends, whatever ended it. Keep it the only way in.
+- It calls `pauseChecks` twice: one pause sends its requests, and the other hears when any request is really sent, because a pause is not told of its own.
+- A finished result is kept apart from `taking.ts`, so losing or replacing the cube does not lose it. Before it is lost, he is asked, also on a reload.
+- Start also connects. The attempt begins by itself once the cube's state is known.
+- Right before saving, the pair's algorithms are read again. If another tab changed them, nothing is saved until he has seen that.
+- Turns are shown by place, for the hold, and called what the cube reported. They are saved by colour.
+- "Practise" makes the pair the hand-picked choice of the practice page, in place of the pairs picked before.
+- Done stays where it is in every phase. It is where Start was, so a quick second tap is dropped by the double-tap guard.
 
 ## Dependencies
 

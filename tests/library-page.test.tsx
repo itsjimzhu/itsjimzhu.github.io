@@ -55,7 +55,7 @@ const add = (text: string, name = AB) => addAlgorithm(db, cube, typed(name, text
 const upgradeInAnotherTab = () => open("one", { steps: [...STEPS, () => {}] });
 
 async function show(leave = () => {}) {
-  render(<StrictMode><LibraryPage db={db} leave={leave} leaveAnyway={leave} beforeLeave={() => () => {}} /></StrictMode>);
+  render(<StrictMode><LibraryPage db={db} leave={leave} leaveAnyway={leave} goTo={leave} beforeLeave={() => () => {}} /></StrictMode>);
   await screen.findByRole("navigation", { name: "Sections" });
   await waitFor(() => expect(rows().length).toBe(378));
 }
@@ -249,7 +249,7 @@ describe("the page", () => {
     vi.spyOn(IDBObjectStore.prototype, "getAll").mockImplementation(() => {
       throw new Error("made up");
     });
-    render(<LibraryPage db={db} leave={() => {}} leaveAnyway={() => {}} beforeLeave={() => () => {}} />);
+    render(<LibraryPage db={db} leave={() => {}} leaveAnyway={() => {}} goTo={() => {}} beforeLeave={() => () => {}} />);
     await seen(/could not be read/);
     expect(button("Reload the page")).toBeTruthy();
   });

@@ -1,6 +1,7 @@
 /**
  * Which page is shown, and the way in and out. The address says which: nothing for the home
- * page, and #lab, #practice, #algorithms or #add.
+ * page, and #lab, #practice, #algorithms or #add. A page can have a detail after a slash, such
+ * as the pair to add in #add/UFR-UBL-FDR. The page reads it once, when it opens.
  *
  * The home page is always the history entry before a page, so that Android's back gesture
  * leads there and can be stopped. Every entry is numbered in `history.state`, so that a
@@ -20,7 +21,9 @@ export interface Pages extends PageExit {
   arrivedHomeAt(): number;
 }
 
-const pageHere = (): PageName => PAGES.find((name) => location.hash === `#${name}`) ?? "home";
+const pageHere = (): PageName => PAGES.find((name) => location.hash.split("/")[0] === `#${name}`) ?? "home";
+/** What the address has after the page's name, or null. Anyone can type it, so check it. */
+export const detailHere = (): string | null => location.hash.split("/")[1] ?? null;
 const numberHere = (): number | null => (history.state as { at?: number } | null)?.at ?? null;
 
 /** Numbers an entry that the browser made, and puts the home page before it if needed. */
@@ -88,6 +91,13 @@ export function usePages(closeFirst: () => boolean): Pages {
         if (!leaving.current && mayLeave()) goHome();
       },
       leaveAnyway: goHome,
+      goTo(name: PageName, detail?: string) {
+        if (leaving.current || here.current.page === "home") return;
+        // The home page stays the entry before it.
+        const { at } = here.current;
+        history.replaceState({ at }, "", detail === undefined ? `#${name}` : `#${name}/${detail}`);
+        show(at);
+      },
       beforeLeave(check: () => boolean) {
         const entry = { check };
         checks.current.add(entry);

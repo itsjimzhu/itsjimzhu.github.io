@@ -15,20 +15,26 @@ import "./library.css";
 const TABS = { algorithms: "Algorithms", sheet: "Import", settings: "Settings", backup: "Backup" } as const;
 export type Tab = keyof typeof TABS;
 
+interface LibraryScreensProps extends LibraryExit {
+  library: LibraryController;
+  /** Goes to the page for adding one by doing it, for this case or for any. */
+  addOnCube: (name: string | null) => void;
+}
+
 /**
  * Algorithms, sheet import, settings and backups. It fills the height of the screen, so
  * give it the whole page. What is tapped often is at the bottom, within reach of a thumb.
  */
-export function LibraryScreens({ library, leaveAnyway, beforeLeave }: { library: LibraryController } & LibraryExit) {
+export function LibraryScreens({ library, leaveAnyway, beforeLeave, addOnCube }: LibraryScreensProps) {
   const { status } = useLibrary(library);
   return (
     <LeavingProvider leaveAnyway={leaveAnyway} beforeLeave={beforeLeave} active={status !== "closed"}>
-      <Sections library={library} />
+      <Sections library={library} addOnCube={addOnCube} />
     </LeavingProvider>
   );
 }
 
-function Sections({ library }: { library: LibraryController }) {
+function Sections({ library, addOnCube }: Pick<LibraryScreensProps, "library" | "addOnCube">) {
   const goHome = useGoHome();
   const [tab, setTab] = useState<Tab>("algorithms");
   const [kind, setKind] = useState<PieceKind>("corner");
@@ -85,7 +91,7 @@ function Sections({ library }: { library: LibraryController }) {
         )}
         {(status === "ready" || status === "closed") && (
           <>
-            <Browse library={library} hidden={tab !== "algorithms"} kind={kind} onKind={setKind} onGo={go} bar={bar} tabs={dock} />
+            <Browse library={library} hidden={tab !== "algorithms"} kind={kind} onKind={setKind} onGo={go} bar={bar} tabs={dock} addOnCube={addOnCube} />
             {tab === "sheet" && (
               <ImportScreen
                 library={library}

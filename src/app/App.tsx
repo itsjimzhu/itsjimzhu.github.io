@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
-import { CubeConnection } from "../ui/lab/CubeConnection";
 import { DOUBLE_TAP_MS } from "../ui/lab/taps";
 import { DeploymentCheck } from "../ui/DeploymentCheck";
-import { ComingPage } from "./ComingPage";
+import { AddPage } from "./adding/AddPage";
 import { HomeCube } from "./HomeCube";
 import { LabPage } from "./LabPage";
 import { LibraryPage } from "./library/LibraryPage";
@@ -22,8 +21,8 @@ export function App() {
     return false;
   }, [shared]);
   const pages = usePages(closePrompt);
-  const { page, leave, leaveAnyway, beforeLeave } = pages;
-  const exit = { leave, leaveAnyway, beforeLeave };
+  const { page, leave, leaveAnyway, goTo, beforeLeave } = pages;
+  const exit = { leave, leaveAnyway, goTo, beforeLeave };
 
   useEffect(() => {
     shared.setCubeUsed(page === "lab" || page === "practice" || page === "add");
@@ -60,14 +59,9 @@ export function App() {
       const title = "Add an algorithm";
       return (
         <NeedsDatabase key={page} shared={shared} title={title} leave={leave}>
-          {(_db) => (
+          {(db) => (
             <NeedsCube shared={shared} title={title} leave={leave}>
-              {/* The real pages take `PageProps`: {...cube} {...exit} db={db} */}
-              {({ lab }) => (
-                <ComingPage title={title} leave={leave}>
-                  <CubeConnection lab={lab} />
-                </ComingPage>
-              )}
+              {(cube) => <AddPage db={db} {...cube} {...exit} />}
             </NeedsCube>
           )}
         </NeedsDatabase>
@@ -106,6 +100,12 @@ function Home({ pages, shared }: { pages: Pages; shared: Shared }) {
         </a>
       </p>
       <p>Do letter pairs on your cube, one after another.</p>
+      <p>
+        <a className="big-link" href="#add" onClick={open("add")}>
+          Add an algorithm
+        </a>
+      </p>
+      <p>Do one on your cube. The app sees which pair it is, and you save it.</p>
       <p>
         <a className="big-link" href="#algorithms" onClick={open("algorithms")}>
           Algorithms
