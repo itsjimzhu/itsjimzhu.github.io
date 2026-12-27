@@ -31,7 +31,7 @@ export function NeedsCube({ shared, title, leave, children }: NeedsProps<CubePar
 }
 
 export function NeedsDatabase({ shared, title, leave, children }: NeedsProps<IDBDatabase>) {
-  const { db, storageProblem } = useSyncExternalStore(shared.subscribe, shared.getState);
+  const { db, storageProblem, storageSlow } = useSyncExternalStore(shared.subscribe, shared.getState);
   useEffect(() => shared.needDatabase(), [shared]);
   if (db) return children(db);
   // Trying again cannot help with these.
@@ -42,6 +42,14 @@ export function NeedsDatabase({ shared, title, leave, children }: NeedsProps<IDB
       {/* Both stay in the page, because screen readers can miss one that comes with its text. */}
       <p role="status">{storageProblem ? "" : "Opening your saved data…"}</p>
       <div role="alert">
+        {storageSlow && (
+          <>
+            <p>
+              Your saved data is probably still open in another tab. Close the app's other tabs, also those in the background. This page then goes on by itself.
+            </p>
+            <p>If that does not help, close the browser completely and open it again. Do not clear the site's data: that deletes your history.</p>
+          </>
+        )}
         {storageProblem && (
           <>
             <p>! {storageProblem.message}</p>
@@ -52,7 +60,7 @@ export function NeedsDatabase({ shared, title, leave, children }: NeedsProps<IDB
       </div>
       {storageProblem && (
         <p>
-          <button type="button" onClick={reload ? () => location.reload() : shared.needDatabase}>
+          <button type="button" onClick={reload ? () => location.reload() : shared.retryDatabase}>
             {reload ? "Reload the page" : "Try again"}
           </button>
         </p>

@@ -19,9 +19,14 @@ export interface SharedState {
    * newer version of the app in another tab, so only a reload helps.
    */
   storageProblem: StorageError | null;
+  /** Opening takes long, most likely because another tab has the saved data open. It goes on. */
+  storageSlow: boolean;
 }
 
-const NOTHING: SharedState = { cube: null, cubeFailed: false, db: null, storageProblem: null };
+const NOTHING: SharedState = { cube: null, cubeFailed: false, db: null, storageProblem: null, storageSlow: false };
+
+/** After this long he is told what to do. */
+export const STORAGE_SLOW_MS = 4000;
 
 export class Shared {
   #state = NOTHING;
@@ -31,6 +36,9 @@ export class Shared {
   /** Set while loading. `close` clears them, and what arrives after that is dropped. */
   #loadingCube: object | null = null;
   #openingDatabase: object | null = null;
+  #slowTimer: ReturnType<typeof setTimeout> | undefined;
+  /** During a round or a solve the database is never let go. */
+  inRound = false;
 
   readonly hold = new SharedHold(this);
 
@@ -62,29 +70,67 @@ export class Shared {
     );
   };
 
-  /** The same for the database. Once it was closed under the app, it stays closed. */
+  /** The same for the database, but a problem stays on the screen until he tries again himself. */
   needDatabase = (): void => {
-    if (this.#state.db || this.#openingDatabase || this.#state.storageProblem?.code === "closed") return;
+    if (this.#state.db || this.#openingDatabase || this.#state.storageProblem) return;
     const opening = (this.#openingDatabase = {});
     let current: IDBDatabase | null = null;
-    this.#set({ storageProblem: null });
+    this.#slowTimer = setTimeout(() => this.#set({ storageSlow: true }), STORAGE_SLOW_MS);
     const onClosed = () => {
       if (current && current === this.#state.db) this.#set({ db: null, storageProblem: new StorageError("closed") });
     };
     openDatabase({ onClosed }).then(
       (db) => {
         if (opening !== this.#openingDatabase) return db.close();
-        this.#openingDatabase = null;
+        this.#endOpening();
         current = db;
         this.#set({ db });
       },
       (error: unknown) => {
         if (opening !== this.#openingDatabase) return;
-        this.#openingDatabase = null;
+        this.#endOpening();
         this.#set({ storageProblem: error instanceof StorageError ? error : new StorageError("unavailable", error) });
       },
     );
   };
+
+  retryDatabase = (): void => {
+    this.#set({ storageProblem: null });
+    this.needDatabase();
+  };
+
+  #endOpening(): void {
+    clearTimeout(this.#slowTimer);
+    this.#openingDatabase = null;
+    this.#set({ storageSlow: false });
+  }
+
+  /**
+   * A tab in the background that the browser freezes cannot answer another tab that wants to
+   * update the database, and that one would wait for ever. So let go before, and open it again
+   * when the tab is used. Pages start afresh then, so not if something would be lost.
+   */
+  followFreezing(): () => void {
+    let letGo = false;
+    const freeze = () => {
+      const { db } = this.#state;
+      // Whoever has something unsaved objects to this event, as when the tab is closed.
+      if (!db || this.inRound || !window.dispatchEvent(new Event("beforeunload", { cancelable: true }))) return;
+      letGo = true;
+      db.close();
+      this.#set({ db: null });
+    };
+    const resume = () => {
+      if (letGo) this.needDatabase();
+      letGo = false;
+    };
+    document.addEventListener("freeze", freeze);
+    document.addEventListener("resume", resume);
+    return () => {
+      document.removeEventListener("freeze", freeze);
+      document.removeEventListener("resume", resume);
+    };
+  }
 
   /** Whether the page on the screen uses the cube. Only then is the screen kept awake. */
   setCubeUsed(used: boolean): void {
@@ -101,6 +147,7 @@ export class Shared {
   close(): void {
     this.#open?.close();
     this.#state.db?.close();
+    clearTimeout(this.#slowTimer);
     this.#open = this.#loadingCube = this.#openingDatabase = null;
     this.#set(NOTHING);
   }

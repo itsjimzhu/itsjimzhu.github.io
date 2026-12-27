@@ -206,7 +206,7 @@ What the screens take care of. Keep it so:
 - Turns are saved by colour, as the cube reports them. Algorithms from the cube carry their hold, and attempts use the hold in their session's settings.
 - A unique index allows one main algorithm per case, so a mistake or a second tab cannot save another.
 - To change the schema, add a step to `STEPS` in `database.ts`, and never edit a released one. If the records change, also raise the version in `transfer.ts`, which is separate, and keep reading older files. Version 2 of both added the solves.
-- Open the database once with `openDatabase({ onClosed })`. When another tab upgrades it, this one is closed and must ask for a reload.
+- Open the database once with `openDatabase({ onClosed })`. When another tab upgrades it, this one is closed and must ask for a reload. A tab that the browser has frozen cannot answer, and the other then waits without any event: `Shared` says what to do after `STORAGE_SLOW_MS`, and lets go of the database before its own tab is frozen, unless a round or a solve runs or something objects to `beforeunload`.
 - To import a sheet: `checkSheet`, `previewSheet`, let the user look, then `saveSheet`. To import a file: `readTrainingFile`, `previewImport` to say what will happen, then `importTraining`.
 - Both exports return `problems`: show them. A JSON file leaves out damaged records, and attempts whose session is damaged. The CSV still has those attempts, and its `damage` column says what is wrong.
 - The checks say where in a file a problem is. `src/app/library/problems.ts` puts that in the user's words: use it before showing one.
