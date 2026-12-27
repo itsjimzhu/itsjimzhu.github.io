@@ -28,7 +28,8 @@
 .cube-picture [data-colour="B"] { background: var(--sticker-B); }
 
 /*
- * The cube in 3D. 1em is the width of a piece, so everything grows with the room there is.
+ * The cube in 3D. 1em is the width of a piece, so everything grows with the room there is: the
+ * width of its place, and the height of the part that scrolls, or else of the screen.
  * Cube3D.tsx turns the cube and its sides.
  */
 .cube-3d { container-type: inline-size; }
@@ -36,7 +37,7 @@
   display: grid;
   place-items: center;
   height: 5.2em;
-  font-size: min(17.6cqi, 12vh, 74px);
+  font-size: clamp(34px, min(17.6cqi, 12cqb), 74px);
   perspective: 16em;
   overflow: hidden;
   touch-action: none;

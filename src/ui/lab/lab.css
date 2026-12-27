@@ -98,7 +98,8 @@ body:has(.lab) { margin: 0; }
   flex-direction: column;
   gap: 0.75rem;
   min-width: 0;
-  container-type: inline-size;
+  /* Its height comes from the screen, never from what is in it. */
+  container-type: size;
   padding: 0.75rem 1rem;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -112,8 +113,11 @@ body:has(.lab) { margin: 0; }
 .lab-picture figcaption > span { display: block; font-weight: 400; }
 .lab-picture[data-trusted="false"] :is(.cube-picture, .cube-3d) { padding: 4px; border: 3px dashed var(--orange); }
 .lab-picture[data-trusted="false"] :is(.cube-picture, .cube-3d)[data-blank="true"] { border-color: var(--line); }
-/* The buttons of the picture stay at the bottom of the panel, where the thumb is, also while it scrolls. */
-.lab-look { order: 1; position: sticky; z-index: 1; bottom: -0.75rem; display: flex; flex-wrap: wrap; gap: 0.5rem; margin: auto -1rem -0.75rem; padding: 0.5rem 1rem; background: #fff; border-top: 1px solid var(--line); }
+.lab-look { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+/* Where there is room they stay at the bottom of the panel, where the thumb is, also while it scrolls. */
+@container (min-height: 20rem) {
+  .lab-look { order: 1; position: sticky; z-index: 1; bottom: -0.75rem; margin: auto -1rem -0.75rem; padding: 0.5rem 1rem; background: #fff; border-top: 1px solid var(--line); }
+}
 .lab .lab-look > button { flex: 1 1 0; min-width: min-content; padding: 0.1rem 0.4rem; line-height: 1.15; }
 .lab .lab-look > button[aria-pressed="true"] { color: #fff; background: var(--blue); border-color: var(--blue); }
 .lab-look > button[aria-pressed="true"]::before { content: "✓ "; }

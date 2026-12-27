@@ -45,13 +45,18 @@ export function useGyroStatus(lab: LabController): "none" | "on" | "stopped" {
   useEffect(() => {
     let last: GyroEvent | null | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let told: typeof status | null = null;
+    // React may render once more even for the same value.
+    const tell = (now: typeof status) => {
+      if (now !== told) setStatus((told = now));
+    };
     const look = () => {
       const { gyro } = lab.getState();
       if (gyro === last) return;
       last = gyro;
       clearTimeout(timer);
-      setStatus(gyro ? "on" : "none");
-      if (gyro) timer = setTimeout(() => setStatus("stopped"), GYRO_STOPPED_MS);
+      tell(gyro ? "on" : "none");
+      if (gyro) timer = setTimeout(() => tell("stopped"), GYRO_STOPPED_MS);
     };
     look();
     const stop = lab.subscribe(look);
