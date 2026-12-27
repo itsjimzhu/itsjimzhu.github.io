@@ -5,7 +5,7 @@ import { LeavingProvider, useBack, useGoHome, type LibraryExit } from "../librar
 import { Choices, KIND_TEXT, many, Question, Screen, Title } from "../library/parts";
 import { HomeButton } from "../practice/parts";
 import { seconds } from "../practice/words";
-import { Pairs, Unbroken, timeText } from "../timer/SolveScreens";
+import { Pairs, ReviewPoints, timeText } from "../timer/SolveScreens";
 import "../lab/lab.css";
 import "./statistics.css";
 
@@ -227,11 +227,7 @@ function Solve({ row, kind, openSolve, onDelete, onBack }: SolveProps) {
             Memo {timeText(memoMs)}, solve {timeText(solveMs)}
           </p>
           {outcome === "lost-track" && <p>! Some turns did not arrive, so the pairs are not known.</p>}
-          {review && (
-            <p className="timer-review">
-              <Unbroken text={review} />
-            </p>
-          )}
+          {review && <ReviewPoints {...review} />}
           <h3>Scramble</h3>
           <p className="statistics-scramble">{scramble.join(" ")}</p>
           {!fromSolved && <p className="lab-small">The cube was not solved before this scramble, so from a solved cube it leads to something else.</p>}

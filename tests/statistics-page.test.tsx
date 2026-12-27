@@ -87,7 +87,7 @@ test("an old DNF opens with its review", async () => {
   await show();
   tap(/^DNF/);
   const opened = screen.getByRole("region", { name: "Solve" });
-  expect(opened.textContent).toContain("Pair 1 was VT. TV would have solved it.");
+  expect(opened.textContent).toContain("Mistakes:Pair 1: did VT instead of TV");
   const time = ((turns.length - 1) / 10).toFixed(2);
   expect(within(opened).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["Corners", time, "VT", "–", time]);
 });

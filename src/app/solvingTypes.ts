@@ -47,8 +47,8 @@ export interface ResultView {
   memoMs: number | null;
   solveMs: number | null;
   pairs: readonly PairTime[];
-  /** After a DNF: the one change that would have solved it, or what is left. Null if there is nothing to say. */
-  review: string | null;
+  /** After a DNF: the one change that would have solved it, or what is left, in short points. Null if there is nothing to say. */
+  review: { title: string; items: readonly string[] } | null;
 }
 
 export interface SolvingState {

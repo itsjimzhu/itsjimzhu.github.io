@@ -160,7 +160,7 @@ test.each([
   giveUp();
   await waitFor(() => expect(number()).toBe("DNF"));
   expect([...document.querySelectorAll("tbody td:first-child")].map((each) => each.textContent)).toEqual([PAIRS[0][1], "Other"]);
-  expect(words()).toContain(`Pair 2 went wrong. ${PAIRS[1][1]} would have solved it.`);
+  expect(words()).toContain(`Pair 2: should be ${PAIRS[1][1]}`);
   await waitFor(async () => expect(await saved()).toMatchObject([{ outcome: "given-up", moves: { length: algs[0].length + 3 } }]));
   await waitFor(() => expect(location.hash).toBe(""));
 

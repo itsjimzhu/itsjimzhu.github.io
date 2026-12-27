@@ -38,7 +38,13 @@ export interface ReviewedPart extends SolvePart {
 export interface Review {
   parts: ReviewedPart[];
   /** Null if the cube is solved or nothing was done. */
-  sentence: string | null;
+  points: ReviewPoints | null;
+}
+
+/** Such as "Mistakes" with "Pair 4: did IL instead of LI", or "Left on the cube" with "3 corners". */
+export interface ReviewPoints {
+  title: string;
+  items: string[];
 }
 
 const KINDS = ["corner", "edge"] as const;
@@ -60,7 +66,7 @@ export function reviewSolve(cube: KPuzzle, kind: SolveKind, solve: SolveTurns, o
   if (kind === "full") addSections(parts, done.map(({ step, kinds }) => (step?.is === "twist" || step?.is === "flip" ? [] : kinds)));
 
   const [solved, end] = [solvedState(cube), states.at(-1)!];
-  if (turns.length === 0 || statesEqual(end, solved)) return { parts, sentence: null };
+  if (turns.length === 0 || statesEqual(end, solved)) return { parts, points: null };
 
   /** Lower is better, `waste` first. Those with the same `key` say the same. */
   const found: { waste: number; rank: number; key: string; text: string; anywhere?: string }[] = [];
@@ -77,21 +83,21 @@ export function reviewSolve(cube: KPuzzle, kind: SolveKind, solve: SolveTurns, o
     const [from, to] = [done[i].from, done[last].to];
     const { step, name } = i === last ? done[i] : { step: null, name: "" };
     const effect = between(states[from], wanted(to));
-    const it = capital(nameAt(i));
+    const it = step && step.is !== "pair" ? TITLE[step.is] : capital(nameAt(i));
     const rest = sum(before.slice(0, i)) + sum(after.slice(last + 1));
     const waste = rest + wasted(states[from], wanted(to));
     if (kindsOf(effect).length === 0) {
       const text = step && textOf(step, options);
-      found.push({ waste: rest, rank: 2, key: step ? name : it, text: `${it}${text ? `, ${text},` : ""} was one too many.` });
+      found.push({ waste: rest, rank: 2, key: step ? name : it, text: `${it}: ${text ? `${text} was ` : ""}extra` });
       return;
     }
     const need = stepOf(cube, effect, options);
     if (!need || !textOf(need, options)) return;
-    const needText = need.is === step?.is || need.is === "pair" ? textOf(need, options) : `${TITLE[need.is]} ${textOf(need, options)}`;
-    const would = `${needText} would have solved it.`;
-    let text = `${it} was ${step && textOf(step, options)}. ${would}`;
-    if (!step) text = wrongTurn(states, turns, from, to, wanted(to), nameAt(i), options) ?? `${it} went wrong. ${would}`;
-    else if (step.is === need.is && textOf(step, options) === textOf(need, options)) text = `${it}, ${needText}, went the wrong way.`;
+    const needText = need.is === step?.is || need.is === "pair" ? textOf(need, options) : `${need.is} ${textOf(need, options)}`;
+    const did = step && textOf(step, options);
+    let text = `${it}: ${did ? `did ${did} instead of` : "should be"} ${needText}`;
+    if (!step) text = wrongTurn(states, turns, from, to, wanted(to), it, options) ?? text;
+    else if (step.is === need.is && did === needText) text = `${it}: ${needText} went the wrong way`;
     found.push({ waste, rank: step ? distance(step, need) : 1, key: text, text });
   };
   done.forEach(({ step, gapMs }, i) => {
@@ -108,7 +114,7 @@ export function reviewSolve(cube: KPuzzle, kind: SolveKind, solve: SolveTurns, o
     const waste = sum(before.slice(0, i)) + wasted(states[at], wanted(at)) + sum(after.slice(i));
     if (need.is === "twist" || need.is === "flip") {
       // It could have been done at any time, so only as it is seen at the end.
-      if (i === done.length) found.push({ waste, rank: 3, key: text, text: `A ${need.is} was missing: ${text}.` });
+      if (i === done.length) found.push({ waste, rank: 3, key: text, text: `Missed ${need.is} ${text}` });
       continue;
     }
     // Edges and corners do not disturb each other. So it comes after the last step of its own kind, or before the first.
@@ -116,15 +122,15 @@ export function reviewSolve(cube: KPuzzle, kind: SolveKind, solve: SolveTurns, o
     const isFirst = !done.slice(0, i).some((_, j) => touches(j));
     if (isFirst ? i < done.length && !touches(i) : !touches(i - 1)) continue;
     const where = i === 0 ? `before ${nameAt(0)}` : `after ${nameAt(i - 1)}`;
-    const what = `${need.is === "pair" ? "A pair" : "Parity"} was missing`;
-    found.push({ waste, rank: 3, key: text, text: `${what} ${where}: ${text}.`, anywhere: `${what}: ${text}.` });
+    const what = need.is === "pair" ? text : `parity ${text}`;
+    found.push({ waste, rank: 3, key: text, text: `${capital(where)}: missed ${what}`, anywhere: `Missed ${what}` });
   }
   const cost = ({ waste, rank }: (typeof found)[number]) => waste * 10 + rank;
   const best = found.filter((each) => cost(each) === Math.min(...found.map(cost)));
   const isClear = new Set(best.map(({ key }) => key)).size === 1;
-  if (!isClear) return { parts, sentence: leftOf(between(solved, end)) };
+  if (!isClear) return { parts, points: { title: "Left on the cube", items: leftOf(between(solved, end)) } };
   const { text, anywhere } = best.at(-1)!;
-  return { parts, sentence: best.length > 1 && anywhere ? anywhere : text };
+  return { parts, points: { title: "Mistakes", items: [best.length > 1 && anywhere ? anywhere : text] } };
 }
 
 const TITLE = { parity: "Parity", twist: "Twist", flip: "Flip" };
@@ -186,32 +192,31 @@ function wrongTurn(states: CubeState[], turns: readonly QuarterTurn[], from: num
     // After a slice he calls the faces by other names than the cube does.
     const upTo = [...turns.slice(from, at), ...instead, ...turns.slice(next, next + 1)];
     const isSlice = upTo.some((turn, i) => i > 0 && FACES.indexOf(turn[0] as "U") % 3 === FACES.indexOf(upTo[i - 1][0] as "U") % 3 && turn[0] !== upTo[i - 1][0]);
-    found.add(isSlice ? null : `In ${where}, a turn ${text}.`);
+    found.add(isSlice ? null : `${where}: ${text}`);
   };
   const seen = (turn: QuarterTurn) => turnAsHeld(turn, hold);
   for (let i = from; i <= to; i++) {
     for (const turn of FACES.flatMap((face): QuarterTurn[] => [face, `${face}'`])) {
       // One that only takes back the turn beside it is that turn too many.
       const isBack = [turns[i - 1], turns[i]].includes(invertMove(turn) as QuarterTurn);
-      if (!isBack && statesEqual(applyMove(states[i], turn), after[i - from])) add(i, [turn], i, `was missing: ${seen(turn)}`);
+      if (!isBack && statesEqual(applyMove(states[i], turn), after[i - from])) add(i, [turn], i, `missed turn ${seen(turn)}`);
     }
     if (i === to) break;
     const back = invertMove(turns[i]) as QuarterTurn;
-    if (statesEqual(states[i], after[i - from + 1])) add(i, [], i + 1, `was one too many: ${seen(turns[i])}`);
-    if (statesEqual(applyMove(states[i], back), after[i - from + 1])) add(i, [back], i + 1, `went wrong: ${seen(turns[i])} instead of ${seen(back)}`);
+    if (statesEqual(states[i], after[i - from + 1])) add(i, [], i + 1, `extra turn ${seen(turns[i])}`);
+    if (statesEqual(applyMove(states[i], back), after[i - from + 1])) add(i, [back], i + 1, `turned ${seen(turns[i])} instead of ${seen(back)}`);
   }
   return found.size === 1 ? [...found][0] : null;
 }
 
-/** "Left: 3 corners; 2 flipped edges, UF and UB". */
-function leftOf(effect: HeldEffect): string {
-  const left = KINDS.flatMap((kind) => {
+/** "3 corners", "2 flipped edges: UF, UB". */
+function leftOf(effect: HeldEffect): string[] {
+  return KINDS.flatMap((kind) => {
     const { moved, turned } = changesOf(effect, kind);
     const many = (n: number, word: string) => `${n} ${word}${kind}${n === 1 ? "" : "s"}`;
-    const places = turned.length > 4 ? "" : `, ${turned.join(", ").replace(/, (\w+)$/, " and $1")}`;
+    const places = turned.length > 4 ? "" : `: ${turned.join(", ")}`;
     return [...(moved ? [many(moved, "")] : []), ...(turned.length ? [many(turned.length, kind === "edge" ? "flipped " : "twisted ") + places] : [])];
   });
-  return `Left: ${left.join("; ")}`;
 }
 
 /** Parity, a twist and a flip belong to the section that they are in. A twist or a flip has no kinds here, so that a late one starts no second section. */

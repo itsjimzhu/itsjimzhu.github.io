@@ -319,9 +319,9 @@ export class Solving implements SolvingController {
 }
 
 /** The review as the screens show it. New algorithms come later, and only right after a solve. */
-export const viewOf = ({ parts, sentence }: Review): Pick<ResultView, "pairs" | "review"> => ({
+export const viewOf = ({ parts, points }: Review): Pick<ResultView, "pairs" | "review"> => ({
   pairs: parts.map(({ letters, name, number, section, turningMs, gapMs }) => ({ letters, name, number, section, turningMs, gapMs, fresh: null })),
-  review: sentence,
+  review: points,
 });
 
 export const hundredths = (ms: number | null) => (ms === null ? null : Math.round(ms / 10) * 10);

@@ -87,7 +87,9 @@
 .timer-pairs td[data-number]::before { content: attr(data-number); display: inline-block; min-width: 1.9em; font-size: var(--small); font-weight: 400; color: var(--quiet); }
 /* In a full solve, over its edges and over its corners. */
 .timer-pairs .timer-section > td { padding-top: 0.9rem; font-weight: 700; border-bottom: 2px solid var(--quiet); }
-.timer-review { max-width: 28rem; font-size: 1.25rem; font-weight: 600; text-wrap: balance; }
+.timer-review { max-width: 28rem; font-size: 1.25rem; text-align: left; }
+.timer-review p { font-weight: 700; }
+.timer-review ul { padding-left: 1.3rem; list-style: disc; }
 /* A new algorithm, under its pair. A tap beside the button does nothing. */
 .timer-pairs .timer-new > td { font-weight: 400; background: var(--panel); cursor: default; }
 .timer-new div { display: flex; align-items: center; gap: var(--gap); }
