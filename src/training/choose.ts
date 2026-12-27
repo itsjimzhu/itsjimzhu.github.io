@@ -12,6 +12,8 @@
  * Short lists stay random. At most half of the other cases are kept out, and if there are
  * too few for `missedAfter`, a missed case is only twice as likely from then on.
  * To repeat one case, give a list with only that case.
+ *
+ * A round that ends uses `chooseFrom` instead, which chooses only from what is still left.
  */
 import type { TrainerSettings } from "../storage/types";
 import { inverseCase } from "./cases";
@@ -81,6 +83,54 @@ export function choose(chooser: Chooser, settings: ChooseSettings): { name: stri
     missed,
     returned,
     owed: settings.besideInverse && owed === null && names.includes(inverse) ? inverse : null,
+  };
+  return { name, chooser: chosen };
+}
+
+/** Never within this many cases of its inverse, because the first gives the second away. */
+const NEAR = 3;
+/** With this few left, one of two inverses comes first, so that they are not the last two. */
+const FEW = 8;
+
+/**
+ * For a round that ends: one of `left`, which must not be empty. What to keep apart is only
+ * given up if every case left breaks it, and then in this order, the last one first:
+ * 1. The inverse of one of the last three waits.
+ * 2. The case just asked is not asked again at once.
+ * 3. A missed case waits for `missedAfter` others.
+ * 4. So do the last `avoidRecent`, whatever came of them.
+ * Missed cases and others take turns once they may return, as in `choose`.
+ */
+export function chooseFrom(chooser: Chooser, left: readonly string[], settings: ChooseSettings): { name: string; chooser: Chooser } {
+  const { count, recent, missed, owed } = chooser;
+  let { random, returned } = chooser;
+  let name = owed !== null && left.includes(owed) ? owed : null;
+  const isOwed = name !== null;
+  if (name === null) {
+    const near = new Set(recent.slice(-NEAR).map(inverseCase));
+    const lately = settings.avoidRecent > 0 ? recent.slice(-settings.avoidRecent) : [];
+    const waits = new Set(missed.filter((m) => m.due > count).map((m) => m.name));
+    const cost = (n: string) => (near.has(n) ? 8 : 0) + (n === recent.at(-1) ? 4 : 0) + (waits.has(n) ? 2 : 0) + (lately.includes(n) ? 1 : 0);
+    const least = Math.min(...left.map(cost));
+    const allowed = left.filter((n) => cost(n) === least);
+    const due = missed.filter((m) => allowed.includes(m.name)).map((m) => m.name);
+    const fresh = allowed.filter((n) => !due.includes(n));
+    returned = due.length > 0 && (!chooser.returned || fresh.length === 0);
+    const pool = returned ? due.slice(0, Math.ceil(due.length / 2)) : fresh;
+    const twins = left.length <= FEW ? pool.filter((n) => left.includes(inverseCase(n))) : [];
+    const from = twins.length > 0 ? twins : pool;
+    const { value, next } = random();
+    random = next;
+    name = from[Math.floor(value * from.length)];
+  }
+  const inverse = inverseCase(name);
+  const chosen: Chooser = {
+    ...chooser,
+    random,
+    count: count + 1,
+    recent: [...recent, name].slice(-Math.max(settings.avoidRecent, NEAR)),
+    returned,
+    owed: settings.besideInverse && !isOwed && left.includes(inverse) ? inverse : null,
   };
   return { name, chooser: chosen };
 }

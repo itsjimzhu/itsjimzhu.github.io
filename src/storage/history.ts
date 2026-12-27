@@ -1,7 +1,10 @@
 /** Training sessions and their attempts. Bad records are bugs, so they throw a `StorageError`. */
 import { Invalid, checkAttempt, checkSession } from "./check";
 import { StorageError, done, transact } from "./database";
+import { oldestFirst } from "./order";
 import type { Algorithm, Attempt, Session } from "./types";
+
+export { oldestFirst };
 
 function build<T>(read: () => T): T {
   try {
@@ -52,16 +55,6 @@ export async function addAttempt(db: IDBDatabase, given: Omit<Attempt, "id">): P
 /** Oldest first. */
 export function listSessions(db: IDBDatabase): Promise<Session[]> {
   return transact(db, "readonly", ["sessions"], (tx) => done(tx.objectStore("sessions").index("startedAt").getAll()));
-}
-
-/**
- * Oldest first. Two prompts can have the same time, for example after the clock was corrected.
- * Then those of one session stay together, in the order in which they were asked.
- */
-export function oldestFirst(a: Attempt, b: Attempt): number {
-  if (a.promptedAt !== b.promptedAt) return a.promptedAt < b.promptedAt ? -1 : 1;
-  if (a.sessionId !== b.sessionId) return a.sessionId < b.sessionId ? -1 : 1;
-  return a.number - b.number;
 }
 
 /** Oldest first: all of them, or those for one case or one session. */
