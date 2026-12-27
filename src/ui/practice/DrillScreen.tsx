@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { DrillView, PracticeActions, SavingView, SpeedView, Trouble } from "../../app/practiceTypes";
 import type { LabController } from "../../app/types";
 import { CubeConnection } from "../lab/CubeConnection";
@@ -16,6 +17,9 @@ interface DrillScreenProps {
   /** Space or a finger is down on the middle. */
   pressed: boolean;
 }
+
+/** Sticker names, such as "UBL-DBL". */
+const isLong = (letters = "") => letters.length > 2;
 
 /** These need something done to the cube, so they show its status and buttons. */
 const WITH_CUBE: readonly (Trouble | null)[] = ["disconnected", "not-answering", "unnumbered"];
@@ -53,7 +57,7 @@ export function DrillScreen({ drill, problem, saving, actions, lab, pressed }: D
             {speed ? (
               prompt && <Times speed={speed} />
             ) : (
-              <p className="practice-letters" aria-live="polite">
+              <p className="practice-letters" data-long={isLong(prompt?.letters)} style={{ "--length": prompt?.letters.length } as CSSProperties} aria-live="polite">
                 {prompt?.letters}
               </p>
             )}
@@ -124,7 +128,7 @@ function Last({ drill }: { drill: DrillView }) {
         <div role="status" aria-label="Last pair">
           {said && (
             <div key={feedback.id}>
-              <strong>{said.title}</strong>
+              <strong>{said.title.split(/(\S+-\S+)/).map((part, i) => (i % 2 ? <span key={i}>{part}</span> : part))}</strong>
               <p>{said.detail}</p>
             </div>
           )}
@@ -175,7 +179,7 @@ function Keys({ drill, actions }: { drill: DrillView; actions: PracticeActions }
         </>
       )}
       <button type="button" disabled={!retry} onClick={() => retry && actions.retry(number, retry.action)}>
-        Retry{retry ? ` ${retry.letters}` : ""}
+        Retry{retry && <> <span data-long={isLong(retry.letters)}>{retry.letters}</span></>}
       </button>
       <button type="button" onClick={() => actions.finish()}>
         Stop

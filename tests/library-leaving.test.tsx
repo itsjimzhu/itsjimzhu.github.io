@@ -142,13 +142,13 @@ test("settings: back closes the editor, and asks first about typed letters", asy
   tab("Settings");
   await tap("Change: buffers");
   await back();
-  await tap("See or change: letters");
+  await tap("Edit single letters: letters");
   fireEvent.change(screen.getByLabelText("UBL"), { target: { value: "Z" } });
   expect(reloadAsks()).toBe(true);
   await back();
   expect(question()).not.toBeNull();
   await tap("Yes, lose it");
-  await screen.findByText("A to X, by face: U F R B L D");
+  await screen.findByRole("group", { name: "Letters" });
   await back();
   await home();
 });

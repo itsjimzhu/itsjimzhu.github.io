@@ -1,4 +1,5 @@
-import type { PauseView, PracticeActions, SavingView } from "../../app/practiceTypes";
+import { Fragment } from "react";
+import type { PairChip, PauseView, PracticeActions, SavingView } from "../../app/practiceTypes";
 import { many, seconds } from "./words";
 
 interface ChoiceButtonsProps<T extends string | number | boolean | null> {
@@ -18,6 +19,20 @@ export function ChoiceButtons<T extends string | number | boolean | null>({ labe
         </button>
       ))}
     </div>
+  );
+}
+
+/** Each pair stays on one line, also "UBL-DBL". */
+export function PairList({ pairs, most = Infinity }: { pairs: readonly PairChip[]; most?: number }) {
+  return (
+    <p className="practice-list">
+      {pairs.slice(0, most).map(({ case: name, letters }) => (
+        <Fragment key={name}>
+          <span>{letters}</span>{" "}
+        </Fragment>
+      ))}
+      {pairs.length > most && "…"}
+    </p>
   );
 }
 
