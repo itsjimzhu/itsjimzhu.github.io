@@ -156,6 +156,20 @@ describe("turns", () => {
     expect([...seen].sort()).toEqual([0, 1, 2, 3, 4]);
   });
 
+  test("two turns that wait are both undone, the last one first", () => {
+    const all = states(["R", "U", "F'"]);
+    const { rerender } = render(view(all[0]));
+    for (const facelets of all.slice(1)) rerender(view(facelets));
+    expect(worst(drawn(), expected(all[0], HIS))).toBeLessThan(CLOSE);
+    cleanup();
+    // The same if they come as one change.
+    const again = render(view(all[0]));
+    again.rerender(view(all[2]));
+    expect(worst(drawn(), expected(all[0], HIS))).toBeLessThan(CLOSE);
+    pass(BEHIND_MS + 20);
+    expect(worst(drawn(), expected(all[2], HIS))).toBeLessThan(CLOSE);
+  });
+
   test("a state that no single turn explains is shown at once", () => {
     const { rerender } = render(view(SOLVED_FACELETS));
     rerender(view(SCRAMBLED));
@@ -357,9 +371,12 @@ describe("with a gyro", () => {
       const gyro = { ...sample(look), hostReceivedMs };
       act(() => lab.set({ gyro, log: { ...lab.getState().log, gyro: [...lab.getState().log.gyro, gyro] } }));
     };
-    old(about(0, 0, 1, 0), 9_000_000);
+    // Such times can even look like half a second ago.
+    pass(9000);
+    old(about(0, 0, 1, 0), 8000);
     pass(45);
-    old(about(0, 0, 1, 60), 9_000_090);
+    old(about(0, 0, 1, 60), 8545);
+    expect(worst(drawn(), expected(SCRAMBLED, HIS))).toBeLessThan(CLOSE);
     pass(BEHIND_MS + 20);
     expect(worst(drawn(), expected(SCRAMBLED, HIS, partWay(about(0, 0, 1, 60), about(0, 0, 1, 60), 0), about(0, 0, 1, 0)))).toBeLessThan(CLOSE);
   });
