@@ -197,6 +197,13 @@ describe("another algorithm", () => {
     const both = cardOf(attempts, undefined, { algorithms: [x, y] })!;
     expect(both.reviews).toHaveLength(2);
     expect(cardOf(attempts, undefined, { algorithms: [y] })).toEqual(both);
+    // Nor does the old date come back when the new list is imported again, under other ids.
+    const yAgain = { ...y, id: "y again" };
+    expect(cardOf(attempts, undefined, { algorithms: [yAgain] })).toEqual(both);
+    expect(cardOf([...attempts, did(63, yAgain)], undefined, { algorithms: [yAgain] })!.reviews).toHaveLength(3);
+    // With the old one there again too, or without any, it is not clear, so the pair keeps everything.
+    expect(cardOf(attempts, undefined, { algorithms: [yAgain, { ...x, id: "x again" }] })!.reviews.length).toBeGreaterThan(3);
+    expect(cardOf(attempts, undefined, { algorithms: [] })!.reviews.length).toBeGreaterThan(3);
   });
 
   test("the same turns under two ids are the same movement", () => {

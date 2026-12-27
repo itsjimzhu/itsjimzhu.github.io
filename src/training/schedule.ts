@@ -253,7 +253,8 @@ function movementOf(algorithm: SavedAlgorithm): string {
 /**
  * For a pair that started again before its old algorithm was deleted: its own attempts still show
  * the change. It counts only if he did the new algorithm's turns, and never did them before.
- * Whatever is less clear than that keeps the pair as it was.
+ * If the new one is gone too, because its list was imported again, one that exists must have those
+ * turns, and none may have the old ones. Whatever is less clear than that keeps the pair as it was.
  */
 function comparedByHand(all: readonly Attempt[], from: ReadonlyMap<string, Session>, algorithms: Schedule["algorithms"]) {
   let byCase: Map<string, Attempt[]> | null = null;
@@ -268,12 +269,15 @@ function comparedByHand(all: readonly Attempt[], from: ReadonlyMap<string, Sessi
     }
     return turns;
   };
+  let existing: Set<string> | null = null;
   return (name: string, before: string | null, now: string | null): boolean => {
     if (before === null || now === null || before === now || algorithms.has(before)) return false;
+    const old = turnsWith(name, before);
+    if (old.size === 0) return false;
     const algorithm = algorithms.get(now);
-    if (!algorithm) return false;
-    const [old, movement] = [turnsWith(name, before), movementOf(algorithm)];
-    return old.size > 0 && !old.has(movement) && turnsWith(name, now).has(movement);
+    if (algorithm) return !old.has(movementOf(algorithm)) && turnsWith(name, now).has(movementOf(algorithm));
+    const exists = (existing ??= new Set([...algorithms.values()].map(movementOf)));
+    return ![...old].some((turns) => exists.has(turns)) && [...turnsWith(name, now)].some((turns) => exists.has(turns));
   };
 }
 

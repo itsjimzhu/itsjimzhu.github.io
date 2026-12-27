@@ -119,8 +119,9 @@ export function todayOf<P extends ListPair>({ schedule, pairs, minutes, nowMs, e
   };
   const allNew = pairs.filter((pair) => isNew(schedule, pair)).sort((a, b) => rank(a) - rank(b));
   const most = (mostNew ?? Math.min(LIST_RULES.mostNew, Math.round(minutes * LIST_RULES.newEachMinute))) - newToday;
-  // One always fits in an empty round, or someone slow would never learn any.
-  const room = Math.max(reviews.chosen.length > 0 ? 0 : 1, Math.floor((minutes * 60_000 - reviews.ms) / newMs(schedule)));
+  // The last one may run over by half its time, or someone slow would leave much of a short round unused.
+  // One always fits in an empty round, or he would never learn any.
+  const room = Math.max(reviews.chosen.length > 0 ? 0 : 1, Math.round((minutes * 60_000 - reviews.ms) / newMs(schedule)));
   const fresh = dueLeft > 0 ? [] : newOnes(schedule, allNew, rank, Math.max(0, Math.min(most, room)), Math.floor(endOfDayMs / DAY));
 
   const ahead = Array.from({ length: RULES.mostDays + 1 }, () => 0);

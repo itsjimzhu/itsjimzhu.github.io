@@ -183,6 +183,10 @@ describe("new ones", () => {
     expect(minutesFor(9, 125_000)).toEqual([8, 1]);
     // 125 s and 25 s, and a fifth for the rest.
     expect(minutesFor(10, 125_000)).toEqual([3, 3]);
+    // The last one may run over by half of its time, but not by more.
+    expect(minutesFor(10, 141_000)[0]).toBe(3);
+    expect(minutesFor(10, 146_000)[0]).toBe(3);
+    expect(minutesFor(10, 215_000)[0]).toBe(2);
     // Longer than the round: still one.
     expect(minutesFor(10, 1_000_000)[0]).toBe(1);
     expect(LIST_RULES.newMs).toBe(60_000);
