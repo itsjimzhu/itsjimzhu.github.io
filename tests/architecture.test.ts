@@ -17,9 +17,10 @@ const allowed: Record<string, string[]> = {
   training: ["device/types", "device/tracker", "storage/types", "storage/cases", "storage/order", "storage/trainer", "algs", "cube", "ts-fsrs/models/fsrs-6"],
   storage: ["algs", "cube"],
   learn: ["device/types", "device/tracker", "training/timing", "algs", "cube"],
+  solves: ["device/types", "device/tracker", "training/timing", "algs", "cube", "cubing"],
   ui: ["app/types", "app/holdTypes", "app/libraryTypes", "app/practiceTypes", "app/addingTypes", "capture/types", "device/types", "storage/types", "algs/hold", "algs/view", "cube", "checks", "react", "react-dom", "cubing"],
   mollerz: [],
-  app: ["ui", "capture", "learn", "training", "device", "storage", "algs", "cube", "checks", "react", "react-dom", "cubing"],
+  app: ["ui", "capture", "learn", "solves", "training", "device", "storage", "algs", "cube", "checks", "react", "react-dom", "cubing"],
 };
 
 /** The only files directly in src/, and what they may import. */
