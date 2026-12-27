@@ -57,6 +57,7 @@ A cube's state and turns are by colour, whatever way it is held. Only the screen
 
 - `CubePicture` in `src/ui/cube/` draws the cube. Use it on every page that shows one, and give it the state as it is and the hold. Another way of drawing, such as in 3D, can take the same two.
 - `src/algs/view.ts` works out the stickers and the names of turns for a hold. Use it last, for showing. What it gives must never reach the tracker, a recording or saved data.
+- In the code and in JSON files the solving orientation is called `hold`. Every text for the user, and the CSV export, says "solving orientation" or "orientation".
 - The hold is the setting `hold`, for the whole app. A page that needs the database reads it there. The Lab takes `Shared.hold` (`src/app/hold.ts`), which also works without a database: then it gives the default and a `problem` to show. It gives no hold until the saved one is read, so that nothing is drawn in a wrong one.
 - The sticker colours are in `src/ui/cube/cube.css` as `--sticker-U` and so on. `tests/cube-picture.test.tsx` has the least contrast that they must keep, also for red-green colour blindness.
 

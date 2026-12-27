@@ -34,7 +34,7 @@ export function HoldPart({ hold, holdChosen, changingHold, otherwise, actions, p
   if (!changingHold) {
     return (
       <div className="practice-box" data-ask={!holdChosen}>
-        <h2>How you hold the cube</h2>
+        <h2>Your solving orientation</h2>
         <p className="practice-hold">{holdWords(hold)}</p>
         <p>{holdChosen ? `If this is wrong, ${otherwise}.` : `Is this right? If not, ${otherwise}.`}</p>
         {trouble}
@@ -53,7 +53,7 @@ export function HoldPart({ hold, holdChosen, changingHold, otherwise, actions, p
   }
   return (
     <div className="practice-box">
-      <h2>How you hold the cube</h2>
+      <h2>Your solving orientation</h2>
       <Colours
         label="On top"
         value={top}

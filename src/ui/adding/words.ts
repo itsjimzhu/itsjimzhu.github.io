@@ -18,7 +18,7 @@ export function otherWords({ does, buffers }: Extract<Stage, { name: "other" }>)
       return {
         title: `Not from ${buffer}`,
         what: `This cycles three ${pieces}s, ${cycle.join(" → ")}, but not your buffer ${buffer}.`,
-        next: "Check how you hold the cube, then do it again.",
+        next: "Check your solving orientation, then do it again.",
       };
     }
     case "in-place": {

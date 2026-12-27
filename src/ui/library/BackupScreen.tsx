@@ -3,7 +3,7 @@ import type { Counts, LibraryController, LoadView, SettingName } from "../../app
 import { useBack } from "./leaving";
 import { FileButton, Problems, Question, Screen, listed, many, useLibrary } from "./parts";
 
-const SETTING_TEXT: Record<SettingName, string> = { edgeBuffer: "edge buffer", cornerBuffer: "corner buffer", lettering: "letters", hold: "hold" };
+const SETTING_TEXT: Record<SettingName, string> = { edgeBuffer: "edge buffer", cornerBuffer: "corner buffer", lettering: "letters", hold: "solving orientation" };
 const settingsText = (names: readonly SettingName[]) => listed(names.map((name) => SETTING_TEXT[name]));
 
 const countsText = ({ algorithms, sessions, attempts }: Counts) =>

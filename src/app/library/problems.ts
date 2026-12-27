@@ -11,7 +11,7 @@ const SETTINGS: Record<SettingName, string> = {
   edgeBuffer: "The edge buffer is damaged.",
   cornerBuffer: "The corner buffer is damaged.",
   lettering: "The letters are damaged.",
-  hold: "How you hold the cube is damaged.",
+  hold: "The solving orientation is damaged.",
 };
 const NOT_A_PAIR = "something other than one 3-cycle through the buffer";
 

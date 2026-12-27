@@ -140,8 +140,8 @@ describe("holds", () => {
     expect(isHold({ top: "D", front: "F" })).toBe(true);
     for (const front of ["U", "D"] as const) {
       expect(isHold({ top: "U", front })).toBe(false);
-      expect(() => asReported(cube, effectOf("R"), { top: "U", front })).toThrow("cannot be held");
-      expect(() => toFaceTurns(read("R"), { top: "U", front })).toThrow("cannot be held");
+      expect(() => asReported(cube, effectOf("R"), { top: "U", front })).toThrow("A cube cannot have");
+      expect(() => toFaceTurns(read("R"), { top: "U", front })).toThrow("A cube cannot have");
     }
   });
 

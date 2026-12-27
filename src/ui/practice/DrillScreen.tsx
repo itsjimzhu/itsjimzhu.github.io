@@ -154,8 +154,8 @@ function Paused({ drill, problem, saving, actions }: Omit<DrillScreenProps, "lab
         <p>{holdWords(hold)}</p>
         {otherHold && (
           <div className="practice-box" data-ask="true">
-            <h2>Do you hold it another way?</h2>
-            <p>Your last few pairs are right with {holdWords(otherHold).toLowerCase()}. This changes the hold for the whole app, and starts again with the same pairs.</p>
+            <h2>Do you use another solving orientation?</h2>
+            <p>Your last few pairs are right with {holdWords(otherHold).toLowerCase()}. This changes the orientation for the whole app, and starts again with the same pairs.</p>
             {problem && (
               <p className="lab-warn" role="alert">
                 ! {problem}

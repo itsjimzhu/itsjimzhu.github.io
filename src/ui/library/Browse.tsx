@@ -177,7 +177,7 @@ function Notice({ library, state, onGo }: { library: LibraryController; state: L
     return (
       <div className="library-notice">
         <p>
-          The app assumes that you hold the cube with {holdText(hold)}. If that is wrong, every pair will be judged wrong.
+          The app assumes this solving orientation: {holdText(hold)}. If that is wrong, every pair will be judged wrong.
         </p>
         <div className="lab-actions">{go("settings", "Check it under Settings")}</div>
       </div>

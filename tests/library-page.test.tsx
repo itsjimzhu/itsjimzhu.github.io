@@ -295,9 +295,9 @@ describe("settings", () => {
     await show();
     await seen(/white on top and orange in front. If that is wrong, every pair will be judged wrong/);
     await tap("Check it under Settings");
-    await tap("Check or change: how you hold the cube");
+    await tap("Check or change: solving orientation");
     await tap("Yes, this is right");
-    await tap("Change: how you hold the cube");
+    await tap("Change: solving orientation");
     expect(button("Save").disabled).toBe(true);
     expect(await chosen()).toEqual(["hold"]);
   });
@@ -305,7 +305,7 @@ describe("settings", () => {
   test("another hold: impossible fronts cannot be chosen", async () => {
     await show();
     tab("Settings");
-    await tap("Check or change: how you hold the cube");
+    await tap("Check or change: solving orientation");
     const top = within(screen.getByRole("group", { name: "On top" }));
     const front = within(screen.getByRole("group", { name: "In front" }));
     fireEvent.click(top.getByRole("button", { name: "Red" }));
@@ -313,7 +313,7 @@ describe("settings", () => {
     expect(button("Save").disabled).toBe(true);
     expect(front.getByRole<HTMLButtonElement>("button", { name: "Orange" }).disabled).toBe(true);
     fireEvent.click(front.getByRole("button", { name: "Blue" }));
-    await seen("You hold the cube with red on top and blue in front.");
+    await seen("Orientation: red on top and blue in front.");
     await tap("Save");
     await seen("Red on top and blue in front");
     expect((await readSettings(db)).settings.hold).toEqual({ top: "R", front: "B" });
@@ -357,7 +357,7 @@ describe("settings", () => {
     await show();
     await seen(/A saved setting is damaged/);
     await tap("Open Settings");
-    await tap("Check or change: how you hold the cube");
+    await tap("Check or change: solving orientation");
     await tap("Yes, this is right");
     await waitFor(async () => expect(await readSettings(db)).toMatchObject({ saved: ["hold"], damaged: [] }));
   });
@@ -409,11 +409,11 @@ describe("backup", () => {
     await seen("Load this backup?");
     await seen("Adds no algorithms, sessions or attempts.");
     await seen("Already here: 2 algorithms, 1 session and 1 attempt.");
-    await seen("Deletes everything here: 3 algorithms, 1 session and 1 attempt, and your hold.");
+    await seen("Deletes everything here: 3 algorithms, 1 session and 1 attempt, and your solving orientation.");
     await tap("Replace…");
     expect(document.activeElement).toBe(button("Keep it"));
     const question = screen.getByRole("group", { name: /^Delete everything here first/ }).textContent;
-    expect(question).toContain("This deletes 3 algorithms, 1 session and 1 attempt, and your hold. It cannot be undone, and not all of it is in your last backup.");
+    expect(question).toContain("This deletes 3 algorithms, 1 session and 1 attempt, and your solving orientation. It cannot be undone, and not all of it is in your last backup.");
     await tap("Keep it");
     expect(await listAlgorithms(db)).toHaveLength(3);
     await tap("Replace…");

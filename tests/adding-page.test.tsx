@@ -106,10 +106,10 @@ describe("the screens", () => {
     const { kit } = await show();
     const pick = (label: string, colour: string) => fireEvent.click(within(screen.getByRole("group", { name: label })).getByRole("button", { name: colour }));
     tap("Change");
-    expect(button("Choose the hold first").disabled).toBe(true);
+    expect(button("Choose the orientation first").disabled).toBe(true);
     pick("On top", "Yellow");
     expect(within(screen.getByRole("group", { name: "In front" })).queryByRole("button", { pressed: true })).toBeNull();
-    expect(button("Choose the hold first").disabled).toBe(true);
+    expect(button("Choose the orientation first").disabled).toBe(true);
     await during(async () => (pick("In front", "Green"), await kit.settle()));
     const hold = { top: "D", front: "F" } as const;
     expect(kit.view.hold).toEqual(hold);
@@ -119,7 +119,7 @@ describe("the screens", () => {
     act(() => kit.turn(turnsOf(ALGS.get(CORNER)!, hold)));
     await during(() => kit.finish());
     expect(kit.result.pair.case).toBe(CORNER);
-    expect(text()).toContain(`Hold: yellow on top, green in front. If you held it another way, ${kit.result.pair.letters} is wrong`);
+    expect(text()).toContain(`Solving orientation: yellow on top, green in front. If you used another orientation, ${kit.result.pair.letters} is wrong`);
   });
 
   test("not a pair: what happened, and one tap to try again", async () => {

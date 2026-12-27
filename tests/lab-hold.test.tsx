@@ -28,7 +28,7 @@ const OTHER: Hold = { top: "R", front: "D" };
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
 const tap = (name: string | RegExp) => fireEvent.click(button(name));
 const caption = () => document.querySelector("figcaption")!.textContent;
-const choices = () => screen.queryByRole("group", { name: "How you hold the cube" });
+const choices = () => screen.queryByRole("group", { name: "Your solving orientation" });
 const tab = (name: string) => fireEvent.click(document.querySelector(`[data-for=${name}]`)!);
 
 afterEach(() => {
@@ -49,9 +49,9 @@ describe("the screens", () => {
 
   test("the words name the hold that is shown", () => {
     const { holding } = show("connected", HIS);
-    expect(caption()).toBe("Live cubeTo compare, hold your cube with white on top and orange in front.");
+    expect(caption()).toBe("Live cubeTo compare, use this orientation: white on top and orange in front.");
     act(() => holding.choose(OTHER));
-    expect(caption()).toBe("Live cubeTo compare, hold your cube with red on top and yellow in front.");
+    expect(caption()).toBe("Live cubeTo compare, use this orientation: red on top and yellow in front.");
     expect(document.body.textContent).not.toContain("green in front");
   });
 
@@ -92,7 +92,7 @@ describe("the screens", () => {
     const { holding } = show("connected", HIS);
     const panel = document.querySelector("[data-panel=cube]")!;
     panel.scrollTop = 300;
-    tap("Change how you hold it");
+    tap("Change orientation");
     const all = within(choices()!).getAllByRole("button");
     expect(all).toHaveLength(24);
     expect(all.filter((each) => each.getAttribute("aria-pressed") === "true").map((each) => each.getAttribute("aria-label"))).toEqual([
@@ -101,16 +101,16 @@ describe("the screens", () => {
     tap("Green in front, white on top");
     expect(holding.chosen).toEqual([OWN]);
     expect(choices()).toBeNull();
-    expect(document.activeElement).toBe(button("Change how you hold it"));
+    expect(document.activeElement).toBe(button("Change orientation"));
     expect(panel.scrollTop).toBe(0);
   });
 
   test("it can be left as it is, and another tab closes it", () => {
     const { holding } = show("connected", HIS);
-    tap("Change how you hold it");
+    tap("Change orientation");
     tap("Keep it as it is");
     expect(choices()).toBeNull();
-    tap("Change how you hold it");
+    tap("Change orientation");
     tab("log");
     expect(choices()).toBeNull();
     expect(holding.chosen).toEqual([]);
@@ -120,10 +120,10 @@ describe("the screens", () => {
     const { holding } = show("connected", null);
     expect(picture()).toBe("");
     expect(screen.queryByRole("table")).toBeNull();
-    expect(button("Change how you hold it").disabled).toBe(true);
+    expect(button("Change orientation").disabled).toBe(true);
     act(() => holding.set({ hold: HIS, problem: "Synthetic problem." }));
     expect(picture()).toHaveLength(54);
-    expect(screen.getByRole("status", { name: "Saved hold" }).textContent).toBe("! Synthetic problem.");
+    expect(screen.getByRole("status", { name: "Saved solving orientation" }).textContent).toBe("! Synthetic problem.");
   });
 });
 
@@ -230,7 +230,7 @@ describe("made-up GAN cube on the real library, and the real controller", () => 
     const change = (hold: Hold) => {
       const before = open.lab.getState();
       const { asked } = cube;
-      tap("Change how you hold it");
+      tap("Change orientation");
       tap(new RegExp(`^${{ U: "White", R: "Red", F: "Green", D: "Yellow", L: "Orange", B: "Blue" }[hold.front]} in front, ${hold.top === "U" ? "white" : "red"} on top$`));
       expect(holding.getState().hold).toEqual(hold);
       expect(open.lab.getState()).toBe(before);
@@ -279,7 +279,7 @@ describe("in the app", () => {
     await show();
     expect(picture()).toBe("UFLDBR");
     expect(await savedHold()).toBeNull();
-    tap("Change how you hold it");
+    tap("Change orientation");
     tap("Green in front, white on top");
     expect(picture()).toBe("URFDLB");
     await waitFor(async () => expect(await savedHold()).toEqual(OWN));
@@ -287,7 +287,7 @@ describe("in the app", () => {
     await go("algorithms");
     fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
     await screen.findByText("White on top and green in front");
-    tap("Change: how you hold the cube");
+    tap("Change: solving orientation");
     fireEvent.click(within(screen.getByRole("group", { name: "On top" })).getByRole("button", { name: "Yellow" }));
     fireEvent.click(within(screen.getByRole("group", { name: "In front" })).getByRole("button", { name: "Red" }));
     tap("Save");
@@ -302,10 +302,10 @@ describe("in the app", () => {
   test("without saved data the Lab works in the usual hold and says so, and the hold can still be changed", async () => {
     globalThis.indexedDB = undefined as unknown as IDBFactory;
     await show();
-    const problem = () => screen.getByRole("status", { name: "Saved hold" }).textContent;
-    expect(problem()).toMatch(/^! This browser is not letting the app save data.*This is the usual hold\.$/);
+    const problem = () => screen.getByRole("status", { name: "Saved solving orientation" }).textContent;
+    expect(problem()).toMatch(/^! This browser is not letting the app save data.*This is the usual solving orientation\.$/);
     expect(picture()).toBe("UFLDBR");
-    tap("Change how you hold it");
+    tap("Change orientation");
     tap("Red in front, yellow on top");
     expect(caption()).toContain("yellow on top and red in front");
     expect(problem()).toContain("Your choice lasts until the app is closed or reloaded");
@@ -320,14 +320,14 @@ describe("in the app", () => {
     render(<StrictMode><App /></StrictMode>);
     const enter = async () => {
       fireEvent.click(await screen.findByRole("link", { name: "Open the Smart Cube Lab" }));
-      await waitFor(() => expect(button("Change how you hold it").disabled).toBe(false));
-      tap("Change how you hold it");
+      await waitFor(() => expect(button("Change orientation").disabled).toBe(false));
+      tap("Change orientation");
     };
     await enter();
     history.back();
     await waitFor(() => expect(choices()).toBeNull());
     await waitFor(() => expect(location.hash).toBe("#lab"));
-    tap("Change how you hold it");
+    tap("Change orientation");
     tap("Home, leave the Lab");
     await screen.findByRole("link", { name: "Open the Smart Cube Lab" });
     await enter();

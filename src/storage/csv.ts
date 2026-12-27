@@ -55,8 +55,8 @@ const COLUMNS: Record<string, (attempt: Attempt, session: Session | undefined, l
   moves: ({ moves }) => moves.join(" "),
   moveMs: ({ moveMs }) => moveMs.map(String).join(" "),
   startFacelets: ({ startFacelets }) => startFacelets,
-  holdTop: (_, session) => session?.settings.hold.top ?? null,
-  holdFront: (_, session) => session?.settings.hold.front ?? null,
+  orientationTop: (_, session) => session?.settings.hold.top ?? null,
+  orientationFront: (_, session) => session?.settings.hold.front ?? null,
   damage: (_attempt, _session, _letters, damage) => damage,
 };
 

@@ -92,7 +92,7 @@ describe("cube", () => {
     const net = screen.getByRole("img", { name: /^Cube stickers\. Up: / });
     expect(net.querySelectorAll("[data-colour]")).toHaveLength(54);
     expect(net.textContent).toBe("");
-    expect(caption()).toBe("Live cubeTo compare, hold your cube with white on top and green in front.");
+    expect(caption()).toBe("Live cubeTo compare, use this orientation: white on top and green in front.");
     expect(screen.getByText("Last move").nextSibling?.textContent).toBe("U'");
     expect(screen.getByText("Moves missing now").nextSibling?.textContent).toBe("0");
     expect(screen.getByText("Breaks in tracking").nextSibling?.textContent).toBe("0");

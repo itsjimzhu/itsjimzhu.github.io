@@ -500,7 +500,7 @@ describe("CSV", () => {
     const attempts = await listAttempts(db);
     expect(rows).toHaveLength(3);
     rows.forEach((row, i) => {
-      expect(row).toMatchObject({ id: attempts[i].id, pair: "AB", moves: "R U' L L", moveMs: "0 null 180 240", recallMs: "812.5", holdTop: "U" });
+      expect(row).toMatchObject({ id: attempts[i].id, pair: "AB", moves: "R U' L L", moveMs: "0 null 180 240", recallMs: "812.5", orientationTop: "U" });
     });
     rows.forEach((row, i) => {
       const { algorithmId, endedAt, hinted, invalidReason, recovered, recoveredFrom } = attempts[i];
@@ -535,8 +535,8 @@ describe("CSV", () => {
 
     const { csv, problems } = await exportAttemptsCsv(db);
     const row = (sessionId: string) => rowsOf(csv).find((each) => each.sessionId === sessionId);
-    expect(row(good.id)).toMatchObject({ cube: "simulated", holdTop: "U", damage: "" });
-    expect(row(damaged.id)).toMatchObject({ moves: "R U' L L", cube: "", holdTop: "", holdFront: "", damage: "session-damaged" });
+    expect(row(good.id)).toMatchObject({ cube: "simulated", orientationTop: "U", damage: "" });
+    expect(row(damaged.id)).toMatchObject({ moves: "R U' L L", cube: "", orientationTop: "", orientationFront: "", damage: "session-damaged" });
     expect(row(missing.id)).toMatchObject({ moves: "R U' L L", cube: "", caseCount: "", damage: "session-missing" });
     expect(problems).toEqual([expect.stringMatching(/^sessions\[\d\] has no "mode"/), "Attempts whose session is missing: 1."]);
 

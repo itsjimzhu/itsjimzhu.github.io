@@ -29,14 +29,14 @@ export function HoldPart({ holding, open, onOpen }: HoldPartProps) {
   return (
     <>
       {/* It stays in the page, because screen readers can miss one that comes with its text. */}
-      <p role="status" aria-label="Saved hold" className="lab-hold-problem">
+      <p role="status" aria-label="Saved solving orientation" className="lab-hold-problem">
         {problem && `! ${problem}`}
       </p>
       <button ref={button} type="button" aria-expanded={open} disabled={!hold} onClick={() => onOpen(!open)}>
-        {open ? "Keep it as it is" : "Change how you hold it"}
+        {open ? "Keep it as it is" : "Change orientation"}
       </button>
       {open && hold && (
-        <div ref={choices} className="lab-holds" role="group" aria-label="How you hold the cube">
+        <div ref={choices} className="lab-holds" role="group" aria-label="Your solving orientation">
           <p>Under the colour on top, tap the one in front. It is the same setting as in Algorithms and Practice.</p>
           {FACES.map((top) => (
             <div key={top} role="group" aria-label={`${COLOURS[top]} on top`}>
@@ -67,5 +67,5 @@ export function HoldPart({ holding, open, onOpen }: HoldPartProps) {
 
 /** Names the hold that the picture is shown in. */
 export function HoldLine({ hold, compare }: { hold: Hold; compare: boolean }) {
-  return <span className="lab-small">{compare ? `To compare, hold your cube with ${holdText(hold)}.` : `Shown with ${holdText(hold)}.`}</span>;
+  return <span className="lab-small">{compare ? `To compare, use this orientation: ${holdText(hold)}.` : `Shown with ${holdText(hold)}.`}</span>;
 }

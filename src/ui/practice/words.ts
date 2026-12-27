@@ -62,8 +62,8 @@ export function feedbackWords(feedback: Feedback): Said {
 /** The line under the letters: about the pair that is shown. */
 export function aboutWords({ prompt, didOther, queued, notConfirming, retry, feedback, phase, hold, otherHold }: DrillView): string | null {
   if (queued) return "One moment, some turns are still arriving.";
-  if (otherHold) return `Your last few pairs are right with ${holdWords(otherHold).toLowerCase()}. Tap Pause to change the hold.`;
-  if (didOther && prompt) return `Not ${prompt.letters} so far. Go on, or tap Retry${retry ? ` ${retry.letters}` : ""}. Hold: ${holdWords(hold).toLowerCase()}.`;
+  if (otherHold) return `Your last few pairs are right with ${holdWords(otherHold).toLowerCase()}. Tap Pause to change the orientation.`;
+  if (didOther && prompt) return `Not ${prompt.letters} so far. Go on, or tap Retry${retry ? ` ${retry.letters}` : ""}. Orientation: ${holdWords(hold).toLowerCase()}.`;
   if (feedback?.kind === "correct" && feedback.turned && phase === "recall") return `! Turn the cube back: ${holdWords(hold).toLowerCase()}.`;
   if (notConfirming) return "Hold the cube still for a moment, so that it can confirm the last pairs.";
   return null;

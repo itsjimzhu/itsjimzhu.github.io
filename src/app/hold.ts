@@ -14,8 +14,8 @@ import type { SharedState } from "./shared";
 export const SLOW_MS = 2000;
 
 const SLOW = "Your saved data is taking long to open.";
-const DAMAGED = "The hold you saved is damaged, so this is the usual one. Choose again.";
-const CHANGED = "The hold was changed in another tab, so your choice was not saved. This is how it is now.";
+const DAMAGED = "The solving orientation you saved is damaged, so this is the usual one. Choose again.";
+const CHANGED = "The solving orientation was changed in another tab, so your choice was not saved. This is how it is now.";
 
 interface Source {
   getState(): Pick<SharedState, "db" | "storageProblem">;
@@ -125,7 +125,7 @@ export class SharedHold implements HoldController {
   #without(why: string): void {
     if (this.#wanted) return this.#set({ hold: this.#wanted, problem: `${why} Your choice lasts until the app is closed or reloaded.` });
     const known = this.#settings?.hold;
-    this.#set({ hold: known ?? DEFAULT_SETTINGS.hold, problem: `${why} This is ${known ? "the hold as it was last read" : "the usual hold"}.` });
+    this.#set({ hold: known ?? DEFAULT_SETTINGS.hold, problem: `${why} This is ${known ? "the solving orientation as it was last read" : "the usual solving orientation"}.` });
   }
 
   #set({ hold, problem }: HoldState): void {

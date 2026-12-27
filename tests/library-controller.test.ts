@@ -534,7 +534,7 @@ describe("backups", () => {
     expect(await said((data) => (data.algorithms[index].text = "R Q"))).toBe(`Algorithm ${index + 1} cannot be read: "Q" is not a move this app knows.`);
     expect(await said((data) => (data.attempts[0].recallMs = "1"))).toBe("Attempt 1 is damaged.");
     expect(await said((data) => (data.sessions[0].trainer = 1))).toBe("Practice session 1 is damaged. There is 1 more problem.");
-    expect(await said((data) => (data.settings.hold = 1))).toBe("How you hold the cube is damaged.");
+    expect(await said((data) => (data.settings.hold = 1))).toBe("The solving orientation is damaged.");
     expect(await said((data) => delete data.attempts)).toBe("This backup is damaged or not complete.");
     expect(await said((data) => data.algorithms.push({ ...data.algorithms[index], id: crypto.randomUUID() }))).toBe("BA has two main algorithms.");
     expect(await said((data) => (data.attempts[0].sessionId = crypto.randomUUID()))).toBe("An attempt belongs to a practice session that is damaged or missing.");

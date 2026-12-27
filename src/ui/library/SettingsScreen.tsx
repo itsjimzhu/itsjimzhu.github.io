@@ -51,11 +51,11 @@ export function SettingsScreen({ library, bar, tabs }: SettingsScreenProps) {
       panel={
         <section className="lab-panel" aria-label="Settings">
           <div className="library-card">
-            <h2>How you hold the cube</h2>
+            <h2>Your solving orientation</h2>
             <p className="library-value">{capital(holdText(hold))}</p>
             <p>{state("hold")}</p>
             <p>{HOLD_WHY}</p>
-            {change("hold", "how you hold the cube", chosen.includes("hold") ? "Change" : "Check or change")}
+            {change("hold", "solving orientation", chosen.includes("hold") ? "Change" : "Check or change")}
           </div>
           <div className="library-card">
             <h2>Buffers</h2>
@@ -152,16 +152,16 @@ function HoldEditor(props: EditorProps) {
   return (
     <Screen
       panel={
-        <section className="lab-panel" aria-label="How you hold the cube">
-          <Title>How you hold the cube</Title>
+        <section className="lab-panel" aria-label="Your solving orientation">
+          <Title>Your solving orientation</Title>
           <p>{HOLD_WHY}</p>
-          <p>The Lab shows its cube this way too.</p>
+          <p>The Lab shows its cube in this orientation too.</p>
           {colours("On top", top, (face) => {
             setTop(face);
             if (front && !canBeInFront(face, front)) setFront(null);
           }, () => true)}
           {colours("In front", front, setFront, (face) => canBeInFront(top, face))}
-          <p role="status">{front ? `You hold the cube with ${holdText({ top, front })}.` : "! Now choose the colour in front."}</p>
+          <p role="status">{front ? `Orientation: ${holdText({ top, front })}.` : "! Now choose the colour in front."}</p>
         </section>
       }
       dock={

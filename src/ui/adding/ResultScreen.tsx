@@ -84,7 +84,7 @@ export function ResultScreen({ state, result, actions, leave, practise }: Result
         This is what the cube reported, not quite what you did: it reports a slice as two turns, and then names later turns differently.
         {cancelling > 0 && ` ${many(cancelling, "turn")} cancel${cancelling === 1 ? "s" : ""} out. That is normal with slices.`}
       </p>
-      <p className="lab-small">Hold: {holdWords(hold).toLowerCase()}. If you held it another way, {pair.letters} is wrong: do it again with the right hold.</p>
+      <p className="lab-small">Solving orientation: {holdWords(hold).toLowerCase()}. If you used another orientation, {pair.letters} is wrong: do it again in the right one.</p>
     </Frame>
   );
 }

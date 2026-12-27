@@ -134,7 +134,7 @@ function StartButton({ lab, text, actions, changingHold = false }: { lab: LabCon
   const supported = useLab(lab, ({ bluetoothSupported }) => bluetoothSupported);
   return (
     <button key="start" type="button" className="lab-primary" disabled={changingHold || (!connected && !supported)} onClick={() => actions.start()}>
-      {changingHold ? "Choose the hold first" : connected || !supported ? text : `Connect and ${text.toLowerCase()}`}
+      {changingHold ? "Choose the orientation first" : connected || !supported ? text : `Connect and ${text.toLowerCase()}`}
     </button>
   );
 }
@@ -259,7 +259,7 @@ function NotTaken({ state, stage, actions, lab, leave }: PartProps & { stage: Ex
       <p className="adding-why">{other ? `${other.what} ${other.next}` : stage.name === "failed" && stage.message}</p>
       <p>Nothing was saved.{!hopeless && " You can start from the cube as it is now."}</p>
       {stage.name === "other" && stage.turnedSince && <TurnedSince />}
-      {stage.name === "other" && <p>Hold: {holdWords(stage.hold).toLowerCase()}.</p>}
+      {stage.name === "other" && <p>Orientation: {holdWords(stage.hold).toLowerCase()}.</p>}
       {state.wanted && <p>Wanted: {state.wanted.letters}, {cycleOf(state.wanted)}.</p>}
       {stage.turns.count > 0 && <Turns turns={stage.turns} />}
     </Frame>

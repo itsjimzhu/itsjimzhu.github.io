@@ -62,7 +62,7 @@ export function isHold({ top, front }: Hold): boolean {
 /** Throws if top and front are the same or opposite faces. */
 function rotationTo({ top, front }: Hold): Rotation {
   const found = ROTATIONS.find(({ hold }) => hold.top === top && hold.front === front);
-  if (!found) throw new Error(`A cube cannot be held with ${top} on top and ${front} in front.`);
+  if (!found) throw new Error(`A cube cannot have ${top} on top and ${front} in front.`);
   return found;
 }
 

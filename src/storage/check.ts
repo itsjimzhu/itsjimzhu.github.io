@@ -258,7 +258,7 @@ export function checkAlgorithm(cube: KPuzzle, value: unknown, where: string): Al
     performed.turnTiming = timingOf(given.turnTiming, `${where}.turnTiming`, performed.turnMs);
     performed.hold = held;
   } else if (Object.keys(performed).some((name) => given[name as keyof typeof performed] !== null)) {
-    fail(where, "has face turns, times or a hold, but did not come from the cube");
+    fail(where, "has face turns, times or an orientation, but did not come from the cube");
   } else if (given.text === null) {
     fail(`${where}.text`, "is missing");
   }

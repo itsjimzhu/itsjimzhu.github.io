@@ -144,7 +144,7 @@ test("a damaged one gives the usual one and says so, until he chooses", async ()
 test("without saved data: the usual one, saying so, and a choice lasts until the app is closed", async () => {
   stop = hold.follow();
   source.set({ storageProblem: new StorageError("unavailable") });
-  await shows(USUAL, expect.stringMatching(/not letting the app save data.*This is the usual hold/));
+  await shows(USUAL, expect.stringMatching(/not letting the app save data.*This is the usual solving orientation/));
   hold.choose(GREEN);
   await shows(GREEN, expect.stringContaining("Your choice lasts until the app is closed"));
   // Leaving the Lab and coming back keeps it.

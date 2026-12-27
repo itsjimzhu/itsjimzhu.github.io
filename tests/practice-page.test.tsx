@@ -75,10 +75,10 @@ describe("setting up", () => {
       fireEvent.click([...screen.getByRole("group", { name: label }).querySelectorAll("button")].find((each) => each.textContent === colour)!);
     tap("Change");
     // Nothing starts while it is open, so no colour can look chosen without being used.
-    expect(button("Choose the hold first").disabled).toBe(true);
+    expect(button("Choose the orientation first").disabled).toBe(true);
     pickColour("On top", "Orange");
     expect(screen.getByRole("group", { name: "In front" }).querySelector('[aria-pressed="true"]')).toBeNull();
-    expect(button("Choose the hold first").disabled).toBe(true);
+    expect(button("Choose the orientation first").disabled).toBe(true);
     const front = screen.getByRole("group", { name: "In front" }).textContent;
     expect(front).not.toMatch(/Orange|Red/);
     await during(async () => (pickColour("In front", "Blue"), kit.saved()));
@@ -154,7 +154,7 @@ describe("drilling", () => {
       await during(async () => (kit.turn(turnsOf(ALGS.get(kit.asked)!, WHITE_GREEN)), await kit.pass(1700)));
       if (i < 2) await during(async () => (tap(/^Skip/), await kit.pass(600)));
     }
-    expect(about()).toBe("Your last few pairs are right with white on top, green in front. Tap Pause to change the hold.");
+    expect(about()).toBe("Your last few pairs are right with white on top, green in front. Tap Pause to change the orientation.");
     tap("Pause");
     expect(screen.getByText("White on top, orange in front")).toBeTruthy();
     await during(async () => (tap("Use white on top, green in front"), await kit.saved(), await kit.pass(600)));
