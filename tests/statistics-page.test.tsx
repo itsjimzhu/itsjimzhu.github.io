@@ -79,6 +79,19 @@ test("a solve opens with its scramble and pairs, back closes it, and it is delet
   expect(await listSolves(db)).toMatchObject([{ memoMs: 60_000 }]);
 });
 
+test("an old DNF opens with its review", async () => {
+  localStorage.setItem(KIND_KEY, "full");
+  // It needed the opposite pair.
+  const start = toFacelets(applyMoves(solvedState(puzzle), turns));
+  await addSolve(db, { ...newSolve(), kind: "full", outcome: "given-up", startFacelets: start, moves: turns, moveMs: turns.map((_, i) => i * 100) });
+  await show();
+  tap(/^DNF/);
+  const opened = screen.getByRole("region", { name: "Solve" });
+  expect(opened.textContent).toContain("Pair 1 was VT. TV would have solved it.");
+  const time = ((turns.length - 1) / 10).toFixed(2);
+  expect(within(opened).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["Corners", time, "VT", "–", time]);
+});
+
 test("the pairs in three orders, and a pair's own page and back", async () => {
   await firstUse(db);
   const { id } = await startSession(db, { ...newSession(), cube: "bluetooth" });

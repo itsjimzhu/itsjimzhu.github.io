@@ -7,7 +7,8 @@ import { applyMoves, toFacelets, type CubeState, type KPuzzle } from "../../cube
 import type { Tracking } from "../../device/tracker";
 import { reviewTake, toSave, type Offer } from "../../learn/review";
 import { suggestNotation } from "../../learn/suggest";
-import { findPairs, type SolvePart } from "../../solves/pairs";
+import type { SolvePart } from "../../solves/pairs";
+import { reviewSolve, type Review } from "../../solves/review";
 import { makeScramble, randomTarget } from "../../solves/scramble";
 import { createSolve, step, type Solve, type SolveInput } from "../../solves/solve";
 import { addAlgorithm, listAlgorithms } from "../../storage/algorithms";
@@ -228,11 +229,12 @@ export class Solving implements SolvingController {
   }
 
   #resultOf(run: Run): ResultView {
-    const { target, result } = run.solve;
+    const { kind, target, result } = run.solve;
     const { outcome, memoMs, spanMs, moves, moveMs } = result!;
     const { settings, lettering } = this.#saved!;
-    run.parts = findPairs(this.#options.cube, { start: target, turns: moves.map(({ move }) => move), moveMs }, { ...settings, lettering });
-    return { outcome, memoMs: hundredths(memoMs), solveMs: hundredths(spanMs), pairs: run.parts.map(({ letters, turningMs, gapMs }) => ({ letters, turningMs, gapMs, fresh: null })) };
+    const review = reviewSolve(this.#options.cube, kind, { start: target, turns: moves.map(({ move }) => move), moveMs }, { ...settings, lettering });
+    run.parts = review.parts;
+    return { outcome, memoMs: hundredths(memoMs), solveMs: hundredths(spanMs), ...viewOf(review) };
   }
 
   /** Offers the algorithms that he has not saved for their pair, each with a notation. */
@@ -315,6 +317,12 @@ export class Solving implements SolvingController {
     for (const listener of [...this.#listeners]) listener();
   }
 }
+
+/** The review as the screens show it. New algorithms come later, and only right after a solve. */
+export const viewOf = ({ parts, sentence }: Review): Pick<ResultView, "pairs" | "review"> => ({
+  pairs: parts.map(({ letters, name, number, section, turningMs, gapMs }) => ({ letters, name, number, section, turningMs, gapMs, fresh: null })),
+  review: sentence,
+});
 
 export const hundredths = (ms: number | null) => (ms === null ? null : Math.round(ms / 10) * 10);
 
