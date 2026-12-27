@@ -306,7 +306,7 @@ describe("words", () => {
     expect(said({ kind: "invalid", letters: "AB", reason: "unconfirmed", takenBack: true, count: 3 }).title).toBe("The last 3 do not count");
   });
   test("the end says how each kind was counted", () => {
-    const none: EndView = { round: "free", stopped: true, asked: 1, known: 1, after: null, done: 1, right: 1, recovered: 0, turnedBefore: 0, hinted: 0, skipped: 0, notCounted: 0, recallMs: null, executionMs: null, onePair: false, again: [], settling: false };
+    const none: EndView = { round: "free", stopped: true, asked: 1, known: 1, after: null, done: 1, right: 1, recovered: 0, turnedBefore: 0, hinted: 0, skipped: 0, notCounted: 0, recallMs: null, executionMs: null, onePair: false, again: [], settling: false, speed: null };
     expect(countWords(none)).toEqual([]);
     expect(countWords({ ...none, recovered: 1, turnedBefore: 5, hinted: 2, skipped: 3, notCounted: 4 })).toHaveLength(5);
   });

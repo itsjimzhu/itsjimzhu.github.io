@@ -25,9 +25,10 @@ import {
 import { verdictOf } from "../../training/results";
 import { trainerOf, type TrainingSettings } from "../../training/settings";
 import type { CubeNews, Following, SmartCubeLab } from "../lab";
-import type { DrillView, EndView, Feedback, InvalidWhy, PairChip, PromptView, Round, SavingView, Trouble } from "../practiceTypes";
+import type { DrillView, EndView, Feedback, InvalidWhy, PairChip, PromptView, Round, SavingView, SpeedView, Trouble } from "../practiceTypes";
 import { executionOf, isRight, middle, recallOf, type Candidate } from "./pick";
 import { Saver } from "./saver";
+import { speedOf, speedTime } from "./speed";
 import { TOO_SOON_MS, UNDONE_MS } from "./times";
 
 export interface DrillOptions {
@@ -58,7 +59,7 @@ interface Leg {
 
 type FeedbackBody = Feedback extends infer F ? (F extends Feedback ? Omit<F, "id"> : never) : never;
 
-const ONCE: Record<Round, Once | null> = { free: null, today: "right", sort: "asked" };
+const ONCE: Record<Round, Once | null> = { free: null, today: "right", sort: "asked", speed: null };
 
 const WHY: Record<InvalidReason, InvalidWhy> = {
   disconnected: "connection",
@@ -121,6 +122,7 @@ export class Drill {
   #legs = 0;
   #right = 0;
   #done = 0;
+  #speed: SpeedView | null = null;
   /** The latest wrong attempts since the last right one, by leg and number. */
   #misfits = new Map<string, Misfit & { turns: number }>();
   #otherHold: Hold | null = null;
@@ -137,6 +139,7 @@ export class Drill {
     this.#hidden = options.hidden;
     this.#following = options.lab.followCube((news) => this.#hear(news));
     this.#leg = this.#newLeg(this.#following.tracking, this.cases);
+    this.#count();
     this.#stopLooking = options.lab.subscribe(() => {
       this.#look();
       this.#changed();
@@ -220,7 +223,7 @@ export class Drill {
     this.#savers.push(leg.saver);
     this.#legs += 1;
     const pairs = cases.map((each) => ({ pair: pairOfCase(each.case), algorithmId: each.algorithmId }));
-    leg.session = createSession({ cube, cases: pairs, settings: training, random: seededRandom(seed()), tracking, once: ONCE[round] });
+    leg.session = createSession({ cube, cases: pairs, settings: training, random: seededRandom(seed()), tracking, once: ONCE[round], shown: round === "speed" });
     leg.simulated = lab.getState().connection.kind === "simulated";
     return leg;
   }
@@ -397,7 +400,8 @@ export class Drill {
   }
 
   #describe({ record, putBack }: Ended): FeedbackBody {
-    const { outcome, done, hinted, recovered, executionMs, recallMs } = record;
+    const { outcome, done, recovered } = record;
+    const { hinted, executionMs, recallMs } = this.round === "speed" ? { hinted: false, executionMs: speedTime(record), recallMs: null } : record;
     const letters = this.#lettersOf(record.case);
     switch (outcome) {
       case "correct":
@@ -438,8 +442,12 @@ export class Drill {
     this.#done = this.#right = 0;
     for (const record of this.#results.values()) {
       if (record.outcome === "correct" || record.outcome === "incorrect" || record.outcome === "timeout") this.#done++;
-      if (isRight(record)) this.#right++;
+      if (this.round === "speed" ? record.outcome === "correct" : isRight(record)) this.#right++;
     }
+    if (this.round !== "speed") return;
+    const [{ letters, algorithm }] = this.cases;
+    const parsed = parseAlg(algorithm.text ?? "");
+    this.#speed = speedOf(letters, [...this.#results.values()], parsed.ok ? parsed.alg : null, this.#options.training.hold);
   }
 
   // What the screens show
@@ -473,7 +481,9 @@ export class Drill {
       round: this.round,
       left: view.left,
       hold: this.#options.training.hold,
-      otherHold: this.#otherHold,
+      // Its way out of a wrong one is Pause, which a speed drill does not have.
+      otherHold: this.round === "speed" ? null : this.#otherHold,
+      speed: this.#speed,
     };
     return (this.#view = old ? keep(old, next) : next);
   }
@@ -521,6 +531,7 @@ export class Drill {
       asked: results.size,
       known: [...results.values()].filter(Boolean).length,
       after: null,
+      speed: this.#speed,
     };
   }
 

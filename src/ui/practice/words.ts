@@ -3,7 +3,7 @@ import type { DrillView, EndView, Feedback, Hold, InvalidWhy } from "../../app/p
 import { COLOURS } from "../library/colours";
 
 /** 1234 becomes "1.23 s". */
-export const seconds = (ms: number) => `${(ms / 1000).toFixed(2)} s`;
+export const seconds = (ms: number | null) => (ms === null ? "–" : `${(ms / 1000).toFixed(2)} s`);
 
 export const many = (count: number, thing: string) => `${count} ${thing}${count === 1 ? "" : "s"}`;
 

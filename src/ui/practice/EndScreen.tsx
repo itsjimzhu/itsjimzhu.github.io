@@ -1,5 +1,5 @@
-import type { EndView, PracticeActions, SavingView } from "../../app/practiceTypes";
-import { Unsaved } from "./parts";
+import type { EndView, PracticeActions, SavingView, SpeedView } from "../../app/practiceTypes";
+import { Pause, Unsaved } from "./parts";
 import { countWords, many, seconds } from "./words";
 
 interface EndScreenProps {
@@ -10,6 +10,7 @@ interface EndScreenProps {
 
 export function EndScreen({ end, saving, actions }: EndScreenProps) {
   const { done, right, recallMs, executionMs, onePair, again, settling, round, asked } = end;
+  if (end.speed) return <SpeedEnd end={end} speed={end.speed} saving={saving} actions={actions} />;
   const nothing = done === 0 && asked === 0 && countWords(end).length === 0;
   return (
     <>
@@ -54,6 +55,53 @@ export function EndScreen({ end, saving, actions }: EndScreenProps) {
       <footer className="lab-dock">
         <Unsaved saving={saving} actions={actions} />
         {round === "free" ? <FreeButtons end={end} actions={actions} /> : <RoundButtons end={end} actions={actions} />}
+      </footer>
+    </>
+  );
+}
+
+function SpeedEnd({ end: { right, done, settling }, speed, saving, actions }: EndScreenProps & { speed: SpeedView }) {
+  const { letters, tries, bestMs, averageMs, usualPause } = speed;
+  return (
+    <>
+      <header className="lab-header" data-tone="good">
+        <div className="practice-heading">
+          <h1>{done === 0 ? "Nothing done yet" : `${letters}: ${right} of ${done} right`}</h1>
+          <p role="status">{settling ? "Checking the last one with the cube…" : saving.problem === null && done > 0 ? "Everything is saved." : ""}</p>
+        </div>
+      </header>
+      <div className="lab-panels">
+        <section className="lab-panel" aria-label="How it went">
+          <dl className="lab-big">
+            <div>
+              <dt>Best</dt>
+              <dd>{seconds(bestMs)}</dd>
+            </div>
+            <div>
+              <dt>Average</dt>
+              <dd>{seconds(averageMs)}</dd>
+            </div>
+          </dl>
+          {usualPause && <Pause {...usualPause} title={`Longest pause, in ${usualPause.count} of the ${usualPause.of} timed`} />}
+          {tries.length > 0 && <h2>All times</h2>}
+          <ol className="practice-times">
+            {tries.map(({ ms, right }, i) => (
+              <li key={i}>{ms !== null ? seconds(ms) : right ? "✓ no time" : "✕ wrong"}</li>
+            ))}
+          </ol>
+          <p className="lab-small">From the first turn to the last. A try with a false start has no time. A speed drill does not change when the pair comes back for review.</p>
+        </section>
+      </div>
+      <footer className="lab-dock">
+        <Unsaved saving={saving} actions={actions} />
+        <div className="lab-actions">
+          <button key="choose" type="button" onClick={() => actions.toSetup()}>
+            Choose pairs
+          </button>
+          <button key="same" type="button" className="lab-primary" onClick={() => actions.practiseAgain("same")}>
+            Drill {letters} again
+          </button>
+        </div>
       </footer>
     </>
   );

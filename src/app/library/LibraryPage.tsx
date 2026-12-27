@@ -48,7 +48,8 @@ export function LibraryPage({ db, leave, leaveAnyway, goTo, beforeLeave }: Datab
 
   if (library) {
     const addOnCube = (name: string | null) => goTo("add", name === null ? undefined : detailOf(name));
-    return <LibraryScreens library={library} leaveAnyway={leaveAnyway} beforeLeave={beforeLeave} addOnCube={addOnCube} opensWith={opensWith} />;
+    const speedDrill = (name: string) => goTo("practice", `${detailOf(name)}/speed`);
+    return <LibraryScreens library={library} leaveAnyway={leaveAnyway} beforeLeave={beforeLeave} addOnCube={addOnCube} speedDrill={speedDrill} opensWith={opensWith} />;
   }
   return (
     <main>

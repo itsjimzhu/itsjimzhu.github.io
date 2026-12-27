@@ -1,5 +1,11 @@
 /** What a saved attempt says about how well he knows the pair. Pure. */
-import type { Attempt } from "../storage/types";
+import type { Attempt, Session } from "../storage/types";
+
+/**
+ * A session of a speed drill. The algorithm is shown all the time and the pair is no surprise, so
+ * it says nothing about his memory, right or wrong. Only there may one pair follow itself by choice.
+ */
+export const isSpeedDrill = ({ caseCount, trainer }: Pick<Session, "caseCount" | "trainer">) => caseCount === 1 && trainer.avoidRecent === 0;
 
 type Result = Pick<Attempt, "outcome" | "hinted" | "recovered" | "recallMs" | "recallTiming" | "executionMs" | "moveTiming" | "leadIn">;
 

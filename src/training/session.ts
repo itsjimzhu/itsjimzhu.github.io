@@ -143,6 +143,8 @@ export interface SessionOptions {
   tracking: Tracking | null;
   /** When a pair is not asked again, so that the round ends. Null or left out: never. */
   once?: Once | null;
+  /** The algorithm is shown from the start, so every attempt is `hinted`. */
+  shown?: boolean;
 }
 
 export type Once = "right" | "asked";
@@ -257,6 +259,7 @@ export interface Session {
   readonly prompts: number;
   readonly chooser: Chooser;
   readonly once: Once | null;
+  readonly shown: boolean;
   /** The cases that no settled attempt has taken off the list. Null if the round has no end. */
   readonly left: readonly string[] | null;
   readonly retry: Asked | null;
@@ -307,7 +310,7 @@ export interface SessionView {
 }
 
 /** Throws if the options make no sense. */
-export function createSession({ cube, cases, settings, random, tracking, once = null }: SessionOptions): Session {
+export function createSession({ cube, cases, settings, random, tracking, once = null, shown = false }: SessionOptions): Session {
   const problem = settingsProblem(settings);
   if (problem) throw new Error(problem);
   if (cases.length === 0) throw new Error("There is no case to train.");
@@ -338,6 +341,7 @@ export function createSession({ cube, cases, settings, random, tracking, once = 
     prompts: 0,
     chooser: newChooser([...algorithmIds.keys()], random),
     once,
+    shown,
     left: once && [...algorithmIds.keys()],
     retry: null,
     putOff: null,
@@ -786,7 +790,7 @@ function nextCase(d: Draft): Asked {
   }
   const { name, chooser } = d.left ? chooseFrom(d.chooser, stillLeft(d), d.settings) : choose(d.chooser, d.settings);
   d.chooser = chooser;
-  return { name, hinted: false };
+  return { name, hinted: d.shown };
 }
 
 /** Closes the open attempt without a record, because nothing was turned. The next one gets its `leadIn`. */

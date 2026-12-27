@@ -50,6 +50,18 @@
 .practice-about { flex: none; height: min(6.2rem, 20dvh); padding: 0.25rem 1rem; overflow-y: auto; text-align: center; overflow-wrap: anywhere; }
 .practice .practice-about .practice-alg { font-size: min(1.5rem, 32px); font-weight: 600; line-height: 1.2; }
 
+/* A speed drill: the last time in place of the letters, and room for the algorithm and the pause in it. */
+.practice-speed { width: 100%; padding: 0 var(--edge); text-align: center; }
+.practice-speed > .lab-big { max-width: 24rem; margin: 2cqh auto 0; }
+@media (max-width: 899px) {
+  /* Smaller on a short phone, where the times need the room. */
+  .practice .practice-pair:has(.practice-speed) .cube-3d-stage { font-size: min(14cqw, 11cqh - 16px); }
+}
+.practice-about[data-speed] { height: min(12rem, 30dvh); }
+.practice-about[data-speed] > p + p { margin-top: var(--gap); }
+.practice-mark { display: inline-block; padding: 0 0.35rem; white-space: nowrap; border: 2px solid var(--wait); border-radius: var(--corner); background: var(--wait-pale); }
+.practice-times { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.4rem; margin: 0; padding-left: 2rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
 .practice .practice-dock { padding: 0 var(--edge) var(--gap); border: 0; }
 .practice-keys { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .practice .practice-keys > button:not(.lab-primary) { min-height: 4rem; padding: 0.2rem; line-height: 1.15; color: var(--go); border-color: transparent; }
@@ -81,7 +93,7 @@
   .practice-pair > .cube-3d { grid-area: 1 / 1 / 4 / 2; align-self: center; width: 100%; }
   .practice .practice-pair .cube-3d-stage { font-size: min(16cqw, 13cqh); }
   .practice .practice-letters { grid-area: 2 / 2; font-size: min(24cqw, 60cqh); }
-  .practice .practice-waiting { grid-area: 2 / 2; }
+  .practice .practice-waiting, .practice-speed { grid-area: 2 / 2; }
   .practice-pair > .timer-press { grid-area: 3 / 2; align-self: start; }
   .practice .practice-dock > * { width: 100%; max-width: 44rem; margin-inline: auto; }
   .practice [data-stage="end"] .lab-panel > *, .practice [data-stage="end"] .lab-dock > * { width: 100%; max-width: 44rem; margin-inline: auto; }

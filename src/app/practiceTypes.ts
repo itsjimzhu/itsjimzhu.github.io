@@ -21,8 +21,8 @@ export type Size = (typeof SIZES)[number];
 export const MINUTES = [5, 10, 20] as const;
 export type Minutes = (typeof MINUTES)[number];
 
-/** "today" and "sort" end by themselves: once each pair was right, or was asked once. */
-export type Round = "free" | "today" | "sort";
+/** "today" and "sort" end by themselves: once each pair was right, or was asked once. "speed" is one pair with its algorithm shown. */
+export type Round = "free" | "today" | "sort" | "speed";
 
 /** Kept in this browser, so that the page opens as he left it. */
 export interface Choice {
@@ -95,6 +95,8 @@ export interface SetupView {
   chosen: readonly PairChip[];
   /** The one pair that he came here for, from another page. It is instead of his own choice, which is kept. */
   only: PairChip | null;
+  /** He came for a speed drill with it. */
+  speed: boolean;
   /** How many match, before `size` limits them. */
   matching: number;
   /** How many of `chosen` he has never got right. */
@@ -167,6 +169,33 @@ export interface PromptView {
   shown: boolean;
 }
 
+/** Where the longest pause was. */
+export interface PauseView {
+  /** The algorithm up to there, and from there on. */
+  before: string;
+  after: string;
+  ms: number;
+  /** These are only the turns that the cube reported, because they are not those of the algorithm. */
+  isTurns: boolean;
+}
+
+/** A speed drill so far. */
+export interface SpeedView {
+  letters: string;
+  /** Oldest first. A wrong one has no time, nor has one with a false start or lost turns. */
+  tries: readonly { ms: number | null; right: boolean }[];
+  /** These are of those with a time. */
+  lastMs: number | null;
+  bestMs: number | null;
+  /** The mean of the last five. Null until there are five. */
+  lastFiveMs: number | null;
+  averageMs: number | null;
+  /** In the last one with a time. Null if he did not pause. */
+  pause: PauseView | null;
+  /** The place that had it in most tries: in `count` of `of`. */
+  usualPause: (PauseView & { count: number; of: number }) | null;
+}
+
 export interface DrillView {
   /** "paused" by him, or by the trainer because nobody was there. */
   phase: "waiting" | "recall" | "execution" | "paused";
@@ -190,6 +219,8 @@ export interface DrillView {
   hold: Hold;
   /** The one hold in which the last few wrong pairs would all have been right, or null. */
   otherHold: Hold | null;
+  /** Null in other rounds. */
+  speed: SpeedView | null;
 }
 
 export interface EndView {
@@ -222,6 +253,8 @@ export interface EndView {
   known: number;
   /** Null until everything is saved and the schedule is worked out again. */
   after: AfterView | null;
+  /** Null after other rounds. */
+  speed: SpeedView | null;
 }
 
 export interface AfterView {

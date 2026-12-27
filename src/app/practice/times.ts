@@ -8,6 +8,9 @@ import { DEFAULT_SETTINGS } from "../../training/settings";
 /** How long he may stop inside an algorithm before the app says what he did: the trainer's `judgeMs`. */
 export const PATIENCE_MS: Record<Patience, number> = { short: 700, medium: DEFAULT_SETTINGS.judgeMs, long: 1500 };
 
+/** The halves of a slice come up to this far apart, so it is no pause: see src/training/settings.ts. */
+export const SLICE_MS = 64;
+
 /** "Undone" is shown for this long. */
 export const UNDONE_MS = 3000;
 

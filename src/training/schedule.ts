@@ -34,7 +34,7 @@ import { oldestFirst } from "../storage/order";
 import type { Algorithm, Attempt, Session } from "../storage/types";
 import { pairOfCase } from "./cases";
 import { holdsAlong, likelyHold, MISFITS, type Misfit } from "./holds";
-import { executionOf, middle, recallOf, verdictOf } from "./results";
+import { executionOf, isSpeedDrill, middle, recallOf, verdictOf } from "./results";
 import { byPlace, turnsKey } from "./undo";
 
 const HOUR = 3_600_000;
@@ -119,8 +119,8 @@ export function scheduleOf(
   attempts: readonly Attempt[],
   { algorithms: saved, nowMs, corrections = new Map() }: ScheduleOptions,
 ): Schedule {
-  // The simulated cube says nothing about him.
-  const from = new Map(sessions.filter((session) => session.cube === "bluetooth").map((session) => [session.id, session]));
+  // The simulated cube says nothing about him, and a speed drill nothing about his memory.
+  const from = new Map(sessions.filter((session) => session.cube === "bluetooth" && !isSpeedDrill(session)).map((session) => [session.id, session]));
   const all = inOrder(attempts.filter((attempt) => from.has(attempt.sessionId)), nowMs);
   const algorithms = new Map(saved.map((algorithm) => [algorithm.id, algorithm]));
   const isOtherByHand = comparedByHand(all, from, algorithms);

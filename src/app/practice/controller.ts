@@ -37,17 +37,19 @@ export interface PracticeOptions {
   askToKeepData: () => Promise<boolean>;
   /** A pair to practise now, once, without changing what he chose here. */
   only?: string | null;
+  /** Whether he came for a speed drill with it. It starts by itself if a cube is connected. */
+  speed?: boolean;
   /** Whether to put in the built-in algorithms if nothing was ever saved. Off in most tests. */
   builtIn: boolean;
 }
 
 const NO_DRILL: DrillView = {
   phase: "waiting", pausedIdle: false, trouble: null, prompt: null, didOther: false, retry: null, queued: false, notConfirming: false, feedback: null,
-  right: 0, done: 0, round: "free", left: null, hold: DEFAULT_SAVED.hold, otherHold: null,
+  right: 0, done: 0, round: "free", left: null, hold: DEFAULT_SAVED.hold, otherHold: null, speed: null,
 };
 const NO_END: EndView = {
   done: 0, right: 0, recovered: 0, turnedBefore: 0, hinted: 0, skipped: 0, notCounted: 0, recallMs: null, executionMs: null, onePair: false, again: [], settling: false,
-  round: "free", stopped: false, asked: 0, known: 0, after: null,
+  round: "free", stopped: false, asked: 0, known: 0, after: null, speed: null,
 };
 const ALL_SAVED: SavingView = { problem: null, waiting: 0, lost: 0 };
 
@@ -104,7 +106,8 @@ export class Practice implements PracticeController {
       saveHold: (hold) => void this.#saveHold(hold),
       start: () => {
         // Not while a hold is being chosen: he may think that it is used already.
-        if (!this.#state.setup.changingHold) this.#start(this.#pick().chosen, this.#choice().which === "today" ? "today" : "free");
+        const { changingHold, speed } = this.#state.setup;
+        if (!changingHold) this.#start(this.#pick().chosen, speed ? "speed" : this.#choice().which === "today" ? "today" : "free");
       },
       startSorting: () => {
         if (!this.#state.setup.changingHold) this.#start(this.#sorting()?.chosen ?? [], "sort");
@@ -121,7 +124,7 @@ export class Practice implements PracticeController {
       practiseAgain: (which) => {
         const { again } = this.#state.end;
         const cases = this.#drill?.cases ?? [];
-        this.#start(which === "same" ? cases : cases.filter((each) => again.some((missed) => missed.case === each.case)));
+        this.#start(which === "same" ? cases : cases.filter((each) => again.some((missed) => missed.case === each.case)), this.#drill?.round === "speed" ? "speed" : "free");
       },
       resume: () => {
         this.#connect();
@@ -186,7 +189,10 @@ export class Practice implements PracticeController {
       this.#algorithms = algorithms;
       this.#lettering = letteringOf(read);
       this.#findCandidates();
+      const isFirst = this.#state.status === "loading";
       this.#set({ status: "ready", trouble: null, setup: this.#setup() });
+      // Otherwise he taps Start, because the browser only lets a tap connect one.
+      if (isFirst && this.#state.setup.speed && this.#options.lab.getState().connection.status === "connected") this.actions.start();
       // Not worth waiting for: it can be long. What was just done has to be in it.
       await Promise.all(this.#drills().map((drill) => drill.saveAgain()));
       const [sessions, attempts] = await Promise.all([listSessions(db), listAttempts(db)]);
@@ -298,6 +304,7 @@ export class Practice implements PracticeController {
       timed: count(({ timeMs }) => timeMs !== null),
       chosen,
       only: this.#onlyIn(choice.kind),
+      speed: this.#options.speed === true && this.#onlyIn(choice.kind) !== null,
       matching,
       fresh: past ? chosen.filter((each) => !past.get(each.case)?.everRight).length : 0,
       turned: chosen.filter((each) => this.#isTurned(each)).map(({ letters }) => letters),
@@ -425,7 +432,9 @@ export class Practice implements PracticeController {
       hold: this.#read.settings.hold,
       judgeMs,
       judgeRepeatedMs: Math.max(DEFAULT_SETTINGS.judgeRepeatedMs, judgeMs),
-      timeLimitMs: timeLimitS === null ? null : timeLimitS * 1000,
+      timeLimitMs: timeLimitS === null || round === "speed" ? null : timeLimitS * 1000,
+      // The same pair again at once. This is also how `isSpeedDrill` knows a saved one.
+      avoidRecent: round === "speed" ? 0 : DEFAULT_SETTINGS.avoidRecent,
       // The other rounds keep a pair and its inverse apart, because the first gives the second away.
       besideInverse: round === "free" && besideInverse,
     };
