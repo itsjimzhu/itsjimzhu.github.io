@@ -143,7 +143,7 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
   - A new message cuts off the old one. The recall starts when the pair is shown, as without speech. (Default)
 - Speed drill: one pair several times in a row, with each time, the best, and where the user pauses. (Confirmed)
   - It starts from a pair's page and goes on until the user stops it, with a tap, the spacebar or Stop. The algorithm is shown all the time, and nothing is spoken. (Default)
-  - The time is the turning time. The average is the plain mean of the last five. Wrong tries and those with a false start have no time. (Default)
+  - The time is the turning time. The average of 5 is the WCA one: the last five without the best and the worst. Wrong tries and those with a false start have no time. (Default)
   - The longest pause of each try is marked in the algorithm with its length. At the end the app says where it was in most tries. (Default)
   - The tries are saved, but count for nothing in spaced review, right or wrong. Nor do they make a pair missed or slow. (Default)
 - Comparing algorithms: two or more for a pair, and which is faster for the user. (Confirmed)
@@ -158,9 +158,10 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
   - Every solve is saved, also a DNF, and is in the backup. The pairs are worked out again from its turns. (Default)
   - The pairs are recognised whatever algorithms the user knows, and without pauses. No algorithm sheet is needed. (Confirmed)
   - If the cube ends solved, pairs that bring pieces home count for more than pauses. After a mistake only the turns and the pauses decide. (Default)
+  - Two pairs in a row that share a letter are together one cycle. A stretch of more than 16 turns that can be cut into two whole pairs is therefore two, and one of more than 30 turns is never a single pair. (Default)
   - An algorithm that is new for its pair is offered under that pair in the result, with a notation, its time and Save. (Confirmed)
   - It is saved beside the others and does not become the main one, unless the pair has none. Nothing is saved by itself, and the offers are gone with the next scramble. (Default)
-  - It is not offered if a turn was taken back at once, or if the pair brought no piece home. (Default)
+  - It is not offered if a turn was taken back at once, if the pair brought no piece home, or if no commutator notation is found for it. (Default)
   - Without a cube the page only offers to connect one. (Default)
 - Full blind solve review: memo and execution, the commutators done with their times, and where a failed solve went wrong. (Confirmed)
 - No syncing between devices for now. (Confirmed)
@@ -239,3 +240,4 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
 - 2026-12-27: Timed solves exist for Edges, Corners and Full, and the app opens on Solve. Defaults added for the scramble, giving up, saving and the page without a cube. Backups have a new version, and older ones still load. Confirmed: the cube on the timer page is static for now, and can be turned by the user.
 - 2026-12-27: The speed drill exists. Defaults added for its start and stop, its times, the pauses, and that it counts for nothing in spaced review.
 - 2026-12-27: Confirmed: pairs in a solve are recognised without an algorithm sheet, and new algorithms are offered after it. Defaults added for how pairs are told apart, and for when an algorithm is offered and how it is saved.
+- 2026-12-27: Defaults added: two pairs that share a letter are told apart, and an algorithm without a commutator notation is not offered. The speed drill's average of 5 is now the WCA one.

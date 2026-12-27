@@ -141,7 +141,7 @@ describe("the pairs of a solve", () => {
     for (let i = 0; i < 5; i++) {
       const done = solutionOf([...traced("edge", edges, next), ...traced("corner", corners, next)]);
       expectParts(done, partsOf(done, 90, 700));
-      // Where one ends can then be unclear, if it is written with turns that cancel.
+      // Where one ends can then be unclear.
       expect(partsOf(done, 90, 100).map(({ pair }) => pair)).toEqual(done.algs.map(({ pair }) => pair));
     }
   });
@@ -150,6 +150,11 @@ describe("the pairs of a solve", () => {
     const names = ["UFR>UBL>LDB", "UFR>UFL>UBR", "UFR>FDR>RDB"];
     const done = solutionOf(names.map((name) => set.find((each) => each.case === name)!));
     expectParts(done, partsOf(done, 90, 700));
+  });
+
+  test("two pairs that share a letter are two, not the one cycle that they are together", () => {
+    const done = solutionOf(["UFR>UBL>LDB", "UFR>LDB>RDF"].map((name) => set.find((each) => each.case === name)!));
+    for (const between of [700, 100]) expect(partsOf(done, 90, between).map(({ pair }) => pair)).toEqual(done.algs.map(({ pair }) => pair));
   });
 
   test("a hesitation inside an algorithm, where it could be two pairs, and none before it", () => {
@@ -209,10 +214,21 @@ function traced(kind: BuiltIn["kind"], count: number, next: () => number): Built
   });
 }
 
+/** Turns that meet and cancel are not done, as in U U', and three of one are one the other way. */
+function asDone(turns: QuarterTurn[]): QuarterTurn[] {
+  const done: QuarterTurn[] = [];
+  for (const turn of turns) {
+    if (done.at(-1) === invertMove(turn)) done.pop();
+    else if (done.at(-1) === turn && done.at(-2) === turn) done.splice(-2, 2, invertMove(turn) as QuarterTurn);
+    else done.push(turn);
+  }
+  return done;
+}
+
 /** The state that these algorithms solve, and their turns as the cube reports them. */
 function solutionOf(items: (BuiltIn | Alg)[]): Solution {
   const algs = items.map((item) => ("case" in item ? algOf(item) : item));
-  const turns = algs.flatMap(({ text }, alg) => turnsOf(text, HOLD).map((turn) => ({ turn, alg })));
+  const turns = algs.flatMap(({ text }, alg) => asDone(turnsOf(text, HOLD)).map((turn) => ({ turn, alg })));
   const target = applyMoves(solvedState(cube), turns.map(({ turn }) => invertMove(turn)).reverse());
   return { algs, target, turns };
 }

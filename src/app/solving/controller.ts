@@ -241,14 +241,16 @@ export class Solving implements SolvingController {
       for (const [index, offer] of run.offers) {
         if (this.#closed || run !== this.#run) return;
         const found = await suggestNotation(cube, offer);
-        this.#setNew(run, index, { text: found!.list[0].text, status: "new" });
+        const [best] = found!.list;
+        // Plain turns mean that it is no commutator, so it is hardly one algorithm.
+        this.#setNew(run, index, best.source === "turns" ? null : { text: best.text, status: "new" });
       }
     } catch (error) {
       if (run === this.#run) this.#set({ problem: wordsFor(error) });
     }
   }
 
-  #setNew(run: Run, index: number, fresh: NewAlgorithm): void {
+  #setNew(run: Run, index: number, fresh: NewAlgorithm | null): void {
     run.result = { ...run.result!, pairs: run.result!.pairs.map((pair, i) => (i === index ? { ...pair, fresh } : pair)) };
     this.#show();
   }

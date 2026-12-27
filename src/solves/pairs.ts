@@ -10,6 +10,9 @@
  *   this would only mislead, so then it is left out.
  * - Cuts where he paused.
  *
+ * Two pairs in a row that share a letter, such as AB and BC, are together the cycle AC. So a long
+ * stretch that can be cut into two whole pairs is never one.
+ *
  * It knows no algorithms, so it does not matter which ones he uses.
  */
 import type { Hold } from "../algs/hold";
@@ -20,6 +23,10 @@ import { applyMove, solvedState, statesEqual, type CubeState, type KPuzzle } fro
 
 /** A gap this long can be between two pairs. Within one, the middle gap was 88 ms on the owner's cube. */
 const PAUSE_MS = 300;
+/** Of the 818 built-in algorithms only one can be cut into two pairs, and it has 16 turns. Two pairs nearly always have more. */
+const LONGEST_IF_TWO = 16;
+/** More is several pairs, also if no two of them are a cycle. The longest built-in algorithm has 20. */
+const LONGEST = 30;
 /** In turns that fit no pair. */
 const COST = { other: 3, otherCutWithoutPause: 10, pairAfterPause: -1, pairWithoutPause: 1, notHome: 5 };
 
@@ -56,9 +63,14 @@ export interface PairOptions {
 export function findPairs(cube: KPuzzle, { start, turns, moveMs }: SolveTurns, options: PairOptions): SolvePart[] {
   const states = [start];
   for (const turn of turns) states.push(applyMove(states.at(-1)!, turn));
-  const pairOf = (from: number, to: number): Pair | null => {
+  const cycleOf = (from: number, to: number): Pair | null => {
     const kind = threePieces(states[from], states[to]);
     return kind && pairBetween(cube, states[from], states[to], options[kind], options.hold);
+  };
+  const isTwo = (from: number, to: number) => turns.slice(from + 1, to).some((_, i) => cycleOf(from, from + 1 + i) && cycleOf(from + 1 + i, to));
+  const pairOf = (from: number, to: number): Pair | null => {
+    const pair = to - from > LONGEST ? null : cycleOf(from, to);
+    return pair && to - from > LONGEST_IF_TWO && isTwo(from, to) ? null : pair;
   };
   const solved = solvedState(cube);
   const isRight = statesEqual(states.at(-1)!, solved);
