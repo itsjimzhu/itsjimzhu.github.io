@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useMemo, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Average, OpenedSolve, PairOrder, PairsView, PieceKind, SolveKind, SolveRow, SolvesView, StatisticsView, WeekView } from "../../app/statisticsTypes";
 import { useDoubleTapGuard } from "../lab/taps";
 import { LeavingProvider, useBack, useGoHome, type LibraryExit } from "../library/leaving";
@@ -275,10 +275,15 @@ interface PairsPartProps {
 }
 
 function PairsPart({ pairs, order, onOrder, kind, onOpen }: PairsPartProps) {
-  // "Weakest" can take seconds, so the tap shows first.
-  const listed = useDeferredValue(order);
-  const rows = useMemo(() => pairs.list(listed), [pairs, listed]);
-  const isWorking = listed !== order;
+  // "Weakest" can take seconds the first time, so it starts only once "One moment…" is on the screen.
+  const [waited, setWaited] = useState(false);
+  const isWorking = order === "weakest" && !waited;
+  useEffect(() => {
+    if (!isWorking) return;
+    const frame = requestAnimationFrame(() => setTimeout(() => setWaited(true)));
+    return () => cancelAnimationFrame(frame);
+  }, [isWorking]);
+  const rows = useMemo(() => (isWorking ? [] : pairs.list(order)), [pairs, order, isWorking]);
   const lines: [string, (week: WeekView) => string][] = [
     [`Known, of ${pairs.all}`, ({ known }) => String(known)],
     ["Right at the first try", ({ right, firsts }) => share(right, firsts)],
@@ -313,7 +318,7 @@ function PairsPart({ pairs, order, onOrder, kind, onOpen }: PairsPartProps) {
       <p className="lab-small">{ORDER_WORDS[order]} Each pair shows its last 10 tries.</p>
       {isWorking && <p role="status">One moment…</p>}
       {!isWorking && rows.length === 0 && <p>No pairs here.</p>}
-      <ul className="statistics-rows" hidden={isWorking}>
+      <ul className="statistics-rows">
         {rows.map(({ case: name, letters, tries, right, recallMs, turningMs, timeMs }) => (
           <li key={name}>
             <button type="button" onClick={() => onOpen(name, kind)}>

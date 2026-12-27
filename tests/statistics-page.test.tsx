@@ -92,7 +92,8 @@ test("the pairs in three orders, and a pair's own page and back", async () => {
   expect(rows()).toEqual(["VT", "LO"]);
   expect(button(/^LO/).textContent).toBe("LO2.00 s, 50% rightRecall 1.00 s, turning 1.00 s");
   tap("Weakest");
-  expect(rows().sort()).toEqual(["LO", "VT"]);
+  screen.getByText("One moment…");
+  await waitFor(() => expect(rows().sort()).toEqual(["LO", "VT"]));
   tap("Most missed");
   expect(rows()).toEqual(["LO"]);
   tap(/^LO/);
