@@ -107,6 +107,12 @@ solving the cube. (Handover)
   - Of the pairs that were right at their very first try, at most 25 come back on one day, those that took longest to recall first. (Default)
   - A pair and its inverse are never in the same sorting round. The user can stop at any time, and no pair with a result is asked again. (Default)
 - The weakest pairs can be practised at any time: those most likely forgotten by now first. (Default)
+- Practice opens on Today until the user chooses something else. It says how many pairs there are to review and how many new ones, and about how long that takes. The minutes are remembered. (Default)
+  - Corners and edges are separate rounds. After one, the app says what is still to do today, of either kind, or "Done for today" with the first tries and tomorrow's number. (Default)
+  - Sorting is offered there while some pairs were never asked. Stop is always on the screen in both kinds of round. (Default)
+  - If there is nothing to review, the weakest pairs are offered. (Default)
+  - After a change of orientation, or with another cube, a round goes on with the pairs that are left. (Default)
+  - A pair's page says "New", "Due" or the date of its next review. The day changes at 4 in the morning. (Default)
 - For the other choices, practice suggests 15 pairs at a time, those never got right first. It goes on until the user stops it. (Default)
 - An attempt with the algorithm shown is not counted as right. (Default)
 - Hiding the page or locking the phone pauses practice, and it goes on by itself. (Default)
@@ -184,3 +190,4 @@ solving the cube. (Handover)
 - 2026-12-27: Spaced review requested. Defaults added for today's list, grades, sorting and the weakest pairs. The screens for them do not exist yet.
 - 2026-12-27: Spaced review: importing a sheet again, a wrong solving orientation, an accidental "Don't know" and a wrong date no longer cost progress. The limit for new pairs is for the day.
 - 2026-12-27: Confirmed: MVP mode until all wanted features are delivered, with minimal code, and rare edge cases later. Also confirmed: having to reset the cube after a disconnect is fine.
+- 2026-12-27: Defaults added for the screens of spaced review: Today, sorting, the weakest pairs and the next review on a pair's page.

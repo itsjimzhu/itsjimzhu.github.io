@@ -7,6 +7,9 @@ export const seconds = (ms: number) => `${(ms / 1000).toFixed(2)} s`;
 
 export const many = (count: number, thing: string) => `${count} ${thing}${count === 1 ? "" : "s"}`;
 
+/** 1 is tomorrow. */
+export const dayWords = (inDays: number) => (inDays === 1 ? "tomorrow" : `in ${inDays} days`);
+
 export const holdWords = ({ top, front }: Hold) => `${COLOURS[top]} on top, ${COLOURS[front].toLowerCase()} in front`;
 
 export interface Said {
@@ -26,6 +29,8 @@ const NOT_COUNTED: Record<InvalidWhy, string> = {
   "too-long": "That was too many turns.",
 };
 
+const NEW_NOW = "It counts as new. Retry takes that back.";
+
 export function feedbackWords(feedback: Feedback): Said {
   switch (feedback.kind) {
     case "correct": {
@@ -41,9 +46,10 @@ export function feedbackWords(feedback: Feedback): Said {
       return { tone: "wrong", sign: "✕", title: did ? `You did ${did}, not ${letters}` : `Not ${letters}`, detail: inverse ? "That is the inverse." : "" };
     }
     case "skipped":
+      if (feedback.sorting) return { tone: "neutral", sign: "»", title: `${feedback.letters} not known`, detail: NEW_NOW };
       return { tone: "neutral", sign: "»", title: `${feedback.letters} skipped`, detail: "It comes back later." };
     case "timeout":
-      return { tone: "wrong", sign: "✕", title: `${feedback.letters}: time is up`, detail: "It comes back later." };
+      return { tone: "wrong", sign: "✕", title: `${feedback.letters}: time is up`, detail: feedback.sorting ? NEW_NOW : "It comes back later." };
     case "undone":
       return {
         tone: "neutral",
@@ -70,13 +76,13 @@ export function aboutWords({ prompt, didOther, queued, notConfirming, retry, fee
 }
 
 /** How each kind of attempt was counted, for those there were. */
-export function countWords({ recovered, turnedBefore, hinted, skipped, notCounted }: EndView): string[] {
+export function countWords({ recovered, turnedBefore, hinted, skipped, notCounted, round }: EndView): string[] {
   const are = (count: number) => (count === 1 ? "is" : "are");
   return [
     recovered > 0 ? `${recovered} of the right ones had a false start first. They count as right, but not in the times.` : "",
     turnedBefore > 0 ? `${turnedBefore} of the right ones had other turns before the pair, such as one put back. Those turns are not in the times, and neither is that recall.` : "",
     hinted > 0 ? `${hinted} ${are(hinted)} not counted as right, because you looked at the algorithm.` : "",
-    skipped > 0 ? `You skipped ${skipped}. Skipped pairs are not in the total.` : "",
+    skipped > 0 && round !== "sort" ? `You skipped ${skipped}. Skipped pairs are not in the total.` : "",
     notCounted > 0 ? `${notCounted} could not be judged, because you paused or the cube lost track. They count for nothing.` : "",
   ].filter(Boolean);
 }

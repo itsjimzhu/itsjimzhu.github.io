@@ -6,6 +6,8 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "../src/app/App";
 import { madeUpAlgorithms } from "../src/app/library/preview/madeUp";
+import { CHOICE_KEY } from "../src/app/practice/remember";
+import type { EndView } from "../src/app/practiceTypes";
 import { addAlgorithm } from "../src/storage/algorithms";
 import { openDatabase } from "../src/storage/database";
 import { listAttempts } from "../src/storage/history";
@@ -244,7 +246,7 @@ describe("words", () => {
     expect(said({ kind: "invalid", letters: "AB", reason: "unconfirmed", takenBack: true, count: 3 }).title).toBe("The last 3 do not count");
   });
   test("the end says how each kind was counted", () => {
-    const none = { done: 1, right: 1, recovered: 0, turnedBefore: 0, hinted: 0, skipped: 0, notCounted: 0, recallMs: null, executionMs: null, onePair: false, again: [], settling: false };
+    const none: EndView = { round: "free", stopped: true, asked: 1, known: 1, after: null, done: 1, right: 1, recovered: 0, turnedBefore: 0, hinted: 0, skipped: 0, notCounted: 0, recallMs: null, executionMs: null, onePair: false, again: [], settling: false };
     expect(countWords(none)).toEqual([]);
     expect(countWords({ ...none, recovered: 1, turnedBefore: 5, hinted: 2, skipped: 3, notCounted: 4 })).toHaveLength(5);
   });
@@ -256,6 +258,7 @@ describe("in the app", () => {
   beforeEach(async () => {
     history.pushState(null, "", "/");
     localStorage.clear();
+    localStorage.setItem(CHOICE_KEY, JSON.stringify({ which: "all", minutes: 10 }));
     globalThis.indexedDB = new IDBFactory();
     const db = await openDatabase();
     for (const [name, text] of [...madeUpAlgorithms(cube, "UFR")].slice(0, 12)) await addAlgorithm(db, cube, { source: "typed", case: name, text });

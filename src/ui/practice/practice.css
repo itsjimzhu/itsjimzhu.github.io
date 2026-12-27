@@ -54,6 +54,10 @@
 .practice-dock { padding-bottom: 0.75rem; }
 .practice-keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
 .practice .practice-keys > button { min-height: 64px; font-size: min(1.1rem, 26px); overflow-wrap: anywhere; }
+/* With Stop there are five: two above three. */
+.practice-keys:is([data-round="today"], [data-round="sort"]) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.practice-keys:is([data-round="today"], [data-round="sort"]) > button { grid-column: span 2; }
+.practice-keys:is([data-round="today"], [data-round="sort"]) > button:nth-child(-n + 2) { grid-column: span 3; }
 .practice-unsaved > [role="alert"] { flex: 1; }
 .practice-trouble { flex: 1 1 0; display: flex; flex-direction: column; gap: 0.75rem; min-height: 0; padding: 0.75rem 1rem; overflow-y: auto; }
 /* Pushes the buttons down to the thumb, but not off the top if there is little room. */

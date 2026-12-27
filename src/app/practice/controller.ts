@@ -11,11 +11,14 @@ import { StorageError } from "../../storage/database";
 import { listAttempts, listSessions } from "../../storage/history";
 import { DEFAULT_SETTINGS as DEFAULT_SAVED, readSettings, saveSettings, type SettingsRead } from "../../storage/settings";
 import type { Algorithm } from "../../storage/types";
+import { scheduleOf, type Schedule } from "../../training/schedule";
 import { DEFAULT_SETTINGS, type TrainingSettings } from "../../training/settings";
+import { learnedSince, sortingOf, todayOf, weakestOf, type Today } from "../../training/today";
+import { dayAround } from "../day";
 import type { SmartCubeLab } from "../lab";
-import type { Choice, DrillView, EndView, Hold, Options, PairChip, PracticeActions, PracticeController, PracticeState, SavingView, SetupView } from "../practiceTypes";
+import type { AfterView, Choice, DrillView, EndView, Hold, Options, PairChip, PracticeActions, PracticeController, PracticeState, Round, SavingView, SetupView } from "../practiceTypes";
 import { Drill, keep, leavesTurned } from "./drill";
-import { candidatesFor, pastOf, pick, type Candidate, type Past } from "./pick";
+import { candidatesFor, pastOf, pick, type Candidate, type Past, type Picked } from "./pick";
 import { readRemembered, writeRemembered, type Remembered } from "./remember";
 import { PATIENCE_MS } from "./times";
 
@@ -40,10 +43,11 @@ export interface PracticeOptions {
 
 const NO_DRILL: DrillView = {
   phase: "waiting", pausedIdle: false, trouble: null, prompt: null, didOther: false, retry: null, queued: false, notConfirming: false, feedback: null,
-  right: 0, done: 0, hold: DEFAULT_SAVED.hold, otherHold: null,
+  right: 0, done: 0, round: "free", left: null, hold: DEFAULT_SAVED.hold, otherHold: null,
 };
 const NO_END: EndView = {
   done: 0, right: 0, recovered: 0, turnedBefore: 0, hinted: 0, skipped: 0, notCounted: 0, recallMs: null, executionMs: null, onePair: false, again: [], settling: false,
+  round: "free", stopped: false, asked: 0, known: 0, after: null,
 };
 const ALL_SAVED: SavingView = { problem: null, waiting: 0, lost: 0 };
 
@@ -59,6 +63,11 @@ export class Practice implements PracticeController {
   #firstUse: FirstUse = { putIn: 0, problem: null };
   /** Null until it is read. */
   #past: Map<string, Past> | null = null;
+  /** Null until it is read, and from the start of a round until that is saved. */
+  #schedule: Schedule | null = null;
+  #after: AfterView | null = null;
+  /** The last drill whose attempts are all in the schedule. */
+  #counted: Drill | null = null;
   #candidates: Record<Choice["kind"], Candidate[]> = { corner: [], edge: [] };
   /** By the algorithm's text, because working it out for hundreds takes a moment. */
   #turned = new Map<string, boolean>();
@@ -85,6 +94,7 @@ export class Practice implements PracticeController {
       setKind: (kind) => this.#choose({ kind }),
       setWhich: (which) => this.#choose({ which }),
       setSize: (size) => this.#choose({ size }),
+      setMinutes: (minutes) => this.#choose({ minutes }),
       toggleLetter: (sticker) => this.#toggle("letters", sticker),
       togglePair: (name) => this.#toggle("picked", name),
       clearPicked: () => this.#choose({ picked: { ...this.#remembered.choice.picked, [this.#remembered.choice.kind]: [] } }),
@@ -94,7 +104,19 @@ export class Practice implements PracticeController {
       saveHold: (hold) => void this.#saveHold(hold),
       start: () => {
         // Not while a hold is being chosen: he may think that it is used already.
-        if (!this.#state.setup.changingHold) this.#start(this.#pick().chosen);
+        if (!this.#state.setup.changingHold) this.#start(this.#pick().chosen, this.#choice().which === "today" ? "today" : "free");
+      },
+      startSorting: () => {
+        if (!this.#state.setup.changingHold) this.#start(this.#sorting()?.chosen ?? [], "sort");
+      },
+      startWeakest: () => {
+        if (!this.#state.setup.changingHold) this.#start(this.#pick({ ...this.#choice(), which: "weakest" }).chosen);
+      },
+      goOn: () => {
+        const next = this.#after?.next;
+        if (!next) return;
+        this.#choose({ kind: next.kind });
+        this.#start(roundOf(this.#today(next.kind)), "today");
       },
       practiseAgain: (which) => {
         const { again } = this.#state.end;
@@ -121,7 +143,7 @@ export class Practice implements PracticeController {
         this.#set({ stage: "setup", setup: this.#setup() });
         void this.#refresh();
       },
-      saveAgain: () => this.#drills().forEach((drill) => drill.saveAgain()),
+      saveAgain: () => this.#drills().forEach((drill) => void drill.saveAgain()),
     };
   }
 
@@ -152,7 +174,7 @@ export class Practice implements PracticeController {
   // Reading
 
   async #refresh(): Promise<void> {
-    const { db, builtIn } = this.#options;
+    const { db, cube, wallClock, builtIn } = this.#options;
     const reading = (this.#reading = {});
     try {
       const first = builtIn ? await firstUse(db) : this.#firstUse;
@@ -165,11 +187,15 @@ export class Practice implements PracticeController {
       this.#lettering = letteringOf(read);
       this.#findCandidates();
       this.#set({ status: "ready", trouble: null, setup: this.#setup() });
-      // Not worth waiting for: it can be long.
+      // Not worth waiting for: it can be long. What was just done has to be in it.
+      await Promise.all(this.#drills().map((drill) => drill.saveAgain()));
       const [sessions, attempts] = await Promise.all([listSessions(db), listAttempts(db)]);
       if (reading !== this.#reading) return;
       this.#past = pastOf(sessions, attempts);
+      this.#schedule = scheduleOf(cube, sessions, attempts, { algorithms, nowMs: wallClock().getTime() });
+      if (this.#drill?.isSettled) this.#after = this.#afterRound(this.#drill);
       this.#set({ setup: this.#setup() });
+      this.#follow();
     } catch (error) {
       if (reading !== this.#reading) return;
       const trouble = error instanceof StorageError ? error.message : new StorageError("failed").message;
@@ -198,10 +224,45 @@ export class Practice implements PracticeController {
     return this.#candidates[kind].find((each) => each.case === this.#only) ?? null;
   }
 
-  #pick() {
-    const { options } = this.#remembered;
-    const choice = this.#choice();
-    return pick(this.#candidates[choice.kind], this.#past ?? new Map(), choice, options.besideInverse);
+  #pick(choice = this.#choice()): Picked {
+    if (choice.which === "today") {
+      const chosen = roundOf(this.#today(choice.kind));
+      return { chosen, matching: chosen.length };
+    }
+    const { besideInverse } = this.#remembered.options;
+    return pick(this.#candidates[choice.kind], this.#past ?? new Map(), choice, besideInverse, this.#weakest(choice.kind));
+  }
+
+  #today(kind: Choice["kind"]): Today<Candidate> | null {
+    const schedule = this.#schedule;
+    if (!schedule) return null;
+    const now = this.#options.wallClock();
+    const { startMs, endMs } = dayAround(now);
+    const { minutes } = this.#remembered.choice;
+    return todayOf({ schedule, pairs: this.#candidates[kind], minutes, nowMs: now.getTime(), endOfDayMs: endMs, newToday: learnedSince(schedule, startMs) });
+  }
+
+  #sorting() {
+    const { kind, minutes } = this.#choice();
+    return this.#schedule && sortingOf({ schedule: this.#schedule, pairs: this.#candidates[kind], minutes });
+  }
+
+  #weakest(kind: Choice["kind"]): Candidate[] {
+    return this.#schedule ? weakestOf({ schedule: this.#schedule, pairs: this.#candidates[kind], nowMs: this.#options.wallClock().getTime() }) : [];
+  }
+
+  /** What is left for today and tomorrow, for the end screen. */
+  #afterRound(drill: Drill): AfterView {
+    const { kind } = this.#choice();
+    const kinds = kind === "corner" ? (["corner", "edge"] as const) : (["edge", "corner"] as const);
+    const lists = kinds.map((each) => ({ kind: each, today: this.#today(each)! }));
+    // New ones alone are no reason to go on, unless he stopped before he had learned them.
+    const next = lists.find(({ kind: each, today }) => today.due.length > 0 || (each === kind && !drill.isOver && today.fresh.length > 0));
+    return {
+      tomorrow: lists.reduce((sum, { today }) => sum + today.due.length + today.dueLeft + today.ahead[0], 0),
+      next: next ? { kind: next.kind, count: roundOf(next.today).length } : null,
+      unsorted: this.#sorting()!.left,
+    };
   }
 
   #setup(changingHold = this.#state.setup.changingHold): SetupView {
@@ -209,11 +270,26 @@ export class Practice implements PracticeController {
     const choice = this.#choice();
     const pairs = this.#candidates[choice.kind];
     const { chosen, matching } = this.#pick();
+    const lists = { corner: this.#today("corner"), edge: this.#today("edge") };
+    const today = lists[choice.kind];
+    const nextDay = today ? today.ahead.findIndex((each) => each > 0) : -1;
+    const dueOf = (list: Today<Candidate> | null) => (list ? list.due.length + list.dueLeft : 0);
+    const sorting = this.#sorting();
     const past = this.#past;
     const count = (is: (past: Past) => boolean) => past && pairs.filter((each) => past.has(each.case) && is(past.get(each.case)!)).length;
     const legal = choice.kind === "corner" ? 378 : 440;
     return {
       choice,
+      today: today && {
+        review: today.due.length,
+        fresh: today.fresh.length,
+        reviewLeft: today.dueLeft,
+        estimateMs: today.estimateMs,
+        next: nextDay < 0 ? null : { count: today.ahead[nextDay], inDays: nextDay + 1 },
+      },
+      due: { corner: dueOf(lists.corner), edge: dueOf(lists.edge) },
+      sorting: { left: sorting?.left ?? 0, now: sorting?.chosen.length ?? 0 },
+      learned: this.#weakest(choice.kind).length,
       options,
       pairs,
       without: legal - pairs.length,
@@ -298,28 +374,30 @@ export class Practice implements PracticeController {
     if (lab.getState().connection.status === "disconnected") lab.actions.connect();
   }
 
-  #start(cases: readonly Candidate[]): void {
+  #start(cases: readonly Candidate[], round: Round = "free"): void {
     if (cases.length === 0 || this.#state.stage === "drill" || this.#state.status !== "ready") return;
     const { askToKeepData } = this.#options;
     this.#connect();
     void askToKeepData();
-    this.#begin(cases);
+    this.#begin(cases, round);
   }
 
-  #begin(cases: readonly Candidate[]): void {
+  #begin(cases: readonly Candidate[], round: Round): void {
     const { db, cube, lab, clock, wallClock, app, seed } = this.#options;
     if (this.#drill) this.#older.push(this.#drill);
     this.#older = this.#older.filter((drill) => drill.end.settling || drill.saving.waiting > 0);
     this.#drill = null;
     const drill = new Drill({
-      db, cube, lab, clock, wallClock, app, seed, cases,
+      db, cube, lab, clock, wallClock, app, seed, cases, round,
       settings: this.#read.settings,
-      training: this.#training(),
+      training: this.#training(round),
       lettering: this.#lettering,
       hidden: this.#hidden,
       onChange: () => this.#follow(),
     });
     this.#drill = drill;
+    this.#schedule = null;
+    this.#after = null;
     this.#set({ stage: "drill", problem: null, setup: this.#setup(false) });
     this.#follow();
   }
@@ -335,10 +413,11 @@ export class Practice implements PracticeController {
     if (this.#closed || drill !== this.#drill || this.#state.stage !== "drill") return;
     if (problem !== null) return this.#set({ problem });
     drill.finish();
-    this.#begin(drill.cases);
+    if (drill.left.length === 0) return this.#set({ stage: "end" });
+    this.#begin(drill.left, drill.round);
   }
 
-  #training(): TrainingSettings {
+  #training(round: Round): TrainingSettings {
     const { patience, timeLimitS, besideInverse } = this.#remembered.options;
     const judgeMs = PATIENCE_MS[patience];
     return {
@@ -347,7 +426,8 @@ export class Practice implements PracticeController {
       judgeMs,
       judgeRepeatedMs: Math.max(DEFAULT_SETTINGS.judgeRepeatedMs, judgeMs),
       timeLimitMs: timeLimitS === null ? null : timeLimitS * 1000,
-      besideInverse,
+      // The other rounds keep a pair and its inverse apart, because the first gives the second away.
+      besideInverse: round === "free" && besideInverse,
     };
   }
 
@@ -365,12 +445,18 @@ export class Practice implements PracticeController {
       waiting: savings.reduce((sum, { waiting }) => sum + waiting, 0),
       lost: savings.reduce((sum, { lost }) => sum + lost, 0),
     };
-    const { stage, end } = this.#state;
+    const { end } = this.#state;
+    const stage = this.#state.stage === "drill" && drill.isOver ? "end" : this.#state.stage;
     this.#set({
+      stage,
       drill: drill.view,
       saving: keep(this.#state.saving, saving),
-      ...(stage === "end" && { end: keep(end, { ...drill.end, again: sameChips(end.again, drill.end.again) }) }),
+      ...(stage === "end" && { end: keep(end, { ...drill.end, again: sameChips(end.again, drill.end.again), after: this.#after }) }),
     });
+    if (drill !== this.#counted && drill.isSettled) {
+      this.#counted = drill;
+      void this.#refresh();
+    }
   }
 
   #set(changes: Partial<PracticeState>): void {
@@ -380,6 +466,8 @@ export class Practice implements PracticeController {
     for (const listener of [...this.#listeners]) listener();
   }
 }
+
+const roundOf = (today: Today<Candidate> | null): Candidate[] => (today ? [...today.due, ...today.fresh] : []);
 
 const sameChips = (old: readonly PairChip[], now: readonly PairChip[]) =>
   old.length === now.length && old.every((each, i) => each === now[i]) ? old : now;

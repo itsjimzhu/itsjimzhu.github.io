@@ -20,11 +20,12 @@ import { seededRandom } from "../../training/choose";
 import { holdsFor, likelyHold, MISFITS, type Misfit } from "../../training/holds";
 import {
   createSession, nextCallAt, step, viewOf,
-  type AttemptRecord, type Ended, type PromptAction, type Session, type SessionControl, type SessionInput,
+  type AttemptRecord, type Ended, type Once, type PromptAction, type Session, type SessionControl, type SessionInput,
 } from "../../training/session";
+import { verdictOf } from "../../training/results";
 import { trainerOf, type TrainingSettings } from "../../training/settings";
 import type { CubeNews, Following, SmartCubeLab } from "../lab";
-import type { DrillView, EndView, Feedback, InvalidWhy, PairChip, PromptView, SavingView, Trouble } from "../practiceTypes";
+import type { DrillView, EndView, Feedback, InvalidWhy, PairChip, PromptView, Round, SavingView, Trouble } from "../practiceTypes";
 import { executionOf, isRight, middle, recallOf, type Candidate } from "./pick";
 import { Saver } from "./saver";
 import { TOO_SOON_MS, UNDONE_MS } from "./times";
@@ -39,6 +40,7 @@ export interface DrillOptions {
   seed: () => number;
   /** At least one. */
   cases: readonly Candidate[];
+  round: Round;
   settings: Settings;
   training: TrainingSettings;
   lettering: Lettering;
@@ -55,6 +57,8 @@ interface Leg {
 }
 
 type FeedbackBody = Feedback extends infer F ? (F extends Feedback ? Omit<F, "id"> : never) : never;
+
+const ONCE: Record<Round, Once | null> = { free: null, today: "right", sort: "asked" };
 
 const WHY: Record<InvalidReason, InvalidWhy> = {
   disconnected: "connection",
@@ -111,6 +115,7 @@ export class Drill {
   /** While the cube is asked where it is, before going on. */
   #returning: object | null = null;
   #finishing = false;
+  #isOver = false;
   /** Newest version of every attempt that ended, by leg and number. */
   #results = new Map<string, AttemptRecord>();
   #legs = 0;
@@ -131,7 +136,7 @@ export class Drill {
     this.#byCase = new Map(options.cases.map((each) => [each.case, each]));
     this.#hidden = options.hidden;
     this.#following = options.lab.followCube((news) => this.#hear(news));
-    this.#leg = this.#newLeg(this.#following.tracking);
+    this.#leg = this.#newLeg(this.#following.tracking, this.cases);
     this.#stopLooking = options.lab.subscribe(() => {
       this.#look();
       this.#changed();
@@ -156,14 +161,35 @@ export class Drill {
   /** Also for leaving the page. It goes on without it until the last attempts are settled, a few seconds at most. */
   finish(): void {
     if (this.#finishing) return;
+    this.#letGo();
+    this.#control("stop");
+  }
+  #letGo(): void {
     this.#finishing = true;
     this.#held = this.#returning = null;
     this.#stopLooking();
     this.#stopUndone();
-    this.#control("stop");
   }
-  saveAgain(): void {
-    for (const saver of this.#savers) void saver.save();
+  /** Tries to save everything that is settled. Never rejects. */
+  async saveAgain(): Promise<void> {
+    await Promise.all(this.#savers.map((saver) => saver.save()));
+  }
+  get round(): Round {
+    return this.#options.round;
+  }
+  /** The round ended by itself. */
+  get isOver(): boolean {
+    return this.#isOver;
+  }
+  /** Every attempt has its final result. */
+  get isSettled(): boolean {
+    const { phase, pending } = this.#leg.session;
+    return phase === "stopped" && pending.length === 0;
+  }
+  /** Those still to do, or all of them if the round has no end. */
+  get left(): readonly Candidate[] {
+    const { left } = this.#leg.session;
+    return left ? left.map((name) => this.#byCase.get(name)!) : this.cases;
   }
   setHidden(hidden: boolean): void {
     this.#hidden = hidden;
@@ -173,8 +199,8 @@ export class Drill {
 
   // The trainer
 
-  #newLeg(tracking: Following["tracking"]): Leg {
-    const { db, cube, cases, training, settings, seed, lab, app, wallClock, onChange } = this.#options;
+  #newLeg(tracking: Following["tracking"], cases: readonly Candidate[]): Leg {
+    const { db, cube, round, training, settings, seed, lab, app, wallClock, onChange } = this.#options;
     const startedAt = wallClock().toISOString();
     const leg = { simulated: false } as Leg;
     leg.saver = new Saver(
@@ -193,8 +219,8 @@ export class Drill {
     );
     this.#savers.push(leg.saver);
     this.#legs += 1;
-    const pairs = cases.map((each) => ({ pair: pairOfCase(each.case), algorithmId: each.algorithm.isMain ? each.algorithm.id : null }));
-    leg.session = createSession({ cube, cases: pairs, settings: training, random: seededRandom(seed()), tracking });
+    const pairs = cases.map((each) => ({ pair: pairOfCase(each.case), algorithmId: each.algorithmId }));
+    leg.session = createSession({ cube, cases: pairs, settings: training, random: seededRandom(seed()), tracking, once: ONCE[round] });
     leg.simulated = lab.getState().connection.kind === "simulated";
     return leg;
   }
@@ -222,6 +248,10 @@ export class Drill {
     const { attempt } = session;
     if (attempt && (attempt.number !== this.#prompt.number || this.#legs !== this.#prompt.leg)) {
       this.#prompt = { number: attempt.number, leg: this.#legs, appearedAt: input.now.hostMs };
+    }
+    if (session.phase === "stopped" && session.left?.length === 0 && !this.#finishing) {
+      this.#isOver = true;
+      this.#letGo();
     }
     // Last, because the controller may tell more news at once.
     if (outputs.some(({ type }) => type === "request-facelets")) void this.#options.lab.confirmNow();
@@ -266,7 +296,7 @@ export class Drill {
     if (this.#finishing) return;
     old.saver.end(this.#options.wallClock().toISOString());
     this.#held = this.#returning = null;
-    this.#leg = this.#newLeg(null);
+    this.#leg = this.#newLeg(null, this.left);
     this.#control("start");
     if (wasPaused) this.#control("pause");
     this.#look();
@@ -376,7 +406,7 @@ export class Drill {
         return { kind: "incorrect", letters, did: done === null || done === "other" ? null : this.#lettersOf(done), inverse: done === inverseCase(record.case) };
       case "skipped":
       case "timeout":
-        return { kind: outcome, letters };
+        return { kind: outcome, letters, sorting: this.round === "sort" };
       case "invalid":
         return { kind: "invalid", letters, reason: record.invalidReason === "paused" ? (this.#held ?? "paused") : WHY[record.invalidReason!], takenBack: false, count: 1 };
     }
@@ -440,6 +470,8 @@ export class Drill {
       feedback: this.#feedback,
       right: this.#right,
       done: this.#done,
+      round: this.round,
+      left: view.left,
       hold: this.#options.training.hold,
       otherHold: this.#otherHold,
     };
@@ -463,7 +495,14 @@ export class Drill {
     const all = [...this.#results.values()];
     const right = all.filter(isRight);
     const onePair = this.cases.length === 1;
-    const missed = new Set(all.filter(wasMissed).map((record) => record.case));
+    const isSorting = this.round === "sort";
+    /** Whether each pair was right at the first try. While sorting the last one counts: he may have taken a "don't know" back. */
+    const results = new Map<string, boolean>();
+    for (const record of all) {
+      const verdict = verdictOf(record);
+      if (verdict !== null && (isSorting || !results.has(record.case))) results.set(record.case, verdict === "right");
+    }
+    const missed = new Set(isSorting ? [...results].flatMap(([name, isKnown]) => (isKnown ? [] : [name])) : all.filter(wasMissed).map((record) => record.case));
     return {
       done: this.#done,
       right: this.#right,
@@ -476,7 +515,12 @@ export class Drill {
       executionMs: middle(all.map(executionOf)),
       onePair,
       again: this.cases.filter((each) => missed.has(each.case)).sort((a, b) => (a.letters < b.letters ? -1 : 1)) satisfies PairChip[],
-      settling: this.#leg.session.phase !== "stopped" || this.#leg.session.pending.length > 0,
+      settling: !this.isSettled,
+      round: this.round,
+      stopped: !this.#isOver,
+      asked: results.size,
+      known: [...results.values()].filter(Boolean).length,
+      after: null,
     };
   }
 

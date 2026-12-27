@@ -2,7 +2,7 @@ import type { DrillView, PracticeActions, SavingView, Trouble } from "../../app/
 import type { LabController } from "../../app/types";
 import { CubeConnection } from "../lab/CubeConnection";
 import { Unsaved } from "./parts";
-import { aboutWords, feedbackWords, holdWords } from "./words";
+import { aboutWords, feedbackWords, holdWords, many } from "./words";
 
 interface DrillScreenProps {
   drill: DrillView;
@@ -56,7 +56,7 @@ export function DrillScreen({ drill, problem, saving, actions, lab }: DrillScree
           <div className="practice-keys">
             <span />
             <button key="finish" type="button" onClick={() => actions.finish()}>
-              Finish
+              {endWord(drill)}
             </button>
           </div>
         ) : (
@@ -68,8 +68,11 @@ export function DrillScreen({ drill, problem, saving, actions, lab }: DrillScree
   );
 }
 
+/** A round that ends by itself is stopped before its end. */
+const endWord = ({ round }: DrillView) => (round === "free" ? "Finish" : "Stop");
+
 function Last({ drill }: { drill: DrillView }) {
-  const { feedback, right, done } = drill;
+  const { feedback, right, done, left } = drill;
   const said = feedback && feedbackWords(feedback);
   return (
     <header className="practice-last" data-tone={said?.tone}>
@@ -78,8 +81,9 @@ function Last({ drill }: { drill: DrillView }) {
       </span>
       <div>
         {/* First, because the words flow around it. */}
-        <p className="practice-tally" aria-label={`${right} right of ${done}`}>
-          {done > 0 && (
+        <p className="practice-tally" aria-label={left === null ? `${right} right of ${done}` : `${left} left`}>
+          {left !== null && `${left} left`}
+          {left === null && done > 0 && (
             <>
               {right} of {done}
               <br />
@@ -121,15 +125,15 @@ function About({ drill, saving }: { drill: DrillView; saving: SavingView }) {
 }
 
 function Keys({ drill, actions }: { drill: DrillView; actions: PracticeActions }) {
-  const { retry } = drill;
+  const { retry, round } = drill;
   const { number, shown } = drill.prompt!;
   return (
-    <div className="practice-keys">
+    <div className="practice-keys" data-round={round}>
       <button type="button" disabled={shown} onClick={() => actions.showAlgorithm(number)}>
         Show algorithm
       </button>
       <button type="button" onClick={() => actions.skip(number)}>
-        Skip
+        {round === "sort" ? "Don't know" : "Skip"}
       </button>
       <button type="button" disabled={!retry} onClick={() => retry && actions.retry(number, retry.action)}>
         Retry{retry ? ` ${retry.letters}` : ""}
@@ -137,6 +141,11 @@ function Keys({ drill, actions }: { drill: DrillView; actions: PracticeActions }
       <button type="button" onClick={() => actions.pause()}>
         Pause
       </button>
+      {round !== "free" && (
+        <button type="button" onClick={() => actions.finish()}>
+          Stop
+        </button>
+      )}
     </div>
   );
 }
@@ -150,12 +159,12 @@ function Paused({ drill, problem, saving, actions }: Omit<DrillScreenProps, "lab
         <h1>Paused</h1>
         {pausedIdle && <p>Nothing was turned for a while.</p>}
         <p>{trouble === "disconnected" ? "The cube is not connected. Resume connects it." : "You may turn the cube. It counts for nothing until you go on."}</p>
-        <p>Practice goes on until you tap Finish.</p>
+        <p>{drill.round === "free" ? "Practice goes on until you tap Finish." : `${many(drill.left ?? 0, "pair")} left in this round.`}</p>
         <p>{holdWords(hold)}</p>
         {otherHold && (
           <div className="practice-box" data-ask="true">
             <h2>Do you use another solving orientation?</h2>
-            <p>Your last few pairs are right with {holdWords(otherHold).toLowerCase()}. This changes the orientation for the whole app, and starts again with the same pairs.</p>
+            <p>Your last few pairs are right with {holdWords(otherHold).toLowerCase()}. This changes the orientation for the whole app, and starts again with {drill.round === "free" ? "the same pairs" : "the pairs that are left"}.</p>
             {problem && (
               <p className="lab-warn" role="alert">
                 ! {problem}
@@ -171,7 +180,7 @@ function Paused({ drill, problem, saving, actions }: Omit<DrillScreenProps, "lab
         <Unsaved saving={saving} actions={actions} />
         <div className="practice-keys">
           <button key="finish" type="button" onClick={() => actions.finish()}>
-            Finish
+            {endWord(drill)}
           </button>
           <button key="resume" type="button" className="lab-primary" onClick={() => actions.resume()}>
             Resume

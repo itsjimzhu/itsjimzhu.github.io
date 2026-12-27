@@ -17,9 +17,13 @@ import { previewSheet, saveSheet, sheetItems, type SheetItem } from "../../stora
 import {
   MAX_FILE_LENGTH, exportTraining, importTraining, previewImport, readTrainingFile, type CheckedTraining, type ImportSummary,
 } from "../../storage/transfer";
+import { listAttempts, listSessions } from "../../storage/history";
+import { isDue as isToReview, scheduleOf } from "../../training/schedule";
+import { isNew } from "../../training/today";
+import { dayAround } from "../day";
 import { SETTING_NAMES, type Algorithm, type Settings } from "../../storage/types";
 import type {
-  BuiltInView, Counts, EditOutcome, LibraryActions, LibraryController, LibraryState, MergeView, PieceKind, SheetView,
+  BuiltInView, Counts, EditOutcome, LibraryActions, LibraryController, LibraryState, MergeView, NextReview, PairRow, PieceKind, SheetView,
 } from "../libraryTypes";
 import { isComplete, isDue, isFromFile, printOf, readNote, writeNote, type BackupNote } from "./backupNote";
 import { checkText, pairList } from "./pairs";
@@ -149,6 +153,7 @@ export class Library implements LibraryController {
         const parsed = text === null ? null : parseAlg(text);
         return parsed?.ok === true && algOutcome(deps.cube, parsed.alg).endsTurned;
       },
+      nextReview: (row) => this.#nextReview(row).catch(() => null),
       addBuiltIn: (which) => this.#work(() => this.#addBuiltIn(which)),
       declineBuiltIn: () => this.#work(async () => {
         await declineBuiltIn(deps.db);
@@ -407,6 +412,18 @@ export class Library implements LibraryController {
   }
 
   // Algorithms
+
+  /** All attempts are needed for one pair: its dates depend on his usual times, and on how many others come back that day. */
+  async #nextReview({ case: name, main }: PairRow): Promise<NextReview> {
+    const { db, cube, now } = this.#deps;
+    const [sessions, attempts] = await Promise.all([listSessions(db), listAttempts(db)]);
+    const nowMs = now().getTime();
+    const schedule = scheduleOf(cube, sessions, attempts, { algorithms: this.#algorithms, nowMs });
+    if (isNew(schedule, { case: name, algorithmId: main?.id ?? null })) return { kind: "new" };
+    const card = schedule.cards.get(name)!;
+    if (isToReview(card, nowMs, dayAround(now()).endMs)) return { kind: "due" };
+    return { kind: "later", on: new Date(dayAround(new Date(card.dueAt!)).startMs) };
+  }
 
   /**
    * Makes one change to an algorithm, unless it is no longer as it was on the screen.
