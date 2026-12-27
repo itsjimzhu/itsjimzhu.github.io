@@ -276,7 +276,7 @@ What the screens take care of. Keep it so:
 - `solve.ts` is the state machine of one solve. When its `scrambleFrom` becomes another state, make a scramble from there and pass it in. Turns before the memo go back to scrambling.
 - The memo is timed by the host's clock, because only that knows when it started. The solve is timed by the cube's.
 - `pairs.ts` works out the pairs afterwards, from a start state and turns with times, so also from a saved solve. A pair is not always the first 3-cycle that the turns pass through: its top says why.
-- `review.ts` puts them in words for both screens: names for parity, twists and flips, the time of edges and of corners, and after a DNF the one change that would have solved it. Its top says how.
+- `review.ts` puts them in words for both screens: names for parity, twists and flips, the time of edges and of corners, and after a DNF the one change that would have solved it, in short points. Its top says how.
 - After a solve the controller compares each pair's turns with the saved algorithms, through `reviewTake` in `src/learn/`, and offers those that are new.
 - Turns are by colour. Show them with `src/algs/view.ts`.
 - A solve is saved once the cube has confirmed its last turns, also if he is scrambling again or has left the page by then. If it never does, or turns were lost, it is saved as "lost-track", without turns.

@@ -106,7 +106,7 @@ export function StatisticsPage(props: DatabaseParts & PageExit) {
 function openedSolve({ cube, lettering }: Basics, solve: SavedSolve): OpenedSolve {
   const { kind, outcome, memoMs, solveMs, moves, moveMs, scramble, scrambleStart, startFacelets, settings } = solve;
   const start = parseFacelets(cube, startFacelets);
-  const review = start.ok ? reviewSolve(cube, kind, { start: start.state, turns: moves, moveMs }, { ...settings, lettering }) : { parts: [], sentence: null };
+  const review = start.ok ? reviewSolve(cube, kind, { start: start.state, turns: moves, moveMs }, { ...settings, lettering }) : { parts: [], points: null };
   return {
     outcome, memoMs: hundredths(memoMs), solveMs: hundredths(solveMs), ...viewOf(review),
     scramble: scramble.map((move) => moveAsHeld(move, settings.hold)),

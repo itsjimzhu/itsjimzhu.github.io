@@ -129,11 +129,7 @@ function Result({ result, pressed, onSave }: { result: ResultView; pressed: bool
           Memo {timeText(memoMs)}, solve {timeText(solveMs)}
         </p>
         {outcome === "lost-track" && <p>! Some turns did not arrive, so the pairs are not known.</p>}
-        {review && (
-          <p className="timer-review">
-            <Unbroken text={review} />
-          </p>
-        )}
+        {review && <ReviewPoints {...review} />}
         <PressHint pressed={pressed} text="Tap or press space: next scramble" />
       </div>
       {pairs.length > 0 && <Pairs pairs={pairs} onSave={onSave} />}
@@ -141,8 +137,22 @@ function Result({ result, pressed, onSave }: { result: ResultView; pressed: bool
   );
 }
 
+/** After a DNF, such as "Mistakes: Pair 4: did IL instead of LI". */
+export const ReviewPoints = ({ title, items }: NonNullable<ResultView["review"]>) => (
+  <div className="timer-review">
+    <p>{title}:</p>
+    <ul>
+      {items.map((item) => (
+        <li key={item}>
+          <Unbroken text={item} />
+        </li>
+      ))}
+    </ul>
+  </div>
+);
+
 /** Keeps a pair in sticker names, such as "UFL-DBR", on one line. */
-export const Unbroken = ({ text }: { text: string }) =>
+const Unbroken = ({ text }: { text: string }) =>
   text.split(/(\w+-\w+)/).map((part, i) =>
     i % 2 ? (
       <span key={i} className="timer-pair">
