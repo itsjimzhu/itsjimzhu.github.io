@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pairLetters, type Lettering } from "../../algs/lettering";
 import { legalPairs } from "../../algs/pairs";
 import { SOLVED_FACELETS } from "../../cube/facelets";
 import { loadCube, parseFacelets, type KPuzzle } from "../../cube/state";
-import { reviewSolve } from "../../solves/review";
+import { reviewSolve, type Review } from "../../solves/review";
 import { listAlgorithms } from "../../storage/algorithms";
-import { deleteSolve, listAttempts, listSessions, listSolves } from "../../storage/history";
+import { deleteSolves, listAttempts, listSessions, listSolves } from "../../storage/history";
 import { readSettings } from "../../storage/settings";
 import { SOLVE_KINDS, type Algorithm, type Attempt, type SavedSolve, type Session, type Settings } from "../../storage/types";
 import { pairOfCase } from "../../training/cases";
@@ -17,14 +17,18 @@ import type { DatabaseParts, PageExit } from "../page";
 import { letteringOf } from "../practice/controller";
 import { recall } from "../remembered";
 import { hundredths, KIND_KEY, moveAsHeld, viewOf } from "../solving/controller";
-import type { OpenedSolve, PairsView, PieceKind, StatisticsView } from "../statisticsTypes";
-import { pairNumbers, solvesView } from "./numbers";
+import type { OpenedSolve, PairsView, PieceKind, Splits, StatisticsView } from "../statisticsTypes";
+import { pairNumbers, solvesView, timesOf } from "./numbers";
 
 interface Basics {
   cube: KPuzzle;
   settings: Settings;
   lettering: Lettering;
 }
+/** Null for one that the solve does not have. */
+type SectionTimes = Record<PieceKind, number | null>;
+/** How long it works on the splits before the screen gets its turn. */
+const STEP_MS = 12;
 interface Tries {
   sessions: Session[];
   attempts: Attempt[];
@@ -56,6 +60,25 @@ export function StatisticsPage(props: DatabaseParts & PageExit) {
   }, [db]);
 
   const solvesOf = useMemo(() => Object.fromEntries(SOLVE_KINDS.map((kind) => [kind, solvesView(solves.filter((solve) => solve.kind === kind))])) as StatisticsView["solves"], [solves]);
+  const known = useRef(new Map<string, SectionTimes>());
+  const splits = useCallback(
+    async (stop: AbortSignal): Promise<Splits | null> => {
+      const full = solves.filter(({ kind }) => kind === "full");
+      let from = -Infinity;
+      for (const solve of full) {
+        if (solve.outcome !== "solved" || known.current.has(solve.id)) continue;
+        if (performance.now() - from > STEP_MS) {
+          await new Promise((next) => setTimeout(next));
+          from = performance.now();
+        }
+        if (stop.aborted) return null;
+        known.current.set(solve.id, sectionTimes(reviewOf(basics!, solve)));
+      }
+      const timesIn = (kind: PieceKind) => timesOf(full.map(({ id }) => known.current.get(id)?.[kind] ?? null));
+      return { edge: timesIn("edge"), corner: timesIn("corner") };
+    },
+    [basics, solves],
+  );
   const pairs = useMemo(() => {
     if (!basics || !tries) return null;
     const nowMs = Date.now();
@@ -82,13 +105,13 @@ export function StatisticsPage(props: DatabaseParts & PageExit) {
       {/* It stays in the page, so that it keeps its place while a pair is open. */}
       <div hidden={pair !== null}>
         <StatisticsScreens
-          statistics={{ solves: solvesOf, pairs }}
+          statistics={{ solves: solvesOf, splits, pairs }}
           problem={problem}
           opensWith={recall(KIND_KEY, SOLVE_KINDS, "edges")}
           openSolve={(id) => openedSolve(basics, solves.find((solve) => solve.id === id)!)}
-          deleteSolve={(id) =>
-            deleteSolve(db, id).then(
-              () => setSolves((all) => all.filter((solve) => solve.id !== id)),
+          deleteSolves={(ids) =>
+            deleteSolves(db, ids).then(
+              () => setSolves((all) => all.filter(({ id }) => !ids.includes(id))),
               (error: Error) => setProblem(error.message),
             )
           }
@@ -103,12 +126,21 @@ export function StatisticsPage(props: DatabaseParts & PageExit) {
   );
 }
 
-function openedSolve({ cube, lettering }: Basics, solve: SavedSolve): OpenedSolve {
-  const { kind, outcome, memoMs, solveMs, moves, moveMs, scramble, scrambleStart, startFacelets, settings } = solve;
+function reviewOf({ cube, lettering }: Basics, { kind, moves, moveMs, startFacelets, settings }: SavedSolve): Review {
   const start = parseFacelets(cube, startFacelets);
-  const review = start.ok ? reviewSolve(cube, kind, { start: start.state, turns: moves, moveMs }, { ...settings, lettering }) : { parts: [], points: null };
+  return start.ok ? reviewSolve(cube, kind, { start: start.state, turns: moves, moveMs }, { ...settings, lettering }) : { parts: [], points: null };
+}
+
+function sectionTimes({ parts }: Review): SectionTimes {
+  const times: SectionTimes = { edge: null, corner: null };
+  for (const { section } of parts) if (section) times[section.kind] = (times[section.kind] ?? 0) + section.ms;
+  return times;
+}
+
+function openedSolve(basics: Basics, solve: SavedSolve): OpenedSolve {
+  const { outcome, memoMs, solveMs, scramble, scrambleStart, settings } = solve;
   return {
-    outcome, memoMs: hundredths(memoMs), solveMs: hundredths(solveMs), ...viewOf(review),
+    outcome, memoMs: hundredths(memoMs), solveMs: hundredths(solveMs), ...viewOf(reviewOf(basics, solve)),
     scramble: scramble.map((move) => moveAsHeld(move, settings.hold)),
     fromSolved: scrambleStart === SOLVED_FACELETS,
   };
