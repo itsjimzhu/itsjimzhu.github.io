@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The screens for adding an algorithm with their real controller, a made-up cube and pretend time. All synthetic.
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { IDBFactory } from "fake-indexeddb";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -19,6 +19,10 @@ import { FAKE_MAC, FakeGanCube } from "./fake-gan-cube";
 import { cube } from "./lab-kit";
 import { ALGS } from "./practice-kit";
 import { turnsOf, undo } from "./training-helpers";
+
+// Algorithms opens with all 818 built-in ones, which takes seconds on a busy machine. The usual limit is 1 second.
+configure({ asyncUtilTimeout: 20_000 });
+vi.setConfig({ testTimeout: 60_000 });
 
 afterEach(() => {
   cleanup();

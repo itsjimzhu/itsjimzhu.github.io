@@ -15,8 +15,15 @@ import { exportTraining } from "../src/storage/transfer";
 import { AB, Aa, freshBrowser, open, typed } from "./storage-helpers";
 
 // Finding something by its role takes long with hundreds of rows on the page, and longer on a busy machine.
-configure({ asyncUtilTimeout: 8000 });
-vi.setConfig({ testTimeout: 30_000 });
+configure({ asyncUtilTimeout: 20_000 });
+vi.setConfig({ testTimeout: 60_000 });
+
+/**
+ * Between two looks at the page. The made-up database needs one round of the event loop for each
+ * algorithm. If a look at hundreds of rows takes longer than the usual 50 ms, as on a busy machine,
+ * every round has one, and saving hundreds then takes minutes. A change of the page is seen at once anyway.
+ */
+const PATIENT = { interval: 500 };
 
 const cube = await loadCube();
 const set = await loadBuiltIn();
@@ -33,9 +40,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const tap = async (name: string | RegExp) => void fireEvent.click(await screen.findByRole("button", { name }));
+const tap = async (name: string | RegExp) => void fireEvent.click(await screen.findByRole("button", { name }, PATIENT));
 const tab = (name: string) => fireEvent.click(within(screen.getByRole("navigation", { name: "Sections" })).getByRole("button", { name }));
-const seen = (text: string | RegExp) => screen.findByText(text);
+const seen = (text: string | RegExp) => screen.findByText(text, undefined, PATIENT);
 const words = () => document.body.textContent!;
 const status = () => screen.getByRole("status", { name: "Message" }).textContent;
 const openPair = async (letters: string) => {
