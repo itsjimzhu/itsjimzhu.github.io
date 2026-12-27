@@ -53,7 +53,8 @@ export const isFromFile = ({ at, print }: BackupNote): boolean => at === null &&
 export function printOf({ settings, saved }: SettingsRead, algorithms: readonly Algorithm[], counts: Counts): string {
   const text = JSON.stringify([
     saved.map((name) => settings[name]),
-    algorithms.map(({ id, text, isMain }) => [id, text, isMain]),
+    // Marking a built-in one as the user's own is a change too. Without built-in ones the text is as it always was.
+    algorithms.map(({ id, text, isMain, source }) => [id, text, isMain, ...(source === "built-in" ? [source] : [])]),
     counts,
   ]);
   let hash = 0x811c9dc5;
@@ -65,7 +66,7 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 /** Less than this is quickly done again. */
 const WORTH_KEEPING = 10;
 
-/** At most once a week, and only if something would be lost. */
+/** At most once a week, and only if something would be lost. `counts` is without the built-in algorithms, which the app has. */
 export function isDue(note: BackupNote, print: string, counts: Counts, now: Date): boolean {
   if (note.print === print || counts.algorithms + counts.attempts < WORTH_KEEPING) return false;
   const last = Math.max(...[note.at, note.laterAt].map((time) => (time ? Date.parse(time) : -Infinity)));

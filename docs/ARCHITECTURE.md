@@ -11,7 +11,7 @@ A static web app: everything runs in the browser. Requirements are in [SPEC.md](
 | `src/device/` | The Bluetooth and simulated cubes, and the state tracker | `cube` |
 | `src/capture/` | Recording, reading and writing capture files, and replaying them | `cube`, `device` |
 | `src/training/` | The trainer's logic: choosing cases, judging attempts and timing them | `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, and `types.ts`, `cases.ts` and `trainer.ts` in `storage` |
-| `src/storage/` | Saved settings, algorithms, sessions and attempts, sheet import, and export files | `algs`, `cube` |
+| `src/storage/` | Saved settings, algorithms, sessions and attempts, the built-in algorithms, sheet import, and export files | `algs`, `cube` |
 | `src/learn/` | The logic for adding an algorithm by doing it on the cube | `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, and `timing.ts` in `training` |
 | `src/ui/` | React screens, one folder per area, with their own styles | `react`, `react-dom`, `cubing`, `cube`, `src/checks.ts`, the contracts below, `hold.ts` and `view.ts` in `algs`, and `storage/types.ts` for the algorithm screens |
 | `src/app/` | The controller and `App.tsx`, which join the others together | everything above |
@@ -158,6 +158,19 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 - The checks say where in a file a problem is. `src/app/library/problems.ts` puts that in the user's words: use it before showing one.
 - Browser storage is not a backup. Call `askToKeepData`, and still remind the user to export.
 
+## Built-in algorithms
+
+`src/storage/built-in/` has the two sheets, in the layout that the app imports. To change an algorithm, edit its cell: `tests/built-in.test.ts` runs every one through the app's own check. `src/storage/builtIn.ts` does everything with them.
+
+- Load them only with `loadBuiltIn()`, which is a dynamic import, so that they stay out of the first load.
+- A page that shows or adds algorithms calls `firstUse(db)`. It decides and saves in one transaction, so two tabs cannot both do it, and a full disk leaves nothing. While the database is open it gives the same answer again, so that each page can say what happened.
+- The row `builtIn` in the settings store says that this is done. It is no setting, and `settingsFrom` and the backup file leave it out. Never put the set in without looking at it. Loading a backup writes it too.
+- Their `source` is "built-in". Editing changes it to "typed", and saving a sheet that has the same one changes it to "sheet". Removing the set goes by that, so it never takes away what is in the user's sheet.
+- To save a sheet, give `saveSheet` all of `sheetItems(preview)`, not only the additions.
+- `createdAt` gives the order of a pair's algorithms, which decides the main one when the set is removed. Set it with `timeAfter`, which keeps the times of a pair apart, and sort with `byAge`. Never leave the order to the random ids.
+- They are saved without the check, to save time at the first start. That is safe only because the tests check them all, and their exact text.
+- In tests, call `declineBuiltIn(db)` first, or give the controllers `builtIn: false`, to start from an empty list.
+
 ## Algorithm screens
 
 `LibraryPage` in `src/app/library/` takes an open database and the ways out, and needs no cube. `controller.ts` there does all reading, checking and saving. The screens in `src/ui/library/` only render its state, and use the Lab's styles and double-tap guard.
@@ -167,7 +180,7 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 - `src/ui/library/leaving.tsx` decides what back and Home do. Whatever opens over the list or tabs calls `useBack`, and a form calls `useForm`, which asks before typed text is lost and makes the browser ask before a reload. The one opened last is closed first. Home does not close things one by one: it leaves, after that question if it is needed. If the browser closes the database, the text is lost, because nothing can be saved any more.
 - When the last backup was made is in `localStorage`, not in the database, because it is about this browser. A backup counts only once the user says that the file arrived, and as complete only if nothing was left out of it.
 - Rows of the list that are off the screen are not drawn (`content-visibility`). Keep `PairRow` objects the same when nothing changed, or every row is rendered again.
-- `npm run build:library-preview` builds the page by itself, with made-up algorithms to fill it. They are made by a search in `preview/madeUp.ts`: never put real ones there.
+- `npm run build:library-preview` builds the page by itself, with made-up algorithms to fill it. They are made by a search in `preview/madeUp.ts`.
 
 ## Adding an algorithm by doing it
 

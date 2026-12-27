@@ -28,6 +28,7 @@ export function LibraryPage({ db, leave, leaveAnyway, goTo, beforeLeave }: Datab
           reload: () => location.reload(),
           // Not an animation frame: a hidden page gets none.
           pause: () => new Promise((resolve) => setTimeout(resolve, 20)),
+          builtIn: true,
         });
         stop = follow(db, opened);
         void opened.actions.refresh();

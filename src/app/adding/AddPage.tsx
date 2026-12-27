@@ -23,6 +23,7 @@ export function AddPage(props: PageProps) {
       },
       wanted,
       askToKeepData,
+      builtIn: true,
     });
     // Another tab may have changed something.
     const look = () => {

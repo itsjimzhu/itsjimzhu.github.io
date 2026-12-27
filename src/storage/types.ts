@@ -35,7 +35,11 @@ export type SettingName = (typeof SETTING_NAMES)[number];
 export const TIMINGS = ["device", "host", "uncertain"] as const;
 export type Timing = (typeof TIMINGS)[number];
 
-export const ALGORITHM_SOURCES = ["sheet", "typed", "cube"] as const;
+/**
+ * - "built-in": it came with the app, and is as it came. Once edited it is "typed".
+ * - "sheet": from a sheet that the user imported. A built-in one that is in the sheet too becomes this.
+ */
+export const ALGORITHM_SOURCES = ["sheet", "typed", "cube", "built-in"] as const;
 
 export interface Algorithm {
   /** A random UUID, like every id here, so that files from two devices can be merged. */
@@ -54,6 +58,10 @@ export interface Algorithm {
   hold: Hold | null;
   /** The one to show for this case. At most one per case, which the database enforces. */
   isMain: boolean;
+  /**
+   * When it was saved, or marked as the user's by a sheet. Always later than those that the
+   * case had then, if need be by a millisecond, so that it gives their order.
+   */
   createdAt: string;
 }
 

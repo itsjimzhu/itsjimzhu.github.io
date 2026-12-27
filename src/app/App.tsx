@@ -111,7 +111,7 @@ function Home({ pages, shared }: { pages: Pages; shared: Shared }) {
           Algorithms
         </a>
       </p>
-      <p>Import your sheets, look up and edit algorithms, set your solving orientation, and save a backup.</p>
+      <p>Look up and edit algorithms, import your own, set your solving orientation, and save a backup.</p>
       <p>
         <a className="big-link" href="#lab" onClick={open("lab")}>
           Open the Smart Cube Lab

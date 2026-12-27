@@ -7,6 +7,7 @@ import { madeUpSheet } from "../src/app/library/preview/madeUp";
 import { columnName, sheetKind } from "../src/app/library/sheets";
 import { loadCube, type KPuzzle } from "../src/cube/state";
 import { addAlgorithm, listAlgorithms } from "../src/storage/algorithms";
+import { putBackBuiltIn } from "../src/storage/builtIn";
 import { addAttempt, startSession } from "../src/storage/history";
 import { readSettings, saveSettings } from "../src/storage/settings";
 import { done, transact } from "../src/storage/database";
@@ -31,6 +32,7 @@ const deps = (): LibraryDeps => ({
   askToKeepData: keeps,
   reload: () => {},
   pause: async () => {},
+  builtIn: false,
 });
 async function start(): Promise<Library> {
   library = new Library(deps());
@@ -479,6 +481,20 @@ describe("backups", () => {
     // A table is no backup.
     act().confirmFile();
     expect(state().backup.lastAt).toBeNull();
+  });
+
+  test("marking a built-in one as his own is a change, so the backup is not up to date", async () => {
+    await putBackBuiltIn(db, { kind: "corner", case: AB, text: Aa });
+    await act().refresh();
+    await act().saveBackup();
+    act().confirmFile();
+    expect(state().backup.upToDate).toBe(true);
+    await act().openSheet(file(small([[], [Aa]])));
+    expect(state().sheet!.report).toMatchObject({ additions: 0, builtIn: [{ letters: "AB", text: Aa }], alreadySaved: [] });
+    await act().saveSheet();
+    expect(state().sheet).toMatchObject({ saved: 1, marked: 1 });
+    expect(state().backup.upToDate).toBe(false);
+    expect(row("AB").main).toMatchObject({ source: "sheet", isMain: true });
   });
 
   test("one that left something out does not count as complete, also after a reload, but brings no reminder", async () => {

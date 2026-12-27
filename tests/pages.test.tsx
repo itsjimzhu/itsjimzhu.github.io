@@ -9,7 +9,8 @@ import * as browser from "../src/app/browser";
 import { detailHere, usePages } from "../src/app/pages";
 import { Shared } from "../src/app/shared";
 import { loadCube } from "../src/cube/state";
-import { DATABASE_NAME, StorageError } from "../src/storage/database";
+import { declineBuiltIn } from "../src/storage/builtIn";
+import { DATABASE_NAME, StorageError, openDatabase } from "../src/storage/database";
 import { FakeBluetooth } from "./fake-browser";
 import { FAKE_MAC, FakeGanCube } from "./fake-gan-cube";
 import { drawHeld, picture } from "./picture-kit";
@@ -21,10 +22,14 @@ vi.setConfig({ testTimeout: 30_000 });
 const puzzle = await loadCube();
 
 let opened: browser.OpenLab[];
-beforeEach(() => {
+beforeEach(async () => {
   history.pushState(null, "", "/");
   localStorage.clear();
   globalThis.indexedDB = new IDBFactory();
+  // As after removing the built-in algorithms. The first visit is in built-in.test.tsx.
+  const db = await openDatabase();
+  await declineBuiltIn(db);
+  db.close();
   opened = [];
   const { openLab } = browser;
   vi.spyOn(browser, "openLab").mockImplementation((cube) => (opened.push(openLab(cube)), opened.at(-1)!));
@@ -51,7 +56,7 @@ const homeOf = (page: string) => ({ lab: "Home, leave the Lab", algorithms: "Hom
 const ready = async (page: Coming) => {
   if (page === "algorithms") return void (await screen.findByRole("navigation", { name: "Sections" }));
   // There are no algorithms saved here.
-  await screen.findByText(page === "practice" ? /There are no algorithms for corners yet/ : /It does not have to be solved/);
+  await screen.findByText(page === "practice" ? /There are no algorithms for corners here/ : /It does not have to be solved/);
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(TITLES[page]);
 };
 const arrive = (page: "lab" | Coming) => (page === "lab" ? lab() : ready(page));
@@ -648,7 +653,7 @@ describe("the saved data", () => {
     });
     await screen.findByText(/connection to the saved data was closed/);
     button("Reload the page");
-    expect(screen.queryByText(/There are no algorithms for corners yet/)).toBeNull();
+    expect(screen.queryByText(/There are no algorithms for corners here/)).toBeNull();
     tap("Home");
     await home();
     address("algorithms");

@@ -3,9 +3,10 @@
 The living record of what this app is for and how it should behave. Read it before
 starting work, and update it in the same PR as any change to a requirement.
 
-This repo is public. Never record cube MAC addresses, personal details, raw
-captures or full personal algorithm sheets here. The one exception is the short
-test recordings described under Data.
+This repo is public. Never record cube MAC addresses, personal details or raw
+captures here. The one exception is the short test recordings described under Data.
+The owner's algorithm sheets are not private: they are in the repo, with the owner's
+approval of 2026-12-27, as the app's built-in algorithms.
 
 Status labels: **Confirmed** = stated or tested by the owner. **Handover** = from the
 project handover, not yet discussed further. **Default** = chosen by the developer, open to change.
@@ -90,6 +91,18 @@ solving the cube. (Handover)
 - Algorithms and history are stored by sticker name, and letters are added for display and export. (Default)
 - After a pause in an incorrect attempt, identify what was actually done, such as the inverse cycle. (Default)
 
+### Built-in algorithms
+- The owner's 818 checked algorithms are the app's defaults: 378 for corners from UFR and 440 for edges from UF. So practice works at once, without importing anything. (Confirmed)
+- If nothing was ever saved, they are put in by themselves, in one step, when Practice, Algorithms or Add an algorithm is first opened, and the app says so in one line. (Default)
+- They never overwrite, repeat or bring back anything. What was edited stays, and what was deleted stays deleted, also after an update of the app. (Confirmed)
+- If there are algorithms or attempts already, the set is only offered. It fills pairs that have none, or adds alternatives beside the user's own, which stay the main ones. (Default)
+- They are only for the buffers UF and UFR. With another buffer the app says so and does not add that kind. Other letters make no difference. (Default)
+- One from the set is marked as built-in until it is edited, or until the user imports a sheet that has the same one. It then counts as the user's own, and stays the main one if it was. The app says so before and after saving. (Default)
+- One from an earlier version of the app is called that. The newer one is only offered. (Default)
+- A pair's built-in algorithm can be put back as its main one, beside the others. The whole set can be removed after a question, which leaves the user's own. If a pair then has no main one, the user's oldest becomes it: of one sheet, the first. (Default)
+- If a backup is loaded where there are only built-in algorithms, its list takes their place, so that a new device gets the user's own list. A backup without algorithms leaves them. The app says how many come in that were not here, which may be ones that the user deleted, and how many go. (Default)
+- Built-in algorithms alone are no reason to remind about a backup. (Default)
+
 ### Data
 - History stays on the device, with export and import. PC and phone histories are separate. (Handover)
 - Exports should be easy to analyse in Python. (Handover)
@@ -141,3 +154,4 @@ solving the cube. (Handover)
 - 2026-12-27: Defaults added for practice, for adding an algorithm, for turns put back before a pair, for offering another orientation, and for incomplete backups and sheets with several algorithms for a pair.
 - 2026-12-27: Confirmed: the app says "solving orientation" or "orientation", not "hold". The CSV export uses it too.
 - 2026-12-27: A 3D render of the live cube, and the colours of a production GAN cube, requested. The vivid colours replace the darkened ones that were chosen for their difference in brightness. Defaults added for following the gyro, Reset and the flat picture.
+- 2026-12-27: The owner said that the algorithms are not private and can be the app's defaults. The rule against full algorithm sheets no longer applies to this set, which is now built in.

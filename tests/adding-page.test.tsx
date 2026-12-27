@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The screens for adding an algorithm with their real controller, a made-up cube and pretend time. All synthetic.
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { IDBFactory } from "fake-indexeddb";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -8,6 +8,7 @@ import { App } from "../src/app/App";
 import type { Stage } from "../src/app/addingTypes";
 import { CHOICE_KEY } from "../src/app/practice/remember";
 import { addAlgorithm, listAlgorithms } from "../src/storage/algorithms";
+import { declineBuiltIn } from "../src/storage/builtIn";
 import { openDatabase } from "../src/storage/database";
 import { AddScreens } from "../src/ui/adding/AddScreens";
 import { LOOK_MS } from "../src/ui/adding/ResultScreen";
@@ -18,6 +19,10 @@ import { FAKE_MAC, FakeGanCube } from "./fake-gan-cube";
 import { cube } from "./lab-kit";
 import { ALGS } from "./practice-kit";
 import { turnsOf, undo } from "./training-helpers";
+
+// Algorithms opens with all 818 built-in ones, which takes seconds on a busy machine. The usual limit is 1 second.
+configure({ asyncUtilTimeout: 20_000 });
+vi.setConfig({ testTimeout: 60_000 });
 
 afterEach(() => {
   cleanup();
@@ -204,10 +209,13 @@ test("what is said about everything that is not a pair", () => {
 /** The whole app, with the real Bluetooth library and browser clock. */
 describe("in the app", () => {
   let gan: FakeGanCube;
-  beforeEach(() => {
+  beforeEach(async () => {
     history.pushState(null, "", "/");
     localStorage.clear();
     globalThis.indexedDB = new IDBFactory();
+    const db = await openDatabase();
+    await declineBuiltIn(db);
+    db.close();
     vi.useFakeTimers();
     gan = new FakeGanCube(4, cube, { canListen: false });
     gan.connectMs = 5;

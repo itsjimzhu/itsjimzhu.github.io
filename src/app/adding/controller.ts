@@ -18,7 +18,8 @@ import { checkNotation, reviewTake, toSave, type Offer } from "../../learn/revie
 import { suggestNotation, writeTurns } from "../../learn/suggest";
 import { createTaking, DEFAULT_TAKING, FAILURES, nextCallAt, step, viewOf, type Take, type Taking, type TakingInput } from "../../learn/taking";
 import { heldTurns } from "../../learn/words";
-import { addAlgorithm, listAlgorithms, setMainAlgorithm } from "../../storage/algorithms";
+import { addAlgorithm, byAge, listAlgorithms, setMainAlgorithm } from "../../storage/algorithms";
+import { firstUse, type FirstUse } from "../../storage/builtIn";
 import { pairOf } from "../../storage/cases";
 import { StorageError } from "../../storage/database";
 import { DEFAULT_SETTINGS, readSettings, saveSettings, type SettingsRead } from "../../storage/settings";
@@ -40,6 +41,8 @@ export interface AddingOptions {
   wanted: string | null;
   /** Asks the browser not to throw the saved data away. */
   askToKeepData: () => Promise<boolean>;
+  /** Whether to put in the built-in algorithms if nothing was ever saved. Off in most tests. */
+  builtIn: boolean;
 }
 
 /** A finished take that does a pair, and what he chose for it. */
@@ -72,6 +75,7 @@ export class Adding implements AddingController {
   #read: SettingsRead = { settings: DEFAULT_SETTINGS, saved: [], damaged: [], problems: [] };
   #lettering: Lettering;
   #algorithms: readonly Algorithm[] = [];
+  #firstUse: FirstUse = { putIn: 0, problem: null };
   #reading: object | null = null;
   #closed = false;
   #state: AddingState;
@@ -103,12 +107,15 @@ export class Adding implements AddingController {
     this.#hold = this.#read.settings.hold;
     this.#state = {
       status: "loading", trouble: null, stage: READY, hold: this.#hold, holdChosen: false, changingHold: false, wanted: null, question: null,
-      saving: false, problem: null,
+      saving: false, problem: null, builtIn: this.#firstUse,
     };
     this.#following = lab.followCube((news) => this.#onNews(news));
     this.#taking = createTaking({ tracking: this.#following.tracking, connected: hasLiveCube(lab.getState()) });
     this.actions = {
-      refresh: () => void this.#refresh(),
+      refresh: () => {
+        void this.#refresh();
+        void this.#putInBuiltIn();
+      },
       changeHold: (changingHold) => {
         // The attempt that waits for the cube would start with the old one.
         if (this.#savingHold || (changingHold && this.#waiting)) return;
@@ -184,6 +191,26 @@ export class Adding implements AddingController {
 
   // Reading
 
+  /**
+   * Before he adds one, because they only go into an empty list. The page need not wait for
+   * it. Once it is decided, asking again costs nothing, and after a failure it tries again.
+   */
+  async #putInBuiltIn(): Promise<void> {
+    const { db, builtIn } = this.#options;
+    if (!builtIn) return;
+    const before = this.#firstUse;
+    this.#firstUse = await firstUse(db);
+    if (this.#closed) return;
+    if (this.#firstUse.putIn && !before.putIn) await this.#refresh();
+    else this.#set({ builtIn: this.#builtIn() });
+  }
+
+  /** What to say about it. Nothing about putting them in once they are gone again. */
+  #builtIn(): FirstUse {
+    const { putIn, problem } = this.#firstUse;
+    return keep(this.#state.builtIn, { putIn: this.#algorithms.some(({ source }) => source === "built-in") ? putIn : 0, problem });
+  }
+
   async #refresh(): Promise<void> {
     const { db } = this.#options;
     const reading = (this.#reading = {});
@@ -199,6 +226,7 @@ export class Adding implements AddingController {
         trouble: null,
         hold: read.settings.hold,
         holdChosen: read.saved.includes("hold"),
+        builtIn: this.#builtIn(),
         wanted: first ? this.#asked() : this.#state.wanted && this.#pairView(this.#state.wanted.case),
       });
       if (this.#result) this.#review(this.#result.take);
@@ -448,7 +476,7 @@ export class Adding implements AddingController {
   #othersOf(offer: Offer): Algorithm[] {
     return this.#algorithms
       .filter((each) => each.case === offer.case)
-      .sort((a, b) => Number(b.isMain) - Number(a.isMain) || (a.createdAt < b.createdAt ? -1 : 1));
+      .sort((a, b) => Number(b.isMain) - Number(a.isMain) || byAge(a, b));
   }
 
   /** The notation to save: text, null for the turns alone, or undefined if there is none yet. */

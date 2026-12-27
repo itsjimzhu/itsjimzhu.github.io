@@ -9,6 +9,7 @@ import { LibraryPage } from "../src/app/library/LibraryPage";
 import { madeUpSheet } from "../src/app/library/preview/madeUp";
 import { loadCube, type KPuzzle } from "../src/cube/state";
 import { addAlgorithm, editAlgorithm, listAlgorithms } from "../src/storage/algorithms";
+import { declineBuiltIn } from "../src/storage/builtIn";
 import { STEPS, transact } from "../src/storage/database";
 import { addAttempt, startSession } from "../src/storage/history";
 import { DEFAULT_SETTINGS, readSettings, saveSettings } from "../src/storage/settings";
@@ -35,6 +36,8 @@ beforeEach(async () => {
   freshBrowser();
   localStorage.clear();
   db = await open("one");
+  // The built-in algorithms have their own tests, in built-in.test.tsx.
+  await declineBuiltIn(db);
   saved = [];
   URL.createObjectURL = (blob) => {
     void (blob as Blob).text().then((text) => saved.push(text));

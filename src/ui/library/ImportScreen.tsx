@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { CellNote, LibraryController, PieceKind, SheetReportView } from "../../app/libraryTypes";
+import { BuiltInPart, RemoveQuestion } from "./BuiltInPart";
 import { useBack } from "./leaving";
 import { FileButton, KIND_TEXT, Problems, Screen, many, useLibrary } from "./parts";
 import type { Tab } from "./LibraryScreens";
@@ -16,8 +17,10 @@ interface ImportScreenProps {
 }
 
 export function ImportScreen({ library, bar, tabs, onSee, onGo }: ImportScreenProps) {
-  const { sheet, busy, backup } = useLibrary(library);
+  const { sheet, busy, backup, builtIn } = useLibrary(library);
   const { actions } = library;
+  const [removing, setRemoving] = useState(false);
+  useBack(removing ? () => setRemoving(false) : null);
   // While it is being saved, back does nothing, because that cannot be stopped.
   useBack(sheet && (() => void (busy || actions.closeSheet())));
   const choose = (text: string, primary = false) => (
@@ -36,16 +39,32 @@ export function ImportScreen({ library, bar, tabs, onSee, onGo }: ImportScreenPr
               <li>The first letter of the pair is at the top of the column, and the second is at the start of the row.</li>
               <li>In a spreadsheet, use File, Download or Export, then CSV. That gives one sheet at a time.</li>
               <li>Algorithms that you already have are never changed.</li>
+              {builtIn.saved > 0 && <li>Built-in ones stay the main ones beside yours. To use only your own, import your sheets, then remove the built-in ones. Those that are in your sheets too stay.</li>}
             </ul>
+            <BuiltInPart builtIn={builtIn} busy={busy} actions={actions} onRemove={() => {
+              actions.dismissMessage();
+              setRemoving(true);
+            }} />
           </section>
         }
-        dock={
+        dock={removing ? (
+          <RemoveQuestion
+            saved={builtIn.saved}
+            older={builtIn.older}
+            own={backup.counts.algorithms - builtIn.saved}
+            onNo={() => setRemoving(false)}
+            onYes={() => {
+              setRemoving(false);
+              void actions.removeBuiltIn();
+            }}
+          />
+        ) : (
           <>
             {bar}
             <div className="lab-actions">{choose("Choose a CSV file", true)}</div>
             {tabs}
           </>
-        }
+        )}
       />
     );
   }
@@ -83,15 +102,17 @@ export function ImportScreen({ library, bar, tabs, onSee, onGo }: ImportScreenPr
     );
   }
 
-  const { kind, report, saved, asked } = sheet;
+  const { kind, report, saved, marked, asked } = sheet;
+  const count = report.additions + report.builtIn.length;
   const other: PieceKind = kind === "corner" ? "edge" : "corner";
   if (saved !== null) {
-    const lost = report.additions - saved;
+    const lost = count - saved;
     return (
       <Screen
         panel={
           <section className="lab-panel" aria-label="Sheet saved">
             <h2 role="status">✓ Saved {many(saved, `${kind} algorithm`)}</h2>
+            {marked > 0 && <p>{marked === saved ? (saved === 1 ? "It was" : "They were") : `${marked} of them ${marked === 1 ? "was" : "were"}`} here as built in, and now {marked === 1 ? "counts" : "count"} as yours. {marked === 1 ? "It stays" : "They stay"} if you remove the built-in ones.</p>}
             {lost > 0 && <p>{many(lost, "algorithm")} had been saved in another tab meanwhile, so {lost === 1 ? "it was" : "they were"} left as {lost === 1 ? "it is" : "they are"}.</p>}
             {refusedCount(report) > 0 && <p>! {many(refusedCount(report), "cell")} that needed a look {refusedCount(report) === 1 ? "was" : "were"} not saved.</p>}
             {!backup.upToDate && <p>These are only in this browser. When you have imported everything, save a backup.</p>}
@@ -143,11 +164,11 @@ export function ImportScreen({ library, bar, tabs, onSee, onGo }: ImportScreenPr
           {bar}
           <div className="lab-actions">
             <button key="cancel" type="button" onClick={() => actions.closeSheet()}>
-              {report.additions ? "Cancel" : "Close"}
+              {count ? "Cancel" : "Close"}
             </button>
-            {report.additions > 0 ? (
+            {count > 0 ? (
               <button key="save" type="button" className="lab-primary" onClick={() => void actions.saveSheet()}>
-                Save {many(report.additions, "algorithm")}
+                Save {many(count, "algorithm")}
               </button>
             ) : (
               choose("Choose another file", true)
@@ -168,6 +189,7 @@ function Report({ report }: { report: SheetReportView }) {
   const counts: [string, number][] = [
     ["New, will be saved", report.additions],
     ["Need a look, not saved", refused],
+    ...(report.builtIn.length ? ([["Built in too, will count as yours", report.builtIn.length]] as [string, number][]) : []),
     ["Already saved", report.alreadySaved.length],
     ...(report.repeated.length ? ([["Twice in this sheet, saved once", report.repeated.length]] as [string, number][]) : []),
     ["Pairs left blank", report.blank],
@@ -189,7 +211,7 @@ function Report({ report }: { report: SheetReportView }) {
         </p>
       )}
       <Problems title="Some headings need a look. Correct them in the sheet, then choose it again." problems={report.headingProblems} />
-      {!report.additions && !refused && <p>There is nothing new to save.</p>}
+      {!report.additions && !report.builtIn.length && !refused && <p>There is nothing new to save.</p>}
       <Cells title="Do the inverse, not saved" cells={report.inverse}>
         Correct the algorithm in your sheet, or move it to the cell with the letters the other way round.
       </Cells>
@@ -216,6 +238,9 @@ function Report({ report }: { report: SheetReportView }) {
       </Cells>
       <Cells title="Twice in this sheet" cells={report.repeated} plain closed>
         Each is saved once.
+      </Cells>
+      <Cells title="Built in too" cells={report.builtIn} closed>
+        The app has put in the same ones. When you save, they count as yours, so they stay if you remove the built-in ones. The main ones stay the main ones.
       </Cells>
       <Cells title="Already saved" cells={report.alreadySaved} closed>
         Nothing happens to these.

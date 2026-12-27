@@ -1,6 +1,7 @@
 /** Which pairs to train, from the saved algorithms and what happened before. Pure. */
 import { pairLetters, type Lettering } from "../../algs/lettering";
 import { legalPairs } from "../../algs/pairs";
+import { byAge } from "../../storage/algorithms";
 import { caseOf } from "../../storage/cases";
 import type { Algorithm, Attempt, Session } from "../../storage/types";
 import { inverseCase } from "../../training/cases";
@@ -19,7 +20,7 @@ export function candidatesFor(buffer: string, lettering: Lettering, algorithms: 
   const best = new Map<string, Algorithm>();
   for (const algorithm of algorithms) {
     const old = best.get(algorithm.case);
-    if (!old || algorithm.isMain || (!old.isMain && algorithm.createdAt < old.createdAt)) best.set(algorithm.case, algorithm);
+    if (!old || algorithm.isMain || (!old.isMain && byAge(algorithm, old) < 0)) best.set(algorithm.case, algorithm);
   }
   return legalPairs(buffer)
     .flatMap((pair): Candidate[] => {

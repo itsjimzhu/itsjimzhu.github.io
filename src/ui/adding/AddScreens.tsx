@@ -140,7 +140,7 @@ function StartButton({ lab, text, actions, changingHold = false }: { lab: LabCon
 }
 
 function Ready({ state, actions, lab, leave, waiting }: PartProps & { waiting: boolean }) {
-  const { wanted, hold, holdChosen, changingHold, problem } = state;
+  const { wanted, hold, holdChosen, changingHold, problem, builtIn } = state;
   return (
     <Frame
       title="Add an algorithm"
@@ -164,6 +164,17 @@ function Ready({ state, actions, lab, leave, waiting }: PartProps & { waiting: b
       }
     >
       {wanted && <Wanted wanted={wanted} />}
+      {builtIn.putIn > 0 && <p>The app put in its {builtIn.putIn} built-in algorithms. Yours are saved beside them.</p>}
+      {builtIn.problem && (
+        <div className="practice-box">
+          <p className="lab-warn" role="alert">
+            ! The built-in algorithms were not put in. {builtIn.problem}
+          </p>
+          <button type="button" onClick={() => actions.refresh()}>
+            Try again
+          </button>
+        </div>
+      )}
       <ol className="adding-steps">
         <li>Tap Start and keep the cube still. It does not have to be solved.</li>
         <li>When it says Go, do your algorithm once.</li>

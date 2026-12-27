@@ -6,17 +6,20 @@ import { parseAlg } from "../../algs/notation";
 import { checkSheet } from "../../algs/sheet";
 import type { KPuzzle } from "../../cube/state";
 import { addAlgorithm, deleteAlgorithm, editAlgorithm, listAlgorithms, setMainAlgorithm } from "../../storage/algorithms";
+import {
+  BUILT_IN_BUFFERS, NOT_LOADED, addBuiltIn, countOlder, declineBuiltIn, firstUse, isOffered, loadBuiltIn, possible, putBackBuiltIn, removeBuiltIn, type BuiltIn,
+} from "../../storage/builtIn";
 import { pairOf } from "../../storage/cases";
 import { exportAttemptsCsv } from "../../storage/csv";
 import { STORES, StorageError, done, transact, type StorageProblem } from "../../storage/database";
 import { DEFAULT_SETTINGS, readSettings, saveSettings, type SettingsRead } from "../../storage/settings";
-import { previewSheet, saveSheet, type SheetAddition } from "../../storage/sheet";
+import { previewSheet, saveSheet, sheetItems, type SheetItem } from "../../storage/sheet";
 import {
   MAX_FILE_LENGTH, exportTraining, importTraining, previewImport, readTrainingFile, type CheckedTraining, type ImportSummary,
 } from "../../storage/transfer";
 import { SETTING_NAMES, type Algorithm, type Settings } from "../../storage/types";
 import type {
-  Counts, EditOutcome, LibraryActions, LibraryController, LibraryState, MergeView, PieceKind, SheetView,
+  BuiltInView, Counts, EditOutcome, LibraryActions, LibraryController, LibraryState, MergeView, PieceKind, SheetView,
 } from "../libraryTypes";
 import { isComplete, isDue, isFromFile, printOf, readNote, writeNote, type BackupNote } from "./backupNote";
 import { checkText, pairList } from "./pairs";
@@ -34,6 +37,8 @@ export interface LibraryDeps {
   reload(): void;
   /** Lets the page draw "Checking…" before a second of work. */
   pause(): Promise<void>;
+  /** Off in most tests, which start from nothing. */
+  builtIn: boolean;
 }
 
 /** A problem the user can do something about, in words for the screen. */
@@ -94,7 +99,10 @@ export class Library implements LibraryController {
   #reads = 0;
   #latestRead: Promise<void> = Promise.resolve();
   #asked = false;
-  #sheet: { csv: string; additions: SheetAddition[] } | null = null;
+  #sheet: { csv: string; items: SheetItem[] } | null = null;
+  /** The built-in algorithms, once they are loaded. */
+  #builtIn: readonly BuiltIn[] = [];
+  #algorithms: readonly Algorithm[] = [];
   #load: { training: CheckedTraining; print: string } | null = null;
   /** The data in the last backup file, until the user says that it arrived. */
   #sent: { print: string; at: string; partial: boolean } | null = null;
@@ -118,6 +126,7 @@ export class Library implements LibraryController {
       },
       pairs: { edge: empty(DEFAULT_SETTINGS.edgeBuffer), corner: empty(DEFAULT_SETTINGS.cornerBuffer) },
       sheet: null,
+      builtIn: { putIn: 0, problem: null, saved: 0, older: 0, otherBuffers: [], fill: 0, beside: 0, offered: false },
       backup: { counts: NONE, lastAt: this.#note.at, fromFile: isFromFile(this.#note), upToDate: false, due: false, keeps: null, saved: null, load: null },
     };
     this.actions = {
@@ -140,6 +149,18 @@ export class Library implements LibraryController {
         const parsed = text === null ? null : parseAlg(text);
         return parsed?.ok === true && algOutcome(deps.cube, parsed.alg).endsTurned;
       },
+      addBuiltIn: (which) => this.#work(() => this.#addBuiltIn(which)),
+      declineBuiltIn: () => this.#work(async () => {
+        await declineBuiltIn(deps.db);
+        await this.#refresh();
+      }),
+      removeBuiltIn: () => this.#work(async () => {
+        const count = await removeBuiltIn(deps.db);
+        await this.#refresh();
+        this.#say("info", `Removed ${count} built-in ${count === 1 ? "algorithm" : "algorithms"}. You can put them back under Import.`);
+      }),
+      builtInFor: (name) => this.#fitting().find((each) => each.case === name)?.text ?? null,
+      putBackBuiltIn: (name) => this.#work(() => this.#putBack(name)),
       checkLettering: (scheme) => {
         const result = readLettering(scheme);
         return result.ok ? [] : result.problems.map(letteringMessage);
@@ -220,11 +241,12 @@ export class Library implements LibraryController {
 
   async #readAll(): Promise<void> {
     if (this.#state.status === "closed") return;
-    const { db, now } = this.#deps;
+    const { db, now, builtIn } = this.#deps;
     const turn = ++this.#reads;
-    let read: SettingsRead, algorithms: Algorithm[], counts: Counts;
+    const first = builtIn ? await firstUse(db) : { putIn: 0, problem: null };
+    let read: SettingsRead, algorithms: Algorithm[], counts: Counts, offered: boolean;
     try {
-      [read, algorithms, counts] = await Promise.all([readSettings(db), listAlgorithms(db), countAll(db)]);
+      [read, algorithms, counts, offered] = await Promise.all([readSettings(db), listAlgorithms(db), countAll(db), isOffered(db)]);
     } catch (error) {
       if (this.#state.status !== "loading" || (error instanceof StorageError && error.code === "closed")) throw error;
       const why = error instanceof StorageError ? error.message : "The saved data could not be read.";
@@ -241,6 +263,8 @@ export class Library implements LibraryController {
     const isNew = print !== this.#print;
     this.#print = print;
     this.#lettering = letteringOf(settings);
+    this.#algorithms = algorithms;
+    const builtInView = this.#builtInView({ ...before.builtIn, ...first, offered }, settings);
     const list = (kind: PieceKind, buffer: string) => pairList(buffer, this.#lettering, algorithms, before.pairs[kind]);
     this.#set({
       status: "ready",
@@ -248,17 +272,77 @@ export class Library implements LibraryController {
       pairs: isNew || before.status !== "ready"
         ? { corner: list("corner", settings.cornerBuffer), edge: list("edge", settings.edgeBuffer) }
         : before.pairs,
+      builtIn: builtInView,
       backup: {
         ...before.backup,
         counts,
         lastAt: this.#note.at,
         fromFile: isFromFile(this.#note),
         upToDate: isComplete(this.#note, print),
-        due: isDue(this.#note, print, counts, now()),
+        due: isDue(this.#note, print, this.#own(counts, builtInView.saved), now()),
       },
     });
+    if (builtIn && !this.#builtIn.length && builtInView.otherBuffers.length < 2) void this.#loadBuiltIn();
     // Its letters, buffer or what is already saved may be different now.
     if (isNew && before.sheet?.report && before.sheet.saved === null) await this.#checkSheet(before.sheet);
+  }
+
+  // The built-in algorithms
+
+  /** After the page is there, because only the offers need them. */
+  async #loadBuiltIn(): Promise<void> {
+    let problem: string | null = null;
+    try {
+      this.#builtIn = await loadBuiltIn();
+    } catch {
+      problem = NOT_LOADED;
+    }
+    const { builtIn, settings } = this.#state;
+    this.#set({ builtIn: this.#builtInView({ ...builtIn, problem: problem ?? builtIn.problem }, settings.values) });
+  }
+
+  /** Those for the user's buffers. */
+  #fitting({ cornerBuffer, edgeBuffer } = this.#state.settings.values): readonly BuiltIn[] {
+    const buffers = { corner: cornerBuffer, edge: edgeBuffer };
+    return this.#builtIn.filter(({ kind }) => buffers[kind] === BUILT_IN_BUFFERS[kind]);
+  }
+
+  #builtInView(base: BuiltInView, settings: Settings): BuiltInView {
+    const set = this.#fitting(settings);
+    const { fill, beside } = possible(set, this.#algorithms);
+    const buffers = [["corner", settings.cornerBuffer], ["edge", settings.edgeBuffer]] as const;
+    return {
+      ...base,
+      saved: this.#algorithms.filter(({ source }) => source === "built-in").length,
+      older: countOlder(set, this.#algorithms),
+      otherBuffers: buffers.filter(([kind, buffer]) => buffer !== BUILT_IN_BUFFERS[kind]).map(([kind, buffer]) => ({ kind, buffer, for: BUILT_IN_BUFFERS[kind] })),
+      fill: fill.length,
+      beside: beside.length,
+    };
+  }
+
+  /** What only this browser has. */
+  #own = (counts: Counts, builtIn: number): Counts => ({ ...counts, algorithms: counts.algorithms - builtIn });
+
+  async #addBuiltIn(which: "fill" | "beside"): Promise<void> {
+    const { older } = this.#state.builtIn;
+    const count = await addBuiltIn(this.#deps.db, this.#fitting(), which);
+    await this.#refresh();
+    const what = `Added ${count} built-in ${count === 1 ? "algorithm" : "algorithms"}`;
+    this.#say("info", which === "fill" ? `${what}.` : older ? `${what} beside those you have. The main ones stay.` : `${what} beside yours. Your main ones stay.`);
+  }
+
+  async #putBack(name: string): Promise<void> {
+    const builtIn = this.#fitting().find((each) => each.case === name);
+    if (!builtIn) return;
+    await putBackBuiltIn(this.#deps.db, builtIn);
+    await this.#refresh();
+    const all = this.#algorithms.filter((each) => each.case === name);
+    const others = all.length - 1;
+    if (countOlder([builtIn], all)) {
+      return this.#say("info", `The newer built-in one is the main one now. ${others === 1 ? "The older one is" : "The others are"} still here.`);
+    }
+    this.#say("info", `The built-in one is back, as the main one.${others ? ` ${others === 1 ? "Your other one is" : "Your others are"} still here.` : ""}`);
   }
 
   // Sheets
@@ -277,8 +361,8 @@ export class Library implements LibraryController {
     const problem = wrongFile(csv);
     if (problem) throw new Refused(problem);
     const kind = sheetKind(csv);
-    this.#sheet = { csv, additions: [] };
-    const sheet: SheetView = { fileName: file.name, kind, asked: kind === null, report: null, saved: null };
+    this.#sheet = { csv, items: [] };
+    const sheet: SheetView = { fileName: file.name, kind, asked: kind === null, report: null, saved: null, marked: 0 };
     this.#set({ sheet: null });
     if (kind) return this.#checkSheet(sheet);
     // Ask only about a sheet that can be read as one of them.
@@ -309,16 +393,15 @@ export class Library implements LibraryController {
     }
     const preview = await previewSheet(db, cube, result.report);
     if (this.#sheet !== open) return;
-    open.additions = preview.additions;
+    open.items = sheetItems(preview);
     this.#set({ sheet: { ...sheet, report: sheetReport(preview, this.#lettering) } });
   }
 
   async #saveSheet(): Promise<void> {
     const { sheet } = this.#state;
     if (!sheet?.report || !this.#sheet || sheet.saved !== null) return;
-    const { additions } = this.#sheet;
-    const added = await saveSheet(this.#deps.db, additions);
-    this.#set({ sheet: { ...sheet, saved: added.length } });
+    const { added, marked } = await saveSheet(this.#deps.db, this.#sheet.items);
+    this.#set({ sheet: { ...sheet, saved: added.length + marked.length, marked: marked.length } });
     this.#keepData();
     await this.#refresh();
   }
@@ -438,7 +521,7 @@ export class Library implements LibraryController {
       lastAt: note.at,
       fromFile: isFromFile(note),
       upToDate: isComplete(note, this.#print),
-      due: isDue(note, this.#print, counts, this.#deps.now()),
+      due: isDue(note, this.#print, this.#own(counts, this.#state.builtIn.saved), this.#deps.now()),
     });
   }
 
@@ -469,10 +552,15 @@ export class Library implements LibraryController {
         settings: training.settingsChosen,
         here: this.#state.backup.counts,
         hereSettings: this.#state.settings.chosen,
+        hereOnlyBuiltIn: algorithms.length > 0 && this.#hasOnlyBuiltIn(),
         merge: this.#asLetters(merge),
         loaded: null,
       },
     });
+  }
+
+  #hasOnlyBuiltIn(): boolean {
+    return this.#algorithms.length > 0 && this.#algorithms.length === this.#state.builtIn.saved;
   }
 
   #inWords(problems: readonly string[]): string[] {
@@ -498,7 +586,10 @@ export class Library implements LibraryController {
       await this.#previewLoad(load.fileName, training);
       throw new Refused("The saved data was changed in another tab, so nothing was loaded. Look at what will happen now, then choose again.");
     }
-    const wasEmpty = this.#print === printOf({ settings: DEFAULT_SETTINGS, saved: [], damaged: [], problems: [] }, [], NONE);
+    // Only built-in ones make room for the file's, so that counts as empty.
+    const wasEmpty = load.hereOnlyBuiltIn
+      ? !load.here.sessions && !load.here.attempts && !load.hereSettings.length
+      : this.#print === printOf({ settings: DEFAULT_SETTINGS, saved: [], damaged: [], problems: [] }, [], NONE);
     const summary = await importTraining(db, training, mode);
     this.#load = null;
     await this.#refresh();

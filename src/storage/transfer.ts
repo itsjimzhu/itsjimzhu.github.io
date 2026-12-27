@@ -17,6 +17,7 @@ import { allAlgorithms, repeatOf, toRow } from "./algorithms";
 import {
   Invalid, checkAlgorithm, checkAttempt, checkSession, checkSettingNames, checkSettings, fields, list, resultOf, same,
 } from "./check";
+import { settleBuiltIn } from "./builtIn";
 import { STORES, done, transact } from "./database";
 import { settingsFrom, type SettingRow } from "./settings";
 import type { Algorithm, Attempt, Session, SettingName, Settings } from "./types";
@@ -197,6 +198,12 @@ export interface ImportSummary {
   settingsKept: SettingName[];
   /** Settings that were damaged here, and were replaced by the file's. */
   settingsRepaired: SettingName[];
+  /** Built-in algorithms here that made room for the file's. None if there were others too. */
+  builtInReplaced: number;
+  /** If they made room: how many of them the file does not have, so that they are gone. */
+  builtInGone: number;
+  /** If they made room: how many in the file were not here. The user may have deleted some of them here. */
+  builtInNew: number;
 }
 
 /**
@@ -204,8 +211,12 @@ export interface ImportSummary {
  * - "merge" adds what is missing. It changes nothing that is already here, except to fill
  *   in the end of a session, to replace a damaged setting, and to point an attempt whose
  *   algorithm was deleted to the file's copy of it. A main algorithm here stays the main
- *   one. Settings are taken only if chosen in the file and not here.
+ *   one. Settings are taken only if chosen in the file and not here. If there are only
+ *   built-in algorithms here, the file's take their place, so that a new device gets the
+ *   user's own list, without what they deleted from it.
  * - "replace" deletes everything here first. The screen should ask before this.
+ *
+ * After either, the built-in algorithms are never put in by themselves.
  */
 export function importTraining(db: IDBDatabase, training: CheckedTraining, mode: "merge" | "replace"): Promise<ImportSummary> {
   return transact(db, "readwrite", STORES, (tx) => importInto(tx, training, mode));
@@ -233,10 +244,11 @@ async function importInto(tx: IDBTransaction, training: CheckedTraining, mode: "
   const counts = (): Counts => ({ algorithms: 0, sessions: 0, attempts: 0 });
   const summary: ImportSummary = {
     added: counts(), unchanged: counts(), kept: counts(),
-    sessionsEnded: 0, attemptsRelinked: 0, mainsKept: [], settingsKept: [], settingsRepaired: [],
+    sessionsEnded: 0, attemptsRelinked: 0, mainsKept: [], settingsKept: [], settingsRepaired: [], builtInReplaced: 0, builtInGone: 0, builtInNew: 0,
   };
 
   if (mode === "replace") for (const name of STORES) tx.objectStore(name).clear();
+  settleBuiltIn(tx);
   const everything = <T>(name: keyof Records) => done<T[]>(tx.objectStore(name).getAll());
 
   const settings = settingsFrom(await done<SettingRow[]>(tx.objectStore("settings").getAll()));
@@ -251,7 +263,24 @@ async function importInto(tx: IDBTransaction, training: CheckedTraining, mode: "
   }
 
   // Compared only with what was here before: the file has no repeats of its own.
-  const here = await allAlgorithms(tx);
+  let here = await allAlgorithms(tx);
+  /** From the id of one that makes room to that of the same algorithm in the file, for the attempts here. */
+  const moved = new Map<string, string>();
+  if (here.length && training.algorithms.length && here.every(({ source }) => source === "built-in")) {
+    const ids = new Set(training.algorithms.map(({ id }) => id));
+    const key = (algorithm: Algorithm) => `${algorithm.case} ${algorithm.text}`;
+    const byText = new Map(training.algorithms.map((algorithm) => [key(algorithm), algorithm.id]));
+    const textsHere = new Set(here.map(key));
+    for (const algorithm of here) {
+      tx.objectStore("algorithms").delete(algorithm.id);
+      const twin = byText.get(key(algorithm));
+      if (!twin) summary.builtInGone++;
+      if (twin && !ids.has(algorithm.id)) moved.set(algorithm.id, twin);
+    }
+    summary.builtInReplaced = here.length;
+    summary.builtInNew = training.algorithms.filter((algorithm) => !textsHere.has(key(algorithm))).length;
+    here = [];
+  }
   const algorithmsById = new Map(here.map((algorithm) => [algorithm.id, algorithm]));
   const mains = new Set(here.filter(({ isMain }) => isMain).map((algorithm) => algorithm.case));
   const caseOfAlgorithm = new Map(here.map((algorithm) => [algorithm.id, algorithm.case]));
@@ -284,6 +313,13 @@ async function importInto(tx: IDBTransaction, training: CheckedTraining, mode: "
   }
 
   const attempts = new Map((await everything<Attempt>("attempts")).map((attempt) => [attempt.id, attempt]));
+  for (const attempt of moved.size ? attempts.values() : []) {
+    const algorithmId = attempt.algorithmId && moved.get(attempt.algorithmId);
+    if (!algorithmId) continue;
+    const linked = { ...attempt, algorithmId };
+    attempts.set(attempt.id, linked);
+    tx.objectStore("attempts").put(linked);
+  }
   for (const given of training.attempts) {
     const algorithmId = given.algorithmId && (idHere.get(given.algorithmId) ?? given.algorithmId);
     const attempt: Attempt = { ...given, algorithmId };
