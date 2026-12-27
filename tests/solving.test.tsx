@@ -278,6 +278,20 @@ test("a first visit: the question comes before the scramble, once, and Cancel sa
   await waitFor(() => expect(words()).toMatch(/^Connect cubeSolving orientation White on top/));
 });
 
+test("a first visit without a cube: after a change of the orientation the letters are asked too", async () => {
+  globalThis.indexedDB = new IDBFactory();
+  render(<StrictMode><App /></StrictMode>);
+  await waitFor(() => expect(words()).toMatch(/^Connect cube.*orange in front/));
+  change();
+  dragBy(-100, 0);
+  press("Use this");
+  expect(words()).toMatch(/^Which letters do you use\?/);
+  fireEvent.click(screen.getByRole("button", { name: /^Sticker names/ }));
+  await waitFor(() => expect(words()).toMatch(/^Connect cube.*green in front/));
+  expect(await chosen()).toEqual(GREEN);
+  expect(await withData(async (db) => (await readSettings(db)).settings.lettering)).toEqual(SCHEMES.names);
+});
+
 test("a change rewrites the same scramble, leaves the cube alone and forgets the picture's angle", async () => {
   localStorage.setItem(ANGLE_KEY, JSON.stringify({ sideways: 80, down: 0 }));
   await connected();

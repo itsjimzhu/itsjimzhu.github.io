@@ -196,6 +196,7 @@
 .letters-choice { display: grid; gap: 0.5rem; }
 .lab .letters-choice > button { padding: 0.5rem 0.75rem; text-align: left; }
 .letters-choice small { display: block; font-size: var(--small); font-weight: 400; }
+.letters-choice span { white-space: nowrap; }
 .lab .letters-choice > button[aria-pressed="true"] { color: var(--on-go); background: var(--go); border-color: var(--go); }
 .letters-choice > button[aria-pressed="true"]::before { content: "✓ "; }
 .lab-turns { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.35rem; }

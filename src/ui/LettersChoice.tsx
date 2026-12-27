@@ -7,7 +7,12 @@ const READY: readonly [name: SchemeName, title: string, about: string][] = [
   ["names", "Sticker names", "No letters: UBL-FDR for corners, LU-DR for edges."],
 ];
 
-const example = ({ corner, edge }: LetteringScheme) => `UBL-FDR is ${corner.UBL}${corner.FDR}, and LU-DR is ${edge.LU}${edge.DR}.`;
+/** A pair stays on one line. */
+const example = ({ corner, edge }: LetteringScheme) => (
+  <>
+    <span>UBL-FDR</span> is {corner.UBL + corner.FDR}, and <span>LU-DR</span> is {edge.LU + edge.DR}.
+  </>
+);
 
 interface LettersChoiceProps {
   /** Null while nothing is chosen, as in a first question. */
