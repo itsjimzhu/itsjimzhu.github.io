@@ -92,7 +92,7 @@ export interface TrainerSettings {
   confirmMs: number;
   /** Times are "uncertain" if the clocks, or the turn and its handling, differ by more. */
   clockToleranceMs: number;
-  /** How many of the last cases are not chosen again. Fewer if the list is short. */
+  /** How many of the last cases are not chosen again. Fewer if the list is short. With one case, 0 marks a speed drill. */
   avoidRecent: number;
   /** At least how many other cases come before a missed one returns. On a short list it is only more likely then. */
   missedAfter: number;

@@ -5,7 +5,7 @@ import { byAge } from "../../storage/algorithms";
 import { caseOf } from "../../storage/cases";
 import type { Algorithm, Attempt, Session } from "../../storage/types";
 import { inverseCase } from "../../training/cases";
-import { executionOf, isRight, middle, recallOf } from "../../training/results";
+import { executionOf, isRight, isSpeedDrill, middle, recallOf } from "../../training/results";
 import type { Choice, PairChip } from "../practiceTypes";
 
 export { executionOf, isRight, middle, recallOf };
@@ -52,9 +52,9 @@ export interface Past {
 const LATEST = 3;
 const LATEST_TIMES = 5;
 
-/** By case. `attempts` are oldest first. Those with the simulated cube say nothing about him. */
+/** By case. `attempts` are oldest first. Those with the simulated cube or in a speed drill say nothing. */
 export function pastOf(sessions: readonly Session[], attempts: readonly Attempt[]): Map<string, Past> {
-  const from = new Map(sessions.map((session) => [session.id, session]));
+  const from = new Map(sessions.filter((session) => !isSpeedDrill(session)).map((session) => [session.id, session]));
   const byCase = new Map<string, Attempt[]>();
   for (const attempt of attempts) {
     if (attempt.outcome === "invalid" || from.get(attempt.sessionId)?.cube !== "bluetooth") continue;

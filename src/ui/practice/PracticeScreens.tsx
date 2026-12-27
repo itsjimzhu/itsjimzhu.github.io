@@ -19,12 +19,13 @@ export interface PracticeScreensProps {
   leaveAnyway: () => void;
 }
 
-/** Space or a tap starts a round, pauses it and goes on. Elsewhere they do nothing special. */
+/** Space or a tap starts a round, pauses it and goes on, or stops a speed drill. Elsewhere they do nothing special. */
 function whatPressDoes({ status, stage, drill }: PracticeState, start: (() => void) | null, actions: PracticeController["actions"]) {
   if (stage === "setup") return status === "ready" ? start : null;
   if (stage === "end") return null;
   if (drill.phase === "paused") return () => actions.resume();
-  return isBlocked(drill) || !drill.prompt ? null : () => actions.pause();
+  if (isBlocked(drill) || !drill.prompt) return null;
+  return () => (drill.round === "speed" ? actions.finish() : actions.pause());
 }
 
 /** Choosing pairs, drilling them, and how it went. It fills the height of the screen. */

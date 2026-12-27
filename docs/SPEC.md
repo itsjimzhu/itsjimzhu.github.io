@@ -136,11 +136,15 @@ solving the cube. (Handover)
 
 ### More ways to practise
 
-Requested by the owner, in the order in which they are built. Only spoken pairs exist yet.
+Requested by the owner, in the order in which they are built. Spoken pairs and the speed drill exist.
 - Spoken pairs: the app says the two letters of each new pair, and "DNF" for a mistake, and nothing else. (Confirmed)
   - It is a switch on the practice setup screen, off at first and remembered in that browser. It is hidden if the browser cannot speak. (Default)
   - A new message cuts off the old one. The recall starts when the pair is shown, as without speech. (Default)
 - Speed drill: one pair several times in a row, with each time, the best, and where the user pauses. (Confirmed)
+  - It starts from a pair's page and goes on until the user stops it, with a tap, the spacebar or Stop. The algorithm is shown all the time, and nothing is spoken. (Default)
+  - The time is the turning time. The average is the plain mean of the last five. Wrong tries and those with a false start have no time. (Default)
+  - The longest pause of each try is marked in the algorithm with its length. At the end the app says where it was in most tries. (Default)
+  - The tries are saved, but count for nothing in spaced review, right or wrong. Nor do they make a pair missed or slow. (Default)
 - Comparing algorithms: two or more for a pair, and which is faster for the user. (Confirmed)
 - History and statistics. (Confirmed)
 - Corners-only and edges-only solves: a scramble to a state with only those unsolved, then the solution is timed. (Confirmed)
@@ -220,3 +224,4 @@ Requested by the owner, in the order in which they are built. Only spoken pairs 
 - 2026-12-27: Features added for the MVP: spoken pairs, speed drill, comparing algorithms, corners-only and edges-only solves, and full blind solve review. No syncing for now.
 - 2026-12-27: Spoken pairs exist. Confirmed: they are kept simple, with only the letters and "DNF".
 - 2026-12-27: Confirmed: the look is inspired by csTimer, design B in light, with words plus orange and blue. The timer page is the default page, with Edges, Corners and Full, a switch to alg training, and everything else in the sidebar. The spacebar or a tap starts, and the cube does the timing. Defaults added for the tabs until solves exist, the round, and the cube on that page.
+- 2026-12-27: The speed drill exists. Defaults added for its start and stop, its times, the pauses, and that it counts for nothing in spaced review.

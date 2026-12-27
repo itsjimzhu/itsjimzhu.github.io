@@ -16,9 +16,10 @@ interface PairScreenProps {
   bar: ReactNode;
   onBack: () => void;
   addOnCube: (name: string) => void;
+  speedDrill: (name: string) => void;
 }
 
-export function PairScreen({ library, row, buffer, bar, onBack, addOnCube }: PairScreenProps) {
+export function PairScreen({ library, row, buffer, bar, onBack, addOnCube, speedDrill }: PairScreenProps) {
   const { actions } = library;
   /** What the form is for: a new one, or the one being edited. */
   const [form, setForm] = useState<{ seen: Algorithm | null } | null>(null);
@@ -83,6 +84,11 @@ export function PairScreen({ library, row, buffer, bar, onBack, addOnCube }: Pai
           {!algorithms.length && <p>This pair has no algorithm yet. Do it on the cube, or tap Add algorithm to type one.</p>}
           {algorithms.length > 0 && !main && <p className="lab-warn">! No main algorithm is chosen for this pair. Tap Make main on one.</p>}
           <ul className="library-cards">{cards}</ul>
+          {algorithms.length > 0 && (
+            <button type="button" onClick={() => speedDrill(row.case)}>
+              Speed drill
+            </button>
+          )}
           <button type="button" onClick={() => addOnCube(row.case)}>
             Do {letters} on the cube
           </button>

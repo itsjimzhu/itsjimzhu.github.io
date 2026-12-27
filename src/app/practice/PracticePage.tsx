@@ -16,6 +16,7 @@ type PracticePageProps = PageProps & Pick<Pages, "page" | "open"> & {
 export function PracticePage(props: PracticePageProps) {
   const { db, cube, lab } = props;
   const [only] = useState(() => caseIn(detailHere()));
+  const [speed] = useState(() => location.hash.endsWith("/speed"));
   const [practice, setPractice] = useState<Practice | null>(null);
   useEffect(() => {
     const opened = new Practice({
@@ -33,6 +34,7 @@ export function PracticePage(props: PracticePageProps) {
       seed: () => Math.floor(Math.random() * 2 ** 32),
       askToKeepData,
       only,
+      speed,
       builtIn: true,
     });
     const look = () => opened.setHidden(document.hidden);
@@ -45,7 +47,7 @@ export function PracticePage(props: PracticePageProps) {
       document.removeEventListener("visibilitychange", look);
       opened.close();
     };
-  }, [db, cube, lab, only]);
+  }, [db, cube, lab, only, speed]);
   return practice && <Open practice={practice} {...props} />;
 }
 

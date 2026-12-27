@@ -19,6 +19,8 @@ interface LibraryScreensProps extends LibraryExit {
   library: LibraryController;
   /** Goes to the page for adding one by doing it, for this case or for any. */
   addOnCube: (name: string | null) => void;
+  /** Goes to a speed drill of this case. */
+  speedDrill: (name: string) => void;
   opensWith?: Tab;
 }
 
@@ -26,16 +28,16 @@ interface LibraryScreensProps extends LibraryExit {
  * Algorithms, sheet import, settings and backups. It fills the height of the screen, so
  * give it the whole page. What is tapped often is at the bottom, within reach of a thumb.
  */
-export function LibraryScreens({ library, leaveAnyway, beforeLeave, addOnCube, opensWith }: LibraryScreensProps) {
+export function LibraryScreens({ library, leaveAnyway, beforeLeave, addOnCube, speedDrill, opensWith }: LibraryScreensProps) {
   const { status } = useLibrary(library);
   return (
     <LeavingProvider leaveAnyway={leaveAnyway} beforeLeave={beforeLeave} active={status !== "closed"}>
-      <Sections library={library} addOnCube={addOnCube} opensWith={opensWith} />
+      <Sections library={library} addOnCube={addOnCube} speedDrill={speedDrill} opensWith={opensWith} />
     </LeavingProvider>
   );
 }
 
-function Sections({ library, addOnCube, opensWith = "algorithms" }: Pick<LibraryScreensProps, "library" | "addOnCube" | "opensWith">) {
+function Sections({ library, addOnCube, speedDrill, opensWith = "algorithms" }: Pick<LibraryScreensProps, "library" | "addOnCube" | "speedDrill" | "opensWith">) {
   const goHome = useGoHome();
   const [tab, setTab] = useState<Tab>(opensWith);
   const [kind, setKind] = useState<PieceKind>("corner");
@@ -92,7 +94,7 @@ function Sections({ library, addOnCube, opensWith = "algorithms" }: Pick<Library
         )}
         {(status === "ready" || status === "closed") && (
           <>
-            <Browse library={library} hidden={tab !== "algorithms"} kind={kind} onKind={setKind} onGo={go} bar={bar} tabs={dock} addOnCube={addOnCube} />
+            <Browse library={library} hidden={tab !== "algorithms"} kind={kind} onKind={setKind} onGo={go} bar={bar} tabs={dock} addOnCube={addOnCube} speedDrill={speedDrill} />
             {tab === "sheet" && (
               <ImportScreen
                 library={library}

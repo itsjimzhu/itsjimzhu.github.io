@@ -1,10 +1,10 @@
-import type { DrillView, PracticeActions, SavingView, Trouble } from "../../app/practiceTypes";
+import type { DrillView, PracticeActions, SavingView, SpeedView, Trouble } from "../../app/practiceTypes";
 import type { LabController } from "../../app/types";
 import { CubeConnection } from "../lab/CubeConnection";
 import { LiveCube } from "../timer/LiveCube";
 import { PressHint } from "../timer/press";
-import { Unsaved } from "./parts";
-import { aboutWords, feedbackWords, holdWords, many } from "./words";
+import { Pause, Unsaved } from "./parts";
+import { aboutWords, feedbackWords, holdWords, many, seconds } from "./words";
 
 interface DrillScreenProps {
   drill: DrillView;
@@ -32,7 +32,7 @@ const WAITING: Partial<Record<Trouble, string>> = {
  * size whatever it says, so that nothing moves when feedback appears.
  */
 export function DrillScreen({ drill, problem, saving, actions, lab, pressed }: DrillScreenProps) {
-  const { phase, trouble, prompt, hold } = drill;
+  const { phase, trouble, prompt, hold, speed } = drill;
   if (phase === "paused") return <Paused drill={drill} problem={problem} saving={saving} actions={actions} pressed={pressed} />;
   const blocked = isBlocked(drill);
   return (
@@ -50,11 +50,15 @@ export function DrillScreen({ drill, problem, saving, actions, lab, pressed }: D
         <>
           <main className="practice-pair" data-press={prompt ? true : undefined} data-pressed={pressed}>
             <LiveCube lab={lab} hold={hold} />
-            <p className="practice-letters" aria-live="polite">
-              {prompt?.letters}
-            </p>
+            {speed ? (
+              prompt && <Times speed={speed} />
+            ) : (
+              <p className="practice-letters" aria-live="polite">
+                {prompt?.letters}
+              </p>
+            )}
             {!prompt && <p className="practice-waiting">{trouble ? WAITING[trouble] : ""}</p>}
-            {prompt && <PressHint pressed={pressed} text="Tap or space: pause" />}
+            {prompt && <PressHint pressed={pressed} text={`Tap or space: ${speed ? "stop" : "pause"}`} />}
           </main>
           <About drill={drill} saving={saving} />
         </>
@@ -72,6 +76,28 @@ export function DrillScreen({ drill, problem, saving, actions, lab, pressed }: D
       </footer>
       <h1 className="lab-hidden">Alg training, {holdWords(hold)}</h1>
     </>
+  );
+}
+
+function Times({ speed: { lastMs, bestMs, lastFiveMs } }: { speed: SpeedView }) {
+  const [whole, rest] = ((lastMs ?? 0) / 1000).toFixed(2).split(".");
+  return (
+    <div className="practice-speed">
+      <p className="timer-number">
+        {whole}
+        <small>.{rest}</small>
+      </p>
+      <dl className="lab-big">
+        <div>
+          <dt>Best</dt>
+          <dd>{seconds(bestMs)}</dd>
+        </div>
+        <div>
+          <dt>Average of 5</dt>
+          <dd>{seconds(lastFiveMs)}</dd>
+        </div>
+      </dl>
+    </div>
   );
 }
 
@@ -109,19 +135,24 @@ function Last({ drill }: { drill: DrillView }) {
 }
 
 function About({ drill, saving }: { drill: DrillView; saving: SavingView }) {
-  const { prompt } = drill;
+  const { prompt, speed } = drill;
   const words = aboutWords(drill);
   const unsaved = saving.waiting + saving.lost;
   return (
-    <div className="practice-about" role="status" aria-label="This pair">
+    <div className="practice-about" data-speed={speed ? true : undefined} role="status" aria-label="This pair">
       {/* A button here would push the letters away. It is on the next screen, and every new attempt tries again. */}
-      {unsaved > 0 && <p>! {unsaved} not saved. Pause to see why.</p>}
+      {unsaved > 0 && <p>! {unsaved} not saved. {speed ? "Stop" : "Pause"} to see why.</p>}
       {words && <p>{words}</p>}
       {prompt?.shown && (
         <>
-          <p className="practice-alg">{prompt.algorithm ?? "There is nothing to show for this pair."}</p>
+          <p className="practice-alg">
+            {speed && <strong className="practice-mark">{speed.letters}</strong>}
+            {speed && " "}
+            {prompt.algorithm ?? "There is nothing to show for this pair."}
+          </p>
           {prompt.isTurns && <p>These are the turns that the cube reported.</p>}
           {prompt.turned && <p>! This leaves the whole cube turned. Turn it back afterwards.</p>}
+          {speed?.pause && <Pause {...speed.pause} title="Longest pause" />}
         </>
       )}
     </div>
@@ -133,12 +164,16 @@ function Keys({ drill, actions }: { drill: DrillView; actions: PracticeActions }
   const { number, shown } = drill.prompt!;
   return (
     <div className="practice-keys">
-      <button type="button" disabled={shown} onClick={() => actions.showAlgorithm(number)}>
-        Show
-      </button>
-      <button type="button" onClick={() => actions.skip(number)}>
-        {round === "sort" ? "Don't know" : "Skip"}
-      </button>
+      {round !== "speed" && (
+        <>
+          <button type="button" disabled={shown} onClick={() => actions.showAlgorithm(number)}>
+            Show
+          </button>
+          <button type="button" onClick={() => actions.skip(number)}>
+            {round === "sort" ? "Don't know" : "Skip"}
+          </button>
+        </>
+      )}
       <button type="button" disabled={!retry} onClick={() => retry && actions.retry(number, retry.action)}>
         Retry{retry ? ` ${retry.letters}` : ""}
       </button>

@@ -45,12 +45,12 @@ export async function practiceKit({ cases = CORNERS.slice(0, 12), connect = true
   storage.setItem(CHOICE_KEY, JSON.stringify({ which, minutes: 10 }));
   const opened: Practice[] = [];
   const startedAt = Date.parse("2026-01-31T09:30:00.000Z") - clock.now();
-  const openPage = async (only: string | null = null) => {
+  const openPage = async (only: string | null = null, speed = false) => {
     const practice = new Practice({
       db, cube, lab, clock, storage: () => storage, seed: () => 7,
       wallClock: () => new Date(startedAt + clock.now()),
       app: { version: "0.0.1", commit: null },
-      askToKeepData: async () => true, only, builtIn: false,
+      askToKeepData: async () => true, only, speed, builtIn: false,
     });
     opened.push(practice);
     practice.actions.refresh();

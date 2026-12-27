@@ -8,7 +8,7 @@ export function sayPairs(practice: Pick<Practice, "getState" | "subscribe">, spe
     const { stage, drill, setup } = practice.getState();
     const before = old;
     old = stage === "drill" ? drill : null;
-    if (!old || !setup.options.sayPairs) return;
+    if (!old || !setup.options.sayPairs || drill.round === "speed") return;
     const { feedback, prompt, didOther } = drill;
     const isWrong = feedback?.id !== before?.feedback?.id && (feedback?.kind === "incorrect" || feedback?.kind === "timeout");
     const words: string[] = [];

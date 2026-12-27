@@ -140,7 +140,7 @@ function Pairs({ setup, actions }: { setup: SetupView; actions: PracticeActions 
   if (only) {
     return (
       <>
-        <h2>Only {only.letters}</h2>
+        <h2>{setup.speed ? "Speed drill:" : "Only"} {only.letters}</h2>
         <div className="practice-box">
           <p>{GOES_ON}</p>
           <p>Your own choice of pairs is kept for next time.</p>
