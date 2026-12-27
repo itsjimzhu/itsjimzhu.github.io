@@ -122,6 +122,19 @@ solving the cube. (Handover)
 - Algorithms and history are stored by sticker name, and letters are added for display and export. (Default)
 - After a pause in an incorrect attempt, identify what was actually done, such as the inverse cycle. (Default)
 
+### More ways to practise
+
+Requested by the owner, in the order in which they are built. None exists yet.
+- Spoken pairs: the app says the next letters, and right or wrong, for practice without looking at the screen. (Confirmed)
+- Speed drill: one pair several times in a row, with each time, the best, and where the user pauses. (Confirmed)
+- Comparing algorithms: two or more for a pair, and which is faster for the user. (Confirmed)
+- History and statistics. (Confirmed)
+- Corners-only and edges-only solves: a scramble to a state with only those unsolved, then the solution is timed. (Confirmed)
+  - The scramble starts from the cube's present state, so the cube need not be solved first. There is no parity, but twisted or flipped pieces can come up. (Default)
+  - The clock stops when the cube is solved. The memo, each commutator and the gaps between them are timed. (Default)
+- Full blind solve review: memo and execution, the commutators done with their times, and where a failed solve went wrong. (Confirmed)
+- No syncing between devices for now. (Confirmed)
+
 ### Built-in algorithms
 - The owner's 818 checked algorithms are the app's defaults: 378 for corners from UFR and 440 for edges from UF. So practice works at once, without importing anything. (Confirmed)
 - If nothing was ever saved, they are put in by themselves, in one step, when Practice, Algorithms or Add an algorithm is first opened, and the app says so in one line. (Default)
@@ -169,7 +182,6 @@ solving the cube. (Handover)
 
 ## Open questions
 - Which pairs to train first.
-- Whether syncing between devices is ever needed.
 
 ## Change log
 - 2026-12-27: Spec created. Android confirmed as the primary target. Finding the cube confirmed on Windows and Android.
@@ -191,3 +203,4 @@ solving the cube. (Handover)
 - 2026-12-27: Spaced review: importing a sheet again, a wrong solving orientation, an accidental "Don't know" and a wrong date no longer cost progress. The limit for new pairs is for the day.
 - 2026-12-27: Confirmed: MVP mode until all wanted features are delivered, with minimal code, and rare edge cases later. Also confirmed: having to reset the cube after a disconnect is fine.
 - 2026-12-27: Defaults added for the screens of spaced review: Today, sorting, the weakest pairs and the next review on a pair's page.
+- 2026-12-27: Features added for the MVP: spoken pairs, speed drill, comparing algorithms, corners-only and edges-only solves, and full blind solve review. No syncing for now.
