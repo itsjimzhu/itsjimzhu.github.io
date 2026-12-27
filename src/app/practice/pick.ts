@@ -5,12 +5,17 @@ import { byAge } from "../../storage/algorithms";
 import { caseOf } from "../../storage/cases";
 import type { Algorithm, Attempt, Session } from "../../storage/types";
 import { inverseCase } from "../../training/cases";
+import { executionOf, isRight, isSpeedDrill, middle, recallOf } from "../../training/results";
 import type { Choice, PairChip } from "../practiceTypes";
+
+export { executionOf, isRight, middle, recallOf };
 
 /** A pair that can be trained. */
 export interface Candidate extends PairChip {
   /** The one to show: the main one, or the oldest if none is chosen. */
   algorithm: Algorithm;
+  /** Its id, only if it is the main one. */
+  algorithmId: string | null;
 }
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -28,7 +33,7 @@ export function candidatesFor(buffer: string, lettering: Lettering, algorithms: 
       const algorithm = best.get(name);
       if (!algorithm) return [];
       const [firstLetter, secondLetter] = [lettering.letterOf(pair.first), lettering.letterOf(pair.second)];
-      return [{ case: name, letters: pairLetters(lettering, pair), first: pair.first, firstLetter, secondLetter, algorithm }];
+      return [{ case: name, letters: pairLetters(lettering, pair), first: pair.first, firstLetter, secondLetter, algorithm, algorithmId: algorithm.isMain ? algorithm.id : null }];
     })
     .sort((a, b) => compare(a.letters, b.letters));
 }
@@ -43,31 +48,13 @@ export interface Past {
   timeMs: number | null;
 }
 
-type Result = Pick<Attempt, "outcome" | "hinted" | "recovered" | "recallMs" | "recallTiming" | "executionMs" | "moveTiming" | "leadIn">;
-
-/** Done from memory. A recovered one counts. */
-export const isRight = ({ outcome, hinted }: Pick<Attempt, "outcome" | "hinted">) => outcome === "correct" && !hinted;
-
-/** Times to compare with others. An undoing before the first turn makes the recall mean something else. */
-export const recallOf = (a: Result): number | null =>
-  isRight(a) && !a.recovered && a.leadIn.length === 0 && a.recallTiming !== "uncertain" ? a.recallMs : null;
-export const executionOf = (a: Result): number | null =>
-  isRight(a) && !a.recovered && a.moveTiming !== "uncertain" ? a.executionMs : null;
-
-export function middle(numbers: readonly (number | null)[]): number | null {
-  const sorted = numbers.filter((n) => n !== null).sort((a, b) => a - b);
-  if (sorted.length === 0) return null;
-  const half = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
-}
-
 /** How many of the latest attempts say how he does now. */
 const LATEST = 3;
 const LATEST_TIMES = 5;
 
-/** By case. `attempts` are oldest first. Those with the simulated cube say nothing about him. */
+/** By case. `attempts` are oldest first. Those with the simulated cube or in a speed drill say nothing. */
 export function pastOf(sessions: readonly Session[], attempts: readonly Attempt[]): Map<string, Past> {
-  const from = new Map(sessions.map((session) => [session.id, session]));
+  const from = new Map(sessions.filter((session) => !isSpeedDrill(session)).map((session) => [session.id, session]));
   const byCase = new Map<string, Attempt[]>();
   for (const attempt of attempts) {
     if (attempt.outcome === "invalid" || from.get(attempt.sessionId)?.cube !== "bluetooth") continue;
@@ -106,15 +93,18 @@ export interface Picked {
 /**
  * With a limit, those he has never got right come first, in the order of their letters, so
  * that a new list stays the same until he knows it. Then those he last did longest ago.
+ * `weakest` has the learned ones, weakest first. "today" is not chosen here.
  */
-export function pick(all: readonly Candidate[], past: ReadonlyMap<string, Past>, choice: Choice, besideInverse: boolean): Picked {
+export function pick(all: readonly Candidate[], past: ReadonlyMap<string, Past>, choice: Choice, besideInverse: boolean, weakest: readonly Candidate[] = []): Picked {
   const { which, kind } = choice;
   const [letters, picked] = [new Set(choice.letters[kind]), new Set(choice.picked[kind])];
   const misses = (c: Candidate) => past.get(c.case)?.misses ?? 0;
   const time = (c: Candidate) => past.get(c.case)?.timeMs ?? null;
   const knownAt = (c: Candidate) => (past.get(c.case)?.everRight ? past.get(c.case)!.lastAt : "");
   // Sorting keeps the order of the letters for equal ones.
-  const matching = {
+  const matching: readonly Candidate[] = {
+    today: () => [],
+    weakest: () => weakest,
     all: () => [...all].sort((a, b) => compare(knownAt(a), knownAt(b))),
     letters: () => all.filter((c) => letters.has(c.first)).sort((a, b) => compare(knownAt(a), knownAt(b))),
     picked: () => all.filter((c) => picked.has(c.case)),

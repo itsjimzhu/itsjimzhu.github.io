@@ -6,11 +6,11 @@ import { FileButton, Problems, Question, Screen, listed, many, useLibrary } from
 const SETTING_TEXT: Record<SettingName, string> = { edgeBuffer: "edge buffer", cornerBuffer: "corner buffer", lettering: "letters", hold: "solving orientation" };
 const settingsText = (names: readonly SettingName[]) => listed(names.map((name) => SETTING_TEXT[name]));
 
-const countsText = ({ algorithms, sessions, attempts }: Counts) =>
-  listed([many(algorithms, "algorithm"), many(sessions, "session"), many(attempts, "attempt")]);
+const countsText = ({ algorithms, sessions, attempts, solves }: Counts) =>
+  listed([many(algorithms, "algorithm"), many(sessions, "session"), many(attempts, "attempt"), ...(solves ? [many(solves, "solve")] : [])]);
 /** Leaves out the zeros. */
-const someText = ({ algorithms, sessions, attempts }: Counts) =>
-  listed([algorithms && many(algorithms, "algorithm"), sessions && many(sessions, "session"), attempts && many(attempts, "attempt")].filter((text) => typeof text === "string"));
+const someText = ({ algorithms, sessions, attempts, solves }: Counts) =>
+  listed([algorithms && many(algorithms, "algorithm"), sessions && many(sessions, "session"), attempts && many(attempts, "attempt"), solves && many(solves, "solve")].filter((text) => typeof text === "string"));
 
 const dateText = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -39,7 +39,7 @@ export function BackupScreen({ library, bar, tabs }: BackupScreenProps) {
   );
 
   if (load) {
-    const nothingHere = (!load.here.algorithms || load.hereOnlyBuiltIn) && !load.here.sessions && !load.here.attempts && !load.hereSettings.length;
+    const nothingHere = (!load.here.algorithms || load.hereOnlyBuiltIn) && !load.here.sessions && !load.here.attempts && !load.here.solves && !load.hereSettings.length;
     let buttons = (
       <div className="lab-actions">
         <button key="back" type="button" onClick={() => actions.closeBackup()}>
@@ -117,7 +117,7 @@ export function BackupScreen({ library, bar, tabs }: BackupScreenProps) {
           )}
           {saved && <Problems title="Damaged data was left out of this file. The rest is in it." problems={saved.problems} />}
           <h2>Backup</h2>
-          <p>Everything is saved only in this browser. A backup is one file with your algorithms, settings and attempts.</p>
+          <p>Everything is saved only in this browser. A backup is one file with your algorithms, settings, attempts and solves.</p>
           <dl className="lab-facts" aria-label="Saved data">
             <div>
               <dt>In this browser</dt>
@@ -232,7 +232,7 @@ function mergeLines({ merge, settings, hereSettings, loaded }: LoadView): string
   const lines: string[] = [];
   const addedText = someText(added);
   const taken = settings.filter((name) => !hereSettings.includes(name));
-  lines.push(addedText ? `${say("Adds", "Added")} ${addedText}.` : say("Adds no algorithms, sessions or attempts.", "Added no algorithms, sessions or attempts."));
+  lines.push(addedText ? `${say("Adds", "Added")} ${addedText}.` : say("Adds no algorithms, sessions, attempts or solves.", "Added no algorithms, sessions, attempts or solves."));
   if (builtInReplaced) lines.push(`${say("Takes out", "Took out")} the ${many(builtInReplaced, "built-in algorithm")} here first, so that your list is as in the file.`);
   // Without these, putting in 818 for 817 hides that one comes back.
   if (builtInReplaced && builtInNew) {

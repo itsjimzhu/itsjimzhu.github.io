@@ -5,7 +5,10 @@ import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "../src/app/App";
+import { TAB_KEY } from "../src/app/TimerPage";
 import { madeUpAlgorithms } from "../src/app/library/preview/madeUp";
+import { CHOICE_KEY } from "../src/app/practice/remember";
+import type { EndView } from "../src/app/practiceTypes";
 import { addAlgorithm } from "../src/storage/algorithms";
 import { openDatabase } from "../src/storage/database";
 import { listAttempts } from "../src/storage/history";
@@ -33,7 +36,7 @@ const letters = () => document.querySelector(".practice-letters")?.textContent;
 
 async function show(options?: Parameters<typeof practiceKit>[0]) {
   const kit = await practiceKit(options);
-  render(<PracticeScreens practice={kit.practice} lab={kit.lab} leave={() => {}} asking={false} stay={() => {}} leaveAnyway={() => {}} />);
+  render(<PracticeScreens practice={kit.practice} lab={kit.lab} asking={false} stay={() => {}} leaveAnyway={() => {}} />);
   return { kit };
 }
 const during = (run: () => Promise<unknown>) => act(async () => void (await run()));
@@ -61,12 +64,12 @@ describe("setting up", () => {
 
   test("says that practice goes on until he stops", async () => {
     const { kit } = await show();
-    expect(document.body.textContent).toContain("Practice goes on until you stop: tap Pause, then Finish.");
+    expect(document.body.textContent).toContain("Practice goes on until you stop: tap Stop.");
     await start(kit);
     await during(() => kit.right());
     expect(screen.getByLabelText("1 right of 1").textContent).toBe("1 of 1right");
-    tap("Pause");
-    expect(document.body.textContent).toContain("Practice goes on until you tap Finish.");
+    tap("Tap or space: pause");
+    expect(document.body.textContent).toContain("Practice goes on until you tap Stop.");
   });
 
   test("the hold is changed by colours, and an impossible one cannot be chosen", async () => {
@@ -86,6 +89,20 @@ describe("setting up", () => {
     expect(screen.getByText("Orange on top, blue in front")).toBeTruthy();
     await start(kit);
     expect(kit.drill.hold).toEqual({ top: "L", front: "B" });
+  });
+
+  test("the switch for saying the pairs is remembered, and hidden if the browser has no speech", async () => {
+    await show();
+    expect(screen.queryByRole("group", { name: "Say the pairs" })).toBeNull();
+    cleanup();
+    vi.stubGlobal("speechSynthesis", {});
+    const { kit } = await show();
+    const pressed = () => screen.getByRole("group", { name: "Say the pairs" }).querySelector('[aria-pressed="true"]')!.textContent;
+    expect(pressed()).toBe("Off");
+    tap("On");
+    expect(pressed()).toBe("On");
+    expect((await kit.openPage()).getState().setup.options.sayPairs).toBe(true);
+    vi.unstubAllGlobals();
   });
 
   test("without algorithms it sends him to where he can put them in", async () => {
@@ -126,9 +143,9 @@ describe("drilling", () => {
     await start(kit);
     expect(about()).toBe("");
     const name = kit.asked;
-    tap("Show algorithm");
+    tap("Show");
     expect(about()).toBe(ALGS.get(name));
-    expect(button("Show algorithm").disabled).toBe(true);
+    expect(button("Show").disabled).toBe(true);
     const skipped = letters();
     tap("Skip");
     expect(last()).toContain(`${skipped} skipped`);
@@ -154,8 +171,8 @@ describe("drilling", () => {
       await during(async () => (kit.turn(turnsOf(ALGS.get(kit.asked)!, WHITE_GREEN)), await kit.pass(1700)));
       if (i < 2) await during(async () => (tap(/^Skip/), await kit.pass(600)));
     }
-    expect(about()).toBe("Your last few pairs are right with white on top, green in front. Tap Pause to change the orientation.");
-    tap("Pause");
+    expect(about()).toBe("Your last few pairs are right with white on top, green in front. Pause to change the orientation.");
+    tap("Tap or space: pause");
     expect(screen.getByText("White on top, orange in front")).toBeTruthy();
     await during(async () => (tap("Use white on top, green in front"), await kit.saved(), await kit.pass(600)));
     expect(letters()).toHaveLength(2);
@@ -177,19 +194,64 @@ describe("drilling", () => {
     expect(about()).toBe("! Turn the cube back: white on top, orange in front.");
   });
 
+  test("space or a tap on the middle starts a round, pauses it and goes on, on release, and a double tap counts once", async () => {
+    const { kit } = await show();
+    let now = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const later = async () => void ((now += 600), await during(() => kit.pass(600)));
+    const middle = () => document.querySelector("[data-press]")!;
+    const paused = () => screen.queryByRole("heading", { name: "Paused" }) !== null;
+    const space = async (target: Element = document.body) => {
+      fireEvent.keyDown(target, { key: " " });
+      expect(screen.getByRole("button", { name: "Let go" })).toBeTruthy();
+      fireEvent.keyUp(target, { key: " " });
+      await later();
+    };
+    // Also while a button that was just tapped still has the focus.
+    button("Edges").focus();
+    await space(button("Edges"));
+    expect(kit.view.setup.choice.kind).toBe("corner");
+    expect(letters()).toHaveLength(2);
+    await space();
+    expect(paused()).toBe(true);
+    await space();
+    expect(letters()).toHaveLength(2);
+    fireEvent.click(middle());
+    expect(paused()).toBe(true);
+    fireEvent.click(middle());
+    expect(paused()).toBe(true);
+    await later();
+    fireEvent.click(middle());
+    expect(paused()).toBe(false);
+    // The buttons keep their own meaning.
+    await later();
+    tap("Show");
+    expect(paused()).toBe(false);
+  });
+
+  test("space in a text field is only a space", async () => {
+    const { kit } = await show();
+    const field = document.body.appendChild(document.createElement("input"));
+    expect(fireEvent.keyDown(field, { key: " " })).toBe(true);
+    fireEvent.keyUp(field, { key: " " });
+    await during(() => kit.pass(600));
+    expect(kit.practice.getState().stage).toBe("setup");
+    field.remove();
+  });
+
   test("pause, resume, finish, and the pairs to practise again", async () => {
     const { kit } = await show();
     await start(kit);
     const missed = letters();
     await during(() => kit.wrong());
-    tap("Pause");
+    tap("Tap or space: pause");
     expect(screen.getByRole("heading", { name: "Paused" })).toBeTruthy();
     expect(letters()).toBeUndefined();
     tap("Resume");
     await during(() => kit.right());
-    tap("Pause");
+    tap("Tap or space: pause");
     await during(() => kit.pass(600));
-    tap("Finish");
+    tap("Stop");
     await during(() => kit.pass(200));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("1 of 2 right");
     expect(screen.getByText("Everything is saved.")).toBeTruthy();
@@ -217,8 +279,8 @@ describe("drilling", () => {
     });
     await during(async () => (await kit.right(), await kit.saved()));
     expect(letters()).toHaveLength(2);
-    expect(about()).toContain("1 not saved. Tap Pause");
-    tap("Pause");
+    expect(about()).toContain("1 not saved. Pause to see why.");
+    tap("Tap or space: pause");
     expect(screen.getByRole("alert", { name: "Saving" }).textContent).toContain("1 attempt not saved. There is no space left");
     put.mockRestore();
     await during(async () => (tap("Save again"), await kit.saved()));
@@ -244,7 +306,7 @@ describe("words", () => {
     expect(said({ kind: "invalid", letters: "AB", reason: "unconfirmed", takenBack: true, count: 3 }).title).toBe("The last 3 do not count");
   });
   test("the end says how each kind was counted", () => {
-    const none = { done: 1, right: 1, recovered: 0, turnedBefore: 0, hinted: 0, skipped: 0, notCounted: 0, recallMs: null, executionMs: null, onePair: false, again: [], settling: false };
+    const none: EndView = { round: "free", stopped: true, asked: 1, known: 1, after: null, done: 1, right: 1, recovered: 0, turnedBefore: 0, hinted: 0, skipped: 0, notCounted: 0, recallMs: null, executionMs: null, onePair: false, again: [], settling: false, speed: null };
     expect(countWords(none)).toEqual([]);
     expect(countWords({ ...none, recovered: 1, turnedBefore: 5, hinted: 2, skipped: 3, notCounted: 4 })).toHaveLength(5);
   });
@@ -256,6 +318,7 @@ describe("in the app", () => {
   beforeEach(async () => {
     history.pushState(null, "", "/");
     localStorage.clear();
+    localStorage.setItem(CHOICE_KEY, JSON.stringify({ which: "all", minutes: 10 }));
     globalThis.indexedDB = new IDBFactory();
     const db = await openDatabase();
     for (const [name, text] of [...madeUpAlgorithms(cube, "UFR")].slice(0, 12)) await addAlgorithm(db, cube, { source: "typed", case: name, text });
@@ -290,25 +353,26 @@ describe("in the app", () => {
     expect(reload()).toBe(true);
     history.back();
     await pass(500);
-    tap("Home");
+    const lab = () => fireEvent.click(screen.getByRole("link", { name: "Lab" }));
+    lab();
     await pass(100);
     expect(screen.getByRole("alertdialog").textContent).toContain("Not saved yet: 1");
     tap("Stay here");
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    tap("Home");
+    expect(location.hash).toBe("#practice");
+    lab();
     await pass(100);
     tap("Leave and lose it");
     await pass(500);
-    expect(screen.getByRole("link", { name: "Practise 3-style" })).toBeTruthy();
+    expect(location.hash).toBe("#lab");
     expect(reload()).toBe(false);
     put.mockRestore();
   });
 
   test("from home to a saved attempt, then back ends the drill, and back again leads home", async () => {
+    localStorage.setItem(TAB_KEY, "algs");
     render(<StrictMode><App /></StrictMode>);
-    await pass(100);
-    fireEvent.click(screen.getByRole("link", { name: "Practise 3-style" }));
-    await pass(200);
+    await pass(300);
     tap("Connect and start: 12 pairs");
     await pass(100);
     fireEvent.change(screen.getByRole("textbox", { name: "MAC address" }), { target: { value: FAKE_MAC } });
@@ -332,7 +396,8 @@ describe("in the app", () => {
     expect(location.hash).toBe("#practice");
     history.back();
     await pass(2000);
-    expect(screen.getByRole("link", { name: "Practise 3-style" })).toBeTruthy();
+    expect(location.hash).toBe("");
+    expect(button("Start: 12 pairs")).toBeTruthy();
     const attempts = await Promise.all([listAttempts(db), pass(50)]).then(([all]) => all);
     expect(attempts).toMatchObject([{ case: name, outcome: "correct" }]);
     db.close();

@@ -17,10 +17,11 @@ interface BrowseProps {
   bar: ReactNode;
   tabs: ReactNode;
   addOnCube: (name: string | null) => void;
+  speedDrill: (name: string) => void;
 }
 
 /** The list of pairs, and one pair when it is open. The list stays in the page, so it keeps its place. */
-export function Browse({ library, hidden, kind, onKind, onGo, bar, tabs, addOnCube }: BrowseProps) {
+export function Browse({ library, hidden, kind, onKind, onGo, bar, tabs, addOnCube, speedDrill }: BrowseProps) {
   const state = useLibrary(library);
   const [typed, setTyped] = useState("");
   const [onlyWithout, setOnlyWithout] = useState(false);
@@ -115,7 +116,7 @@ export function Browse({ library, hidden, kind, onKind, onGo, bar, tabs, addOnCu
           </>
         }
       />
-      {!hidden && row && <PairScreen key={row.case} library={library} row={row} buffer={list.buffer} bar={bar} onBack={closePair} addOnCube={addOnCube} />}
+      {!hidden && row && <PairScreen key={row.case} library={library} row={row} buffer={list.buffer} bar={bar} onBack={closePair} addOnCube={addOnCube} speedDrill={speedDrill} />}
     </>
   );
 }

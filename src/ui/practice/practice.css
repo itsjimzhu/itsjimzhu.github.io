@@ -6,22 +6,22 @@
 .practice-list { font-weight: 600; word-spacing: 0.25em; overflow-wrap: anywhere; }
 .practice-hold { font-size: 1.15rem; font-weight: 700; }
 .practice .practice-small { align-self: flex-start; padding-inline: 1rem; }
-.practice-box { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--grey); border-radius: 0.6rem; }
-.practice-box[data-ask="true"] { border: 3px solid var(--orange); background: var(--orange-pale); }
-.practice-link { display: grid; place-items: center; min-height: 56px; padding: 0.25rem 0.5rem; font-weight: 600; text-align: center; color: #fff; background: var(--blue); border-radius: 0.6rem; }
+.practice-box { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--line); border-radius: var(--corner); }
+.practice-box[data-ask="true"] { border: 3px solid var(--wait); background: var(--wait-pale); }
+.practice-link { display: grid; place-items: center; min-height: 56px; padding: 0.25rem 0.5rem; font-weight: 600; text-align: center; color: var(--on-go); background: var(--go); border-radius: var(--corner); }
 .practice a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .practice-options { display: grid; gap: 0.5rem; padding-bottom: 0.5rem; }
 
 .practice-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(48px, 3.2rem), 1fr)); gap: 0.4rem; }
 .practice .practice-grid > button { padding: 0; font-size: 1.15rem; }
 .practice-grid small { margin-left: 0.2em; font-size: 0.8rem; font-weight: 400; }
-.practice :is(.practice-grid, .practice-colours) > button[aria-pressed="true"] { color: #fff; background: var(--blue); border-color: var(--blue); }
+.practice :is(.practice-grid, .practice-colours) > button[aria-pressed="true"] { color: var(--on-go); background: var(--go); border-color: var(--go); }
 .practice-grid > button[aria-pressed="true"] { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 4px; }
-.practice .practice-grid > button[aria-current] { border: 4px solid var(--blue); }
+.practice .practice-grid > button[aria-current] { border: 4px solid var(--go); }
 .practice-colours { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr)); gap: 0.5rem; margin-top: 0.25rem; }
 .practice .practice-colours > button { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
 .practice-colours > button[aria-pressed="true"]::after { content: "✓"; }
-.practice-swatch { flex: none; width: 22px; height: 22px; border: 2px solid #111; border-radius: 4px; }
+.practice-swatch { flex: none; width: 22px; height: 22px; border: 2px solid var(--ink); border-radius: 4px; }
 .practice-swatch[data-colour="U"] { background: var(--sticker-U); }
 .practice-swatch[data-colour="R"] { background: var(--sticker-R); }
 .practice-swatch[data-colour="F"] { background: var(--sticker-F); }
@@ -29,37 +29,50 @@
 .practice-swatch[data-colour="L"] { background: var(--sticker-L); }
 .practice-swatch[data-colour="B"] { background: var(--sticker-B); }
 
-/* Drilling. The strips above and below the pair have a fixed height, so that it never moves. */
-.practice-last { flex: none; display: flex; gap: min(0.75rem, 16px); align-items: center; height: min(6.2rem, 24dvh); padding: 0.2rem 0.75rem; overflow-y: auto; border-bottom: 0.3rem solid var(--line); background: #f3f4f6; }
-.practice-last[data-tone="good"] { border-color: var(--blue); background: var(--blue-pale); }
-.practice-last[data-tone="wrong"] { border-color: var(--orange); background: var(--orange-pale); }
+/* A round. The strips above and below the pair have a fixed height, so that it never moves. */
+.practice-last { flex: none; display: flex; gap: var(--edge); align-items: center; height: min(5.4rem, 22dvh); padding: var(--gap) var(--edge); overflow-y: auto; }
 .practice-last > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.practice-last strong { display: block; font-size: min(1.35rem, 32px, 7vw); line-height: 1.15; }
+.practice-last strong { display: block; font-size: min(var(--title), 32px, 7vw); line-height: 1.15; }
 /* Read at arm's length, so larger than the usual text. */
-.practice :is(.practice-last, .practice-about) p { font-size: min(1.25rem, 24px, 6vw); line-height: 1.2; }
-.practice-sign { flex: none; width: min(3rem, 56px); height: min(3rem, 56px); font-size: min(2rem, 38px); font-weight: 700; line-height: min(3rem, 56px); text-align: center; color: #fff; }
-[data-tone="good"] > .practice-sign { background: var(--blue); border-radius: 50%; }
-[data-tone="wrong"] > .practice-sign { background: var(--orange-dark); border-radius: 0.3rem; }
-[data-tone="neutral"] > .practice-sign { color: var(--ink); border: 3px solid var(--grey); border-radius: 0.3rem; line-height: calc(min(3rem, 56px) - 6px); }
-.practice .practice-last .practice-tally { float: right; margin-left: 0.5rem; font-size: min(1rem, 20px); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.practice :is(.practice-last, .practice-about) p { font-size: min(1.2rem, 24px, 6vw); line-height: 1.2; }
+.practice-sign { flex: none; width: 2.6rem; height: 2.6rem; font-size: 1.5rem; font-weight: 700; line-height: 2.6rem; text-align: center; color: var(--on-go); }
+[data-tone="good"] > .practice-sign { background: var(--go); border-radius: 50%; }
+[data-tone="wrong"] > .practice-sign { background: var(--wait); border-radius: var(--corner); }
+[data-tone="neutral"] > .practice-sign { color: var(--ink); border: 3px solid var(--line); border-radius: var(--corner); line-height: calc(2.6rem - 6px); }
+.practice .practice-last .practice-tally { float: right; margin-left: 0.5rem; font-variant-numeric: tabular-nums; text-align: right; }
 
-.practice-pair { flex: 1 1 0; display: grid; place-items: center; max-width: none; min-height: 0; margin: 0; padding: 0; overflow: hidden; container-type: size; }
-.practice-pair > * { grid-area: 1 / 1; }
-/* Two of the widest letters, W, just fit. A capital is about 0.7 of the font's size high. */
-.practice .practice-letters { font-size: min(56cqw, 112cqh); font-weight: 700; line-height: 1; white-space: nowrap; }
-.practice .practice-waiting { padding: 0 1rem; font-size: 1.35rem; font-weight: 600; text-align: center; }
-.practice-about { flex: none; height: min(6.6rem, 22dvh); padding: 0.25rem 1rem; overflow-y: auto; text-align: center; overflow-wrap: anywhere; }
+.practice-pair { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2cqh; max-width: none; min-height: 0; margin: 0; padding: 0; overflow: hidden; container-type: size; }
+.practice .practice-pair .cube-3d-stage { font-size: min(14cqw, 8cqh); }
+/* Two of the widest letters, W, just fit. */
+.practice .practice-letters { font-size: min(52cqw, 44cqh); font-weight: 700; line-height: 0.85; white-space: nowrap; }
+.practice .practice-letters:empty { display: none; }
+.practice .practice-waiting { padding: 0 1rem; font-size: var(--title); font-weight: 600; text-align: center; }
+.practice-about { flex: none; height: min(6.2rem, 20dvh); padding: 0.25rem 1rem; overflow-y: auto; text-align: center; overflow-wrap: anywhere; }
 .practice .practice-about .practice-alg { font-size: min(1.5rem, 32px); font-weight: 600; line-height: 1.2; }
 
-.practice-dock { padding-bottom: 0.75rem; }
-.practice-keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
-.practice .practice-keys > button { min-height: 64px; font-size: min(1.1rem, 26px); overflow-wrap: anywhere; }
+/* A speed drill: the last time in place of the letters, and room for the algorithm and the pause in it. */
+.practice-speed { width: 100%; padding: 0 var(--edge); text-align: center; }
+.practice-speed > .lab-big { max-width: 24rem; margin: 2cqh auto 0; }
+@media (max-width: 899px) {
+  /* Smaller on a short phone, where the times need the room. */
+  .practice .practice-pair:has(.practice-speed) .cube-3d-stage { font-size: min(14cqw, 11cqh - 16px); }
+}
+.practice-about[data-speed] { height: min(12rem, 30dvh); }
+.practice-about[data-speed] > p + p { margin-top: var(--gap); }
+.practice-mark { display: inline-block; padding: 0 0.35rem; white-space: nowrap; border: 2px solid var(--wait); border-radius: var(--corner); background: var(--wait-pale); }
+.practice-times { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.4rem; margin: 0; padding-left: 2rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.practice .practice-dock { padding: 0 var(--edge) var(--gap); border: 0; }
+.practice-keys { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.practice .practice-keys > button:not(.lab-primary) { min-height: 4rem; padding: 0.2rem; line-height: 1.15; color: var(--go); border-color: transparent; }
+.practice .practice-keys > button:disabled { color: var(--quiet); background: none; }
 .practice-unsaved > [role="alert"] { flex: 1; }
 .practice-trouble { flex: 1 1 0; display: flex; flex-direction: column; gap: 0.75rem; min-height: 0; padding: 0.75rem 1rem; overflow-y: auto; }
 /* Pushes the buttons down to the thumb, but not off the top if there is little room. */
 .practice-trouble::before { content: ""; flex: 1; }
 .practice-trouble > .lab-connection { margin: 0; }
 .practice-paused { flex: 1 1 0; display: grid; align-content: safe center; gap: 0.75rem; max-width: none; min-height: 0; margin: 0; padding: 1rem; overflow-y: auto; text-align: center; }
+.practice-paused > .timer-press { justify-self: center; }
 .practice .practice-paused h1 { font-size: 2.5rem; }
 
 .practice-bottom { display: grid; align-items: end; }
@@ -69,13 +82,20 @@
 @media (orientation: landscape) and (max-height: 480px) {
   .practice .lab-screen[data-stage="drill"] { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 20rem); }
   .practice :is(.practice-pair, .practice-trouble, .practice-paused) { grid-area: 1 / 1 / 4 / 2; }
+  .practice-pair .cube-3d { display: none; }
   .practice .practice-last { grid-area: 1 / 2; height: 30dvh; }
   .practice .practice-about { grid-area: 2 / 2; height: auto; min-height: 0; }
   .practice .practice-dock { grid-area: 3 / 2; }
-  .practice .practice-keys > button { min-height: 52px; }
 }
 @media (min-width: 900px) and (min-height: 481px) {
-  .practice .lab-panel > * { width: 100%; max-width: 44rem; margin-inline: auto; }
-  .practice .lab-dock { justify-items: center; }
-  .practice .lab-dock > * { width: 100%; max-width: 44rem; }
+  /* The cube beside the letters, on one line. */
+  .practice-pair { display: grid; grid-template: minmax(0, 1fr) auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); justify-items: center; }
+  .practice-pair > .cube-3d { grid-area: 1 / 1 / 4 / 2; align-self: center; width: 100%; }
+  .practice .practice-pair .cube-3d-stage { font-size: min(16cqw, 13cqh); }
+  .practice .practice-letters { grid-area: 2 / 2; font-size: min(24cqw, 60cqh); }
+  .practice .practice-waiting, .practice-speed { grid-area: 2 / 2; }
+  .practice-pair > .timer-press { grid-area: 3 / 2; align-self: start; }
+  .practice .practice-dock > * { width: 100%; max-width: 44rem; margin-inline: auto; }
+  .practice [data-stage="end"] .lab-panel > *, .practice [data-stage="end"] .lab-dock > * { width: 100%; max-width: 44rem; margin-inline: auto; }
+  .adding .lab-panel > *, .adding .lab-dock > * { width: 100%; max-width: 44rem; margin-inline: auto; }
 }

@@ -10,12 +10,19 @@ import type { Hold } from "../algs/hold";
 
 export type { Hold, PieceKind };
 
-/** Which of the pairs that have an algorithm. */
-export type Which = "all" | "letters" | "picked" | "missed" | "slowest";
+/** Which of the pairs that have an algorithm. "today" is a round that ends by itself; the others go on until he stops. */
+export type Which = "today" | "weakest" | "all" | "letters" | "picked" | "missed" | "slowest";
 
 /** How many at a time. Null for no limit. */
 export const SIZES = [10, 15, 20, null] as const;
 export type Size = (typeof SIZES)[number];
+
+/** How long a round of "today" or of sorting may take. */
+export const MINUTES = [5, 10, 20] as const;
+export type Minutes = (typeof MINUTES)[number];
+
+/** "today" and "sort" end by themselves: once each pair was right, or was asked once. "speed" is one pair with its algorithm shown. */
+export type Round = "free" | "today" | "sort" | "speed";
 
 /** Kept in this browser, so that the page opens as he left it. */
 export interface Choice {
@@ -26,6 +33,7 @@ export interface Choice {
   /** Cases for "picked". */
   picked: Readonly<Record<PieceKind, readonly string[]>>;
   size: Size;
+  minutes: Minutes;
 }
 
 /** What he may change about the trainer. The rest is in src/training/settings.ts. */
@@ -35,6 +43,8 @@ export interface Options {
   timeLimitS: TimeLimit;
   /** Each pair is followed by its inverse, which is added if it was not chosen. */
   besideInverse: boolean;
+  /** Says each pair aloud, and "DNF" for a mistake, if the browser can. */
+  sayPairs: boolean;
 }
 export type Patience = "short" | "medium" | "long";
 export const TIME_LIMITS = [null, 10, 20, 30] as const;
@@ -50,8 +60,27 @@ export interface PairChip {
   secondLetter: string;
 }
 
+export interface TodayView {
+  /** In this round. */
+  review: number;
+  fresh: number;
+  /** To review as well, but too many for this round. */
+  reviewLeft: number;
+  estimateMs: number;
+  /** The next day on which some come back: 1 is tomorrow. Null if none does. */
+  next: { count: number; inDays: number } | null;
+}
+
 export interface SetupView {
   choice: Choice;
+  /** Of this kind. Null while the history is being read. */
+  today: TodayView | null;
+  /** How many there are to review today. */
+  due: Readonly<Record<PieceKind, number>>;
+  /** Pairs that were never asked, and how many of them one sorting round takes. */
+  sorting: { left: number; now: number };
+  /** How many he has learned, so that the weakest of them can be chosen. */
+  learned: number;
   options: Options;
   /** Every pair of this kind that has an algorithm, sorted by letters. */
   pairs: readonly PairChip[];
@@ -66,6 +95,8 @@ export interface SetupView {
   chosen: readonly PairChip[];
   /** The one pair that he came here for, from another page. It is instead of his own choice, which is kept. */
   only: PairChip | null;
+  /** He came for a speed drill with it. */
+  speed: boolean;
   /** How many match, before `size` limits them. */
   matching: number;
   /** How many of `chosen` he has never got right. */
@@ -104,7 +135,8 @@ export type Feedback = { readonly id: number } & (
       turned: boolean;
     }
   | { kind: "incorrect"; letters: string; did: string | null; inverse: boolean }
-  | { kind: "skipped" | "timeout"; letters: string }
+  /** `sorting`: the pair is new from now on. */
+  | { kind: "skipped" | "timeout"; letters: string; sorting: boolean }
   | { kind: "undone"; letters: string; maybeMistake: boolean }
   /** `takenBack`: it was shown as correct or incorrect before. `count` is how many at once. */
   | { kind: "invalid"; letters: string; reason: InvalidWhy; takenBack: boolean; count: number }
@@ -137,6 +169,33 @@ export interface PromptView {
   shown: boolean;
 }
 
+/** Where the longest pause was. */
+export interface PauseView {
+  /** The algorithm up to there, and from there on. */
+  before: string;
+  after: string;
+  ms: number;
+  /** These are only the turns that the cube reported, because they are not those of the algorithm. */
+  isTurns: boolean;
+}
+
+/** A speed drill so far. */
+export interface SpeedView {
+  letters: string;
+  /** Oldest first. A wrong one has no time, nor has one with a false start or lost turns. */
+  tries: readonly { ms: number | null; right: boolean }[];
+  /** These are of those with a time. */
+  lastMs: number | null;
+  bestMs: number | null;
+  /** The mean of the last five. Null until there are five. */
+  lastFiveMs: number | null;
+  averageMs: number | null;
+  /** In the last one with a time. Null if he did not pause. */
+  pause: PauseView | null;
+  /** The place that had it in most tries: in `count` of `of`. */
+  usualPause: (PauseView & { count: number; of: number }) | null;
+}
+
 export interface DrillView {
   /** "paused" by him, or by the trainer because nobody was there. */
   phase: "waiting" | "recall" | "execution" | "paused";
@@ -154,9 +213,14 @@ export interface DrillView {
   feedback: Feedback | null;
   right: number;
   done: number;
+  round: Round;
+  /** Pairs left in a round that ends by itself, with the one that is shown. */
+  left: number | null;
   hold: Hold;
   /** The one hold in which the last few wrong pairs would all have been right, or null. */
   otherHold: Hold | null;
+  /** Null in other rounds. */
+  speed: SpeedView | null;
 }
 
 export interface EndView {
@@ -177,9 +241,29 @@ export interface EndView {
   executionMs: number | null;
   /** All pairs trained together are one, so recall is no recall. */
   onePair: boolean;
+  /** After sorting: the pairs that he does not know. */
   again: readonly PairChip[];
   /** The last attempts are still being confirmed. */
   settling: boolean;
+  round: Round;
+  /** He ended it, before it ended by itself. */
+  stopped: boolean;
+  /** Pairs with a result, and how many were right at the first try. After sorting: how many he knew. */
+  asked: number;
+  known: number;
+  /** Null until everything is saved and the schedule is worked out again. */
+  after: AfterView | null;
+  /** Null after other rounds. */
+  speed: SpeedView | null;
+}
+
+export interface AfterView {
+  /** To review tomorrow, of both kinds. */
+  tomorrow: number;
+  /** What is still to be done today. */
+  next: { kind: PieceKind; count: number } | null;
+  /** Pairs of this kind that were never asked. */
+  unsorted: number;
 }
 
 export interface SavingView {
@@ -210,6 +294,7 @@ export interface PracticeActions {
   setKind(kind: PieceKind): void;
   setWhich(which: Which): void;
   setSize(size: Size): void;
+  setMinutes(minutes: Minutes): void;
   /** Adds a first letter, or takes it away. */
   toggleLetter(sticker: string): void;
   /** Adds a pair picked by hand, or takes it away. */
@@ -222,9 +307,13 @@ export interface PracticeActions {
   saveHold(hold: Hold): void;
   /** Call these in a click: they connect the cube if there is none, which opens the browser's chooser. */
   start(): void;
+  startSorting(): void;
+  startWeakest(): void;
+  /** Goes on with `next` of the end screen. */
+  goOn(): void;
   practiseAgain(which: "missed" | "same"): void;
   resume(): void;
-  /** Saves `otherHold` as the hold, and starts again with the same pairs. */
+  /** Saves `otherHold` as the hold, and starts again with the pairs that are left. */
   useOtherHold(): void;
 
   /** These do nothing if another prompt is shown by now, or this one only just appeared. */

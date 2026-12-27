@@ -1,0 +1,184 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { isRunning, type PairTime, type ResultView, type SolveKind, type SolvingController, type SolvingState } from "../../app/solvingTypes";
+import type { LabController } from "../../app/types";
+import { useDoubleTapGuard } from "../lab/taps";
+import { useLab } from "../lab/useLab";
+import { LiveCube } from "./LiveCube";
+import { PressHint, usePress } from "./press";
+import { CubeButton } from "./TimerScreens";
+import "../lab/lab.css";
+import "./timer.css";
+
+const KINDS: readonly [SolveKind, string][] = [["edges", "Edges"], ["corners", "Corners"], ["full", "Full"]];
+
+interface SolveScreensProps {
+  solving: SolvingController;
+  lab: LabController;
+  /** Something is open over it. */
+  blocked: boolean;
+  onConnect: () => void;
+}
+
+/** The scramble, the clock, and how it went. */
+export function SolveScreens({ solving, lab, blocked, onConnect }: SolveScreensProps) {
+  const state = useSyncExternalStore(solving.subscribe, solving.getState);
+  const { actions } = solving;
+  const connected = useLab(lab, ({ connection }) => connection.status === "connected");
+  const around = useRef<HTMLDivElement>(null);
+  const guard = useDoubleTapGuard();
+  const { phase, kind, result, problem } = state;
+  const needsCube = !connected && phase !== "ended";
+  // Also while there is nothing to do, or Space would press the button that was used last.
+  const { pressed, handlers } = usePress(around, blocked || needsCube ? null : actions.press);
+  const canPress = phase === "ready" || phase === "ended";
+  return (
+    <div className="lab timer-solving" ref={around} onClickCapture={guard} {...handlers}>
+      <h1 className="lab-hidden">Solve</h1>
+      {problem && (
+        <p className="lab-warn" role="alert">
+          ! {problem}
+        </p>
+      )}
+      {needsCube && <Connect lab={lab} onConnect={onConnect} />}
+      {!needsCube && !isRunning(state) && (
+        <div className="timer-kinds" role="group" aria-label="What to solve">
+          {KINDS.map(([name, text]) => (
+            <button key={name} type="button" aria-pressed={name === kind} onClick={() => actions.setKind(name)}>
+              {text}
+            </button>
+          ))}
+        </div>
+      )}
+      {!needsCube && (
+        <main className={`timer-stage ${result ? "timer-result" : "timer-solve"}`} data-running={isRunning(state)} data-press={canPress || undefined} data-pressed={canPress && pressed}>
+          {result ? <Result result={result} pressed={pressed} /> : <Solve state={state} lab={lab} pressed={pressed} giveUp={actions.giveUp} />}
+        </main>
+      )}
+    </div>
+  );
+}
+
+function Connect({ lab, onConnect }: { lab: LabController; onConnect: () => void }) {
+  const supported = useLab(lab, ({ bluetoothSupported }) => bluetoothSupported);
+  return (
+    <main className="timer-stage timer-solve timer-connect">
+      {supported ? <CubeButton lab={lab} onOpen={onConnect} className="lab-primary" /> : <p>! This browser cannot connect to a cube. Open this page in Chrome on Android or Windows.</p>}
+    </main>
+  );
+}
+
+function Solve({ state, lab, pressed, giveUp }: { state: SolvingState; lab: LabController; pressed: boolean; giveUp: () => void }) {
+  const { phase, hold, turns, at, next, isFix, startedMs } = state;
+  const running = isRunning(state);
+  useEffect(() => {
+    if (!running) return;
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && giveUp();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [running, giveUp]);
+  return (
+    <>
+      {!running && (
+        <ol className="timer-turns" aria-label="Scramble">
+          {turns.map((turn, i) => (
+            <li key={i} data-done={i < at} aria-current={phase === "scrambling" && !isFix && i === at ? "step" : undefined}>
+              {turn}
+            </li>
+          ))}
+        </ol>
+      )}
+      <LiveCube lab={lab} hold={hold} />
+      <p className="timer-number" data-fix={phase === "scrambling" && isFix}>
+        {running ? <Clock startedMs={startedMs!} /> : phase === "scrambling" ? next : <Time ms={0} />}
+      </p>
+      <div className="timer-under">
+        {phase === "waiting" && <p className="timer-hint">One moment…</p>}
+        {phase === "scrambling" && <p className={isFix ? "timer-fix" : "timer-hint"}>{isFix ? "! Wrong turn. Take it back." : "Next turn"}</p>}
+        {phase === "ready" && <PressHint pressed={pressed} text="Tap or press space" />}
+        {running && (
+          <>
+            <p className="timer-word" role="status">
+              {phase === "memo" ? "Memo" : "Solve"}
+            </p>
+            <button type="button" className="timer-stop" onClick={giveUp}>
+              Stop
+            </button>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+function Result({ result, pressed }: { result: ResultView; pressed: boolean }) {
+  const { outcome, memoMs, solveMs, pairs } = result;
+  return (
+    <>
+      <div className="timer-total">
+        <p className="timer-number">{outcome === "solved" && memoMs !== null && solveMs !== null ? <Time ms={memoMs + solveMs} /> : outcome === "solved" ? "Solved" : "DNF"}</p>
+        <p className="timer-word">
+          Memo {timeText(memoMs)}, solve {timeText(solveMs)}
+        </p>
+        {outcome === "lost-track" && <p>! Some turns did not arrive, so the pairs are not known.</p>}
+        <PressHint pressed={pressed} text="Tap or press space: next scramble" />
+      </div>
+      {pairs.length > 0 && <Pairs pairs={pairs} />}
+    </>
+  );
+}
+
+function Pairs({ pairs }: { pairs: readonly PairTime[] }) {
+  return (
+    <div className="timer-pairs">
+      <table>
+        <thead>
+          <tr>
+            <th>Pair</th>
+            <th>Gap before</th>
+            <th>Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          {pairs.map(({ letters, gapMs, turningMs }, i) => (
+            <tr key={i}>
+              <td>{letters ?? "Other"}</td>
+              <td>{timeText(gapMs)}</td>
+              <td>{timeText(turningMs)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Runs from the start of the memo, by the clock of the app. */
+function Clock({ startedMs }: { startedMs: number }) {
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    let frame = requestAnimationFrame(function tick() {
+      setNow(performance.now());
+      frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return <Time ms={Math.max(0, now - startedMs)} />;
+}
+
+function Time({ ms }: { ms: number }) {
+  const text = timeText(ms);
+  return (
+    <>
+      {text.slice(0, -3)}
+      <small>{text.slice(-3)}</small>
+    </>
+  );
+}
+
+/** 83450 becomes "1:23.45". */
+function timeText(ms: number | null): string {
+  if (ms === null) return "–";
+  const all = Math.round(ms / 10);
+  const [minutes, rest] = [Math.floor(all / 6000), ((all % 6000) / 100).toFixed(2)];
+  return minutes ? `${minutes}:${rest.padStart(5, "0")}` : rest;
+}

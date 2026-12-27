@@ -1,10 +1,13 @@
-import { useState, type ReactNode } from "react";
-import type { Algorithm, LibraryController, PairRow } from "../../app/libraryTypes";
+import { useEffect, useState, type ReactNode } from "react";
+import type { Algorithm, LibraryController, NextReview, PairRow } from "../../app/libraryTypes";
 import { AlgorithmForm } from "./AlgorithmForm";
 import { useBack } from "./leaving";
 import { Question, Screen, Title } from "./parts";
 
 const SOURCE = { sheet: "From your sheet", typed: "Typed", cube: "Done on the cube", "built-in": "Built in" } as const;
+
+const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long" });
+const reviewWords = (review: NextReview) => (review.kind === "later" ? `Next review: ${DAY.format(review.on)}` : review.kind === "due" ? "Due" : "New");
 
 interface PairScreenProps {
   library: LibraryController;
@@ -13,9 +16,10 @@ interface PairScreenProps {
   bar: ReactNode;
   onBack: () => void;
   addOnCube: (name: string) => void;
+  speedDrill: (name: string) => void;
 }
 
-export function PairScreen({ library, row, buffer, bar, onBack, addOnCube }: PairScreenProps) {
+export function PairScreen({ library, row, buffer, bar, onBack, addOnCube, speedDrill }: PairScreenProps) {
   const { actions } = library;
   /** What the form is for: a new one, or the one being edited. */
   const [form, setForm] = useState<{ seen: Algorithm | null } | null>(null);
@@ -26,6 +30,12 @@ export function PairScreen({ library, row, buffer, bar, onBack, addOnCube }: Pai
   /** Put in by an earlier version of the app, which had another one for this pair. */
   const isOlder = ({ source, text }: Algorithm) => source === "built-in" && builtIn !== null && text !== builtIn;
   const hasOlder = algorithms.some(isOlder);
+  const [review, setReview] = useState<NextReview | null>(null);
+  useEffect(() => {
+    let left = false;
+    void actions.nextReview(row).then((found) => left || setReview(found));
+    return () => void (left = true);
+  }, [actions, row]);
   useBack(deleting && (() => setDeleting(null)));
 
   if (form) return <AlgorithmForm library={library} row={row} seen={form.seen} bar={bar} onClose={() => setForm(null)} />;
@@ -70,9 +80,15 @@ export function PairScreen({ library, row, buffer, bar, onBack, addOnCube }: Pai
           <p>
             {buffer} → {row.first} → {row.second}
           </p>
+          {algorithms.length > 0 && review && <p>{reviewWords(review)}</p>}
           {!algorithms.length && <p>This pair has no algorithm yet. Do it on the cube, or tap Add algorithm to type one.</p>}
           {algorithms.length > 0 && !main && <p className="lab-warn">! No main algorithm is chosen for this pair. Tap Make main on one.</p>}
           <ul className="library-cards">{cards}</ul>
+          {algorithms.length > 0 && (
+            <button type="button" onClick={() => speedDrill(row.case)}>
+              Speed drill
+            </button>
+          )}
           <button type="button" onClick={() => addOnCube(row.case)}>
             Do {letters} on the cube
           </button>

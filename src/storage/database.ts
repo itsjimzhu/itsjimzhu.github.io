@@ -9,8 +9,8 @@ import { Invalid } from "./check";
 /** Every site on the same github.io address shares one storage area, hence the prefix. */
 export const DATABASE_NAME = "smart-cube-trainer.training";
 
-export type StoreName = "settings" | "algorithms" | "sessions" | "attempts";
-export const STORES: readonly StoreName[] = ["settings", "algorithms", "sessions", "attempts"];
+export type StoreName = "settings" | "algorithms" | "sessions" | "attempts" | "solves";
+export const STORES: readonly StoreName[] = ["settings", "algorithms", "sessions", "attempts", "solves"];
 
 export type UpgradeStep = (db: IDBDatabase, transaction: IDBTransaction) => void;
 
@@ -27,6 +27,9 @@ export const STEPS: readonly UpgradeStep[] = [
     attempts.createIndex("case", "case");
     attempts.createIndex("sessionId", "sessionId");
     attempts.createIndex("promptedAt", "promptedAt");
+  },
+  (db) => {
+    db.createObjectStore("solves", { keyPath: "id" }).createIndex("startedAt", "startedAt");
   },
 ];
 

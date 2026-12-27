@@ -2,7 +2,8 @@
 import { expect } from "vitest";
 import { PAUSE_MS } from "../src/app/lab";
 import { Practice } from "../src/app/practice/controller";
-import type { Feedback } from "../src/app/practiceTypes";
+import { CHOICE_KEY } from "../src/app/practice/remember";
+import type { Feedback, Which } from "../src/app/practiceTypes";
 import { inverseCase } from "../src/training/cases";
 import type { QuarterTurn } from "../src/cube/moves";
 import { addAlgorithm } from "../src/storage/algorithms";
@@ -24,13 +25,15 @@ export async function settle(rounds = 12) {
 }
 
 interface KitOptions {
+  /** What is chosen when the page opens. Free practice with everything, unless a test is about something else. */
+  which?: Which;
   /** The cases that have an algorithm. */
   cases?: readonly string[];
   connect?: boolean;
   hold?: Hold;
 }
 
-export async function practiceKit({ cases = CORNERS.slice(0, 12), connect = true, hold = WHITE_ORANGE }: KitOptions = {}) {
+export async function practiceKit({ cases = CORNERS.slice(0, 12), connect = true, hold = WHITE_ORANGE, which = "all" }: KitOptions = {}) {
   freshBrowser();
   const db = await open("practice");
   for (const name of cases) await addAlgorithm(db, cube, { source: "typed", case: name, text: ALGS.get(name)! });
@@ -39,14 +42,15 @@ export async function practiceKit({ cases = CORNERS.slice(0, 12), connect = true
   const kit = setUp({ createBluetoothCube: () => (cubes.push(new AnsweringCube(kit.clock)), cubes.at(-1)!) });
   const { clock, lab } = kit;
   const storage = new FakeStorage();
+  storage.setItem(CHOICE_KEY, JSON.stringify({ which, minutes: 10 }));
   const opened: Practice[] = [];
   const startedAt = Date.parse("2026-01-31T09:30:00.000Z") - clock.now();
-  const openPage = async (only: string | null = null) => {
+  const openPage = async (only: string | null = null, speed = false) => {
     const practice = new Practice({
       db, cube, lab, clock, storage: () => storage, seed: () => 7,
       wallClock: () => new Date(startedAt + clock.now()),
       app: { version: "0.0.1", commit: null },
-      askToKeepData: async () => true, only, builtIn: false,
+      askToKeepData: async () => true, only, speed, builtIn: false,
     });
     opened.push(practice);
     practice.actions.refresh();

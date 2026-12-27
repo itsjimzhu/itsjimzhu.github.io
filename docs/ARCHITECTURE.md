@@ -10,14 +10,16 @@ A static web app: everything runs in the browser. Requirements are in [SPEC.md](
 | `src/algs/` | What algorithms do, 3-style pairs, lettering and sheet checking | `cubing`, `cube` |
 | `src/device/` | The Bluetooth and simulated cubes, and the state tracker | `cube` |
 | `src/capture/` | Recording, reading and writing capture files, and replaying them | `cube`, `device` |
-| `src/training/` | The trainer's logic: choosing cases, judging attempts and timing them | `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, and `types.ts`, `cases.ts` and `trainer.ts` in `storage` |
-| `src/storage/` | Saved settings, algorithms, sessions and attempts, the built-in algorithms, sheet import, and export files | `algs`, `cube` |
+| `src/training/` | The trainer's logic: choosing cases, judging attempts, timing them, and when each pair comes back | `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, `types.ts`, `cases.ts`, `order.ts` and `trainer.ts` in `storage`, and `ts-fsrs/models/fsrs-6` |
+| `src/storage/` | Saved settings, algorithms, sessions, attempts and solves, the built-in algorithms, sheet import, and export files | `algs`, `cube` |
 | `src/learn/` | The logic for adding an algorithm by doing it on the cube | `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, and `timing.ts` in `training` |
+| `src/solves/` | The logic of timed solves: scrambles, following one, timing, and the pairs that were done | `cubing`, `cube`, `algs`, `types.ts` and `tracker.ts` in `device`, `types.ts` in `storage`, and `timing.ts` in `training` |
 | `src/ui/` | React screens, one folder per area, with their own styles | `react`, `react-dom`, `cubing`, `cube`, `src/checks.ts`, the contracts below, `hold.ts` and `view.ts` in `algs`, and `storage/types.ts` for the algorithm screens |
 | `src/app/` | The controller and `App.tsx`, which join the others together | everything above |
 | `src/mollerz/` | The Mollerz memberships page: its data, code and styles | nothing |
 
 - Only `src/device/bluetooth.ts` may import `smartcube-web-bluetooth`. It turns library events into ours, so no other code depends on the library.
+- Only `src/training/` may import `ts-fsrs`, and only its FSRS-6 model. The package's own scheduler is asynchronous, seven times as large, and has learning steps that a round does not need.
 - Replaying is in `src/capture/`, not `src/device/`, because it reads capture files.
 - `src/main.tsx` only mounts the app. `src/checks.ts` is the deployment check's logic. Nothing else goes directly in `src/`.
 - `mollerz.html` is a separate page and Vite entry. No other folder may import `src/mollerz/`, so the app never loads the member data.
@@ -37,18 +39,23 @@ Read the comments in these files before building against them. Changing one affe
 | `src/app/libraryTypes.ts` | `LibraryState`, `LibraryActions` and `LibraryController`: the same for the algorithm screens |
 | `src/app/practiceTypes.ts` | `PracticeState`, `PracticeActions` and `PracticeController`: the same for the practice screens |
 | `src/app/addingTypes.ts` | `AddingState`, `AddingActions` and `AddingController`: the same for adding an algorithm |
+| `src/app/solvingTypes.ts` | `SolvingState`, `SolvingActions` and `SolvingController`: the same for timed solves |
 
 ## The app and its pages
 
 `App.tsx` owns what the pages share, in `src/app/shared.ts`: one controller with its cube, and one open database. Each is made when a page first needs it, and closed with the app. `src/app/page.ts` is the contract for a page.
 
-- `src/app/pages.ts` decides which page is shown: home, `#lab`, `#practice`, `#algorithms` or `#add`. Home is always the history entry before a page, also for a bookmark or an address typed while the app is open, so that the back gesture leads there and can be stopped. Do not call `history` anywhere else.
+- The home page is `TimerPage.tsx`, with the tabs Solve and Alg training, and the menu. The last tab is remembered in this browser: `remembered.ts`. Its parts are in `src/ui/timer/`.
+- `#practice`, `#solve`, `#menu` and `#cube` are the home page too: alg training with something open, a running solve, the menu, and the connection. Opening one is not leaving the page, so a round goes on. They are addresses only so that back closes them, and not the app. `isTimer` in `pages.ts` knows them.
+- Space and a tap on the middle are `usePress` in `src/ui/timer/press.tsx`. It takes what they do now, or null. Put `data-press` on the middle. A drag there, such as turning the cube, does nothing.
+- `src/look.css` has the colours and sizes of every page. Use its variables, not new colours.
+- `src/app/pages.ts` decides which page is shown: home, `#lab`, `#algorithms`, `#add`, or one of the four above. Home is always the history entry before a page, also for a bookmark or an address typed while the app is open, so that the back gesture leads there and can be stopped. Do not call `history` anywhere else.
 - To go from one page to another, use `goTo`. It replaces the page's history entry, so back still leads home. It can put a detail in the address, such as `#add/UFR-UBL-FDR` or `#practice/UFR-UBL-FDR`.
-- To ask before a page is left, or to close what is open first, give `beforeLeave` a check. The app closes the address prompt by itself.
+- To ask before a page is left, or to close what is open first, give `beforeLeave` a check. It gets the page that he goes to. The app closes the address prompt by itself.
 - `NeedsCube` and `NeedsDatabase` give a page its parts, or say why it cannot have them. If the browser closes the database, `NeedsDatabase` replaces the page with a request to reload. The Lab does not use it, because it must work without saved data.
 - When a page is left, `leavePage()` on the controller keeps a connected Bluetooth cube and drops the rest: a recording, a replay, the simulated cube, an attempt to connect, and a forgotten pause of the checks. So a replay or simulated cube never reaches another page, and a recording is never open outside the Lab.
 - The regular checks go on while a cube is connected, whatever the page. The screen is kept awake only on pages that use the cube.
-- A page that uses the cube, other than the Lab, shows the connection with `src/ui/lab/CubeConnection.tsx`. Home only says that a cube is connected, with Disconnect (`src/app/HomeCube.tsx`).
+- A page that uses the cube, other than the Lab, shows the connection with `src/ui/lab/CubeConnection.tsx`. The home page opens it from the button at the top.
 - `mollerz.html` is a separate page, so opening it closes the app and disconnects the cube.
 
 ## Showing the cube
@@ -63,6 +70,7 @@ A cube's state and turns are by colour, whatever way it is held. Only the screen
 - `src/algs/view.ts` works out the stickers and the names of turns for a hold. Use it last, for showing. What it gives must never reach the tracker, a recording or saved data.
 - In the code and in JSON files the solving orientation is called `hold`. Every text for the user, and the CSV export, says "solving orientation" or "orientation".
 - The hold is the setting `hold`, for the whole app. A page that needs the database reads it there. The Lab takes `Shared.hold` (`src/app/hold.ts`), which also works without a database: then it gives the default and a `problem` to show. It gives no hold until the saved one is read, so that nothing is drawn in a wrong one.
+- `LiveCube` is the cube of the home page. It never follows the gyro. How far it was dragged is in `localStorage` too, and is only for its `CubeMotion`.
 - Which picture was chosen, and whether it follows the gyro, is in `localStorage` (`look.ts`), because it is about this browser.
 - The sticker colours are in `src/ui/cube/cube.css` as `--sticker-U` and so on, one set for the whole app. They are matched to a GAN stickerless cube. `tests/cube-picture.test.tsx` has the least difference that they must keep, also for red-green colour blindness.
 
@@ -122,6 +130,44 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 - `AttemptRecord` has every field of a saved attempt, apart from the ids. Save `trainerOf(settings)` and the number of cases with the session. Storage accepts whatever `settingsProblem` does, because both use `storage/trainer.ts`.
 - Cases are sticker names, as `caseOf` in `storage/cases.ts` writes them. All defaults, including the pause lengths, are in `settings.ts`.
 - A session has one hold, one set of settings and one list of cases. Make a new one to change any of them.
+- With `once`, the session ends by itself: "right" when each case was done from memory, "asked" when each was asked. The view's `left` counts down. After the last one it says `waitingFor: "confirming"` until the cube has confirmed it, because it can still come back. Then the phase is "stopped". Without `once` nothing changes.
+
+## The schedule
+
+When each pair comes back is worked out from the saved sessions and attempts, and never saved. So a merge or a restored backup needs nothing more, two devices with the same attempts and algorithms agree, and a changed rule applies to everything at once. The practice page uses it for its rounds, and a pair's page for the date of the next review.
+
+```text
+listSessions, listAttempts,
+listAlgorithms, the time   --> scheduleOf --> todayOf, sortingOf or weakestOf --> createSession({ once })
+             ^                                                                             |
+             +-------------------------------- settled attempts ---------------------------+
+```
+
+- `schedule.ts` has the rules at its top, and their numbers in `RULES`. A card is one case, so a pair and its inverse are two. `results.ts` says what one attempt means.
+- `today.ts` makes the lists, with its numbers in `LIST_RULES`. It takes pairs in the order in which new ones are to be learned, and gives back the same objects. Work out the schedule again after every round.
+- Give `todayOf` the end of the user's day, such as the next 4 in the morning. Nothing else here knows about time zones: a review is a try after 8 hours without the pair.
+- Pass the main algorithm's id with each pair, or null if none is chosen, as the drill does for an attempt. The pair is new again only if the algorithm of its last attempt still exists and has other turns. The text of an algorithm can change without that, because its id stays.
+- Give `scheduleOf` every saved algorithm, not only the main ones. One that is missing counts as deleted, and says nothing: a list that is deleted and imported again has new ids, and must not make every pair new. If a pair had started again before its old algorithm was deleted, the turns he did still show that, once he has done the new one as it is written. That also holds after the new list was imported again, as long as nothing with the old turns exists.
+- What this cannot see: a pair whose algorithm was replaced and deleted before the new one was done right keeps its history. Two devices with different main algorithms for a pair start it again each time he changes device, once their histories are merged. Deletions are not merged, so such devices can disagree about a pair.
+- Attempts more than a day after now were made with a wrong clock. They count as older than all others, so no pair is hidden or forgotten. But once their date has come, nothing shows that it was wrong, and each counts as a try on that day.
+- Wrong attempts that are right in one other solving orientation count for nothing, from three in a row. The one that he stops or pauses to take the app's offer is one of them.
+- A "don't know" that he takes back with "retry-last" counts for nothing. Only the numbers of the prompts and `hinted` show that: see `takenBack`. The last pair of a round cannot be taken back, because the round is over.
+- A sorting round is `sortingOf` with `once: "asked"`, and `besideInverse` off. In it, "skip" is saved as "skipped" with `hinted`, which says that he did not know the pair. A skip elsewhere is not `hinted`, and says nothing. So no field had to be added.
+- A pair is still to be sorted if it has no card. An attempt that says nothing, such as one with a lost connection, makes no card.
+- A pair that is right at its first try ever was known before. FSRS would bring all of those back after 2 days, or 8 if they were easy. Instead at most 25 get the same day, and the next ones the day after. Those with the longest recall come first, so the dates of the others can still move while he goes on sorting. The days are counted in UTC, so that devices agree. So one local day can get a few more.
+- New pairs: half of the places are for those tried last, and half for those never tried or tried longest ago. They count with his own time after ten of them.
+- `tests/review-person.ts` is a made-up person who practises with all of this. `VITE_REVIEW_DAYS=365 npx vitest run tests/training-year.test.ts --disable-console-intercept` shows a year. Run it after changing a number in `RULES` or `LIST_RULES`.
+
+What the screens take care of. Keep it so:
+
+1. After a change of orientation or a replaced cube, the round goes on with only the pairs that are left: `left` in `drill.ts`.
+2. The drill ends its saved session when the round stops by itself: `isOver`.
+3. The limit for new pairs is for the day, so `newToday` is given, with both kinds.
+4. Always show Stop. It is the only way out if the cube never confirms the last pair, or if he skips the last pair, which then returns at once.
+5. A time limit with nobody there pauses the round, even when nothing is left. It ends only after Resume.
+6. The schedule is worked out again in `#refresh` of `controller.ts`: when the page opens or is shown again, and after every round, once all of its attempts are saved. It is null meanwhile. A day starts at 4 in the morning by the local calendar: `src/app/day.ts`.
+7. An algorithm's id is passed only if it is the main one.
+8. While sorting, Skip is "Don't know" and has its own words.
 
 ## Practice
 
@@ -140,6 +186,8 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 - Turns put back before a pair go to the attempt's `leadIn`, so `moves` and both times begin with the pair. A `leadIn` that is not empty marks such an attempt, and keeps its recall out of the middle.
 - `src/training/holds.ts` looks for another hold in which the latest wrong attempts are right. The drill only shows it. Taking it saves the setting and starts a new round, because a session has one hold.
 - The parts of the drill screen have fixed heights, so that the letters never move. Keep it so: a message that needs more room belongs on another screen.
+- A speed drill is the round "speed": `#practice/UFR-UBL-FDR/speed`, one pair, with `shown` in the session, so every attempt is saved as `hinted`. Its saved session has `caseCount` 1 and `avoidRecent` 0, which no other round has. `isSpeedDrill` in `src/training/results.ts` knows it by that, and the schedule and `pastOf` leave it out. Statistics should too, where they are about memory. `speed.ts` works out the times and the pauses.
+- `speech.ts` says each new pair, and "DNF" for a mistake. It only listens to the controller's state.
 - The simulated cube never reaches this page: see `leavePage`. If development uses one here, its session is saved as "simulated".
 
 ## Saved data
@@ -151,12 +199,12 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 - A setting is saved only when the user chooses it. Pass `saveSettings` only what they changed. An export names the chosen ones in `settingsChosen`, and an import ignores the rest, so one device's defaults never replace another's choice.
 - `saveSettings` and `editAlgorithm` also take what the page was showing, and refuse if that has changed since, so an old tab cannot undo a newer change.
 - A saved algorithm with `endsTurned`, and the cells in a sheet preview's `endsTurned`, leave the whole cube turned: warn about them.
-- Lists of attempts and the CSV use `oldestFirst` in `history.ts`: by time, then by session and `number`, because two prompts can have the same time.
+- Lists of attempts, the schedule and the CSV use `oldestFirst` in `order.ts`: by time, then by session and `number`, because two prompts can have the same time.
 - An attempt's `algorithmId` can point to an algorithm that has been deleted. A merge that keeps this device's copy of an algorithm points the imported attempts to it.
 - `check.ts` limits an attempt or algorithm to `MAX_TURNS` turns and a time to a year, and `transfer.ts` limits a file to `MAX_FILE_LENGTH`. The trainer must end an attempt before it passes the first limit, or it cannot be saved.
 - Turns are saved by colour, as the cube reports them. Algorithms from the cube carry their hold, and attempts use the hold in their session's settings.
 - A unique index allows one main algorithm per case, so a mistake or a second tab cannot save another.
-- To change the schema, add a step to `STEPS` in `database.ts`, and never edit a released one. If the records change, also raise the version in `transfer.ts`, which is separate, and keep reading older files. Both are still version 1, because nothing has been released.
+- To change the schema, add a step to `STEPS` in `database.ts`, and never edit a released one. If the records change, also raise the version in `transfer.ts`, which is separate, and keep reading older files. Version 2 of both added the solves.
 - Open the database once with `openDatabase({ onClosed })`. When another tab upgrades it, this one is closed and must ask for a reload.
 - To import a sheet: `checkSheet`, `previewSheet`, let the user look, then `saveSheet`. To import a file: `readTrainingFile`, `previewImport` to say what will happen, then `importTraining`.
 - Both exports return `problems`: show them. A JSON file leaves out damaged records, and attempts whose session is damaged. The CSV still has those attempts, and its `damage` column says what is wrong.
@@ -218,6 +266,19 @@ CubeDevice --DeviceEvent--> controller in app/ --LabState--> screens in ui/
 - "Practise" makes the pair the hand-picked choice of the practice page, in place of the pairs picked before.
 - Done stays where it is in every phase. It is where Start was, so a quick second tap is dropped by the double-tap guard.
 
+## Timed solves
+
+`src/solves/` is logic only. The files say how to use them. `src/app/solving/` joins it to the cube and the database, and `SolveScreens.tsx` in `src/ui/timer/` renders its state.
+
+- `scramble.ts` picks a random target and gets a scramble to it from the cube's present state. The solver of `cubing` is loaded by the first `makeScramble`, and runs in a worker. Keep it out of the first load: never import `cubing/search` anywhere else. It needs `modulePreload` and the `cubing` group as they are in `vite.config.ts`: its worker must load nothing of the app. Otherwise it fails in the built app only, which the tests do not show, so try a scramble in a browser after changing either. It first asks for `search-worker-entry.js`, which is not there: that 404 is expected.
+- `solve.ts` is the state machine of one solve. When its `scrambleFrom` becomes another state, make a scramble from there and pass it in. Turns before the memo go back to scrambling.
+- The memo is timed by the host's clock, because only that knows when it started. The solve is timed by the cube's.
+- `pairs.ts` works out the pairs afterwards, from a start state and turns with times, so also from a saved solve. A pair is not always the first 3-cycle that the turns pass through: its top says why.
+- Turns are by colour. Show them with `src/algs/view.ts`.
+- A solve is saved once the cube has confirmed its last turns, also if he is scrambling again or has left the page by then. If it never does, or turns were lost, it is saved as "lost-track", without turns.
+
 ## Dependencies
+
+`public/licences.txt` is shipped with the app. It has the licences of `ts-fsrs` and its part `srs-kit`, and a test checks that it matches the versions in use.
 
 The Bluetooth library comes from GitHub, pinned to a commit, and is built during install. After any `npm install`, run `npm test`: npm may rewrite its address in `package-lock.json` to `ssh`, and a test says how to change it back.

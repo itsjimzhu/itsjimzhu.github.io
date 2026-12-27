@@ -18,7 +18,7 @@ import { findPairs } from "../src/ui/library/search";
 import { AA_BRACKET, AA_TURNED, AB, Aa, Ab, BA, freshBrowser, newAttempt, newSession, open, typed } from "./storage-helpers";
 
 // Finding something by its role takes long with hundreds of rows on the page, and longer on a busy machine.
-configure({ asyncUtilTimeout: 8000 });
+configure({ asyncUtilTimeout: 20_000 });
 vi.setConfig({ testTimeout: 30_000 });
 
 /**
@@ -88,9 +88,10 @@ describe("importing", () => {
     await seen("✓ Saved 378 corner algorithms");
     expect(await listAlgorithms(db)).toHaveLength(378);
     await tap("See them");
-    expect(button("Without one: 0")).toBeTruthy();
+    // The list is read again only after it says that they are saved.
+    await screen.findByRole("button", { name: "Without one: 0" }, PATIENT);
     expect(rows()[0].textContent).toContain("AB");
-  });
+  }, 60_000);
 
   test("each kind of cell has its own heading, words and what to do", async () => {
     await add(AA_BRACKET);
@@ -417,7 +418,7 @@ describe("backup", () => {
     tab("Backup");
     choose("Backup file", file, "b.json");
     await seen("Load this backup?");
-    await seen("Adds no algorithms, sessions or attempts.");
+    await seen("Adds no algorithms, sessions, attempts or solves.");
     await seen("Already here: 2 algorithms, 1 session and 1 attempt.");
     await seen("Deletes everything here: 3 algorithms, 1 session and 1 attempt, and your solving orientation.");
     await tap("Replace…");
@@ -438,6 +439,25 @@ describe("backup", () => {
     choose("Backup file", "{}", "b.json");
     await waitFor(() => expect(problem()).toContain("Nothing was changed. Choose the .json file"));
   });
+});
+
+test("a pair's page says when it is reviewed next", async () => {
+  await add(Aa);
+  await show();
+  await openPair("AB");
+  await seen("New");
+  const { id } = await startSession(db, { ...newSession(), cube: "bluetooth" });
+  const doneAgo = async (days: number, number: number) => {
+    const at = new Date(Date.now() - days * 86_400_000).toISOString();
+    await addAttempt(db, { ...newAttempt(id), number, promptedAt: at, endedAt: at });
+    cleanup();
+    await show();
+    await openPair("AB");
+  };
+  await doneAgo(100, 1);
+  await seen("Due");
+  await doneAgo(0, 2);
+  await seen(/^Next review: \d+ [A-Z][a-z]+$/);
 });
 
 test("the second tap of a double tap does not press what has appeared there", async () => {

@@ -41,7 +41,7 @@ describe("setting up", () => {
     const again = await kit.openPage();
     expect(again.getState().setup.choice).toMatchObject({ kind: "edge", which: "picked", size: null, letters: { corner: [sticker], edge: [] } });
     expect(again.getState().setup.chosen.map((each) => each.case)).toEqual([EDGES[1]]);
-    expect(again.getState().setup.options).toEqual({ timeLimitS: 20, patience: "long", besideInverse: false });
+    expect(again.getState().setup.options).toEqual({ timeLimitS: 20, patience: "long", besideInverse: false, sayPairs: false });
   });
 
   test("a damaged or refused memory is no problem", async () => {
@@ -49,7 +49,7 @@ describe("setting up", () => {
     for (const text of ["{", "null", "7", '{"kind":"x","which":3,"letters":{"corner":["UF","ULB","UBL",4]},"picked":[],"size":11}']) {
       kit.pageStorage.setItem("smart-cube-trainer:practice", text);
       const { choice } = (await kit.openPage()).getState().setup;
-      expect(choice).toMatchObject({ kind: "corner", which: "all", size: 15, picked: { corner: [], edge: [] } });
+      expect(choice).toMatchObject({ kind: "corner", which: "today", size: 15, minutes: 10, picked: { corner: [], edge: [] } });
       expect(choice.letters.corner).toEqual(text.includes("UBL") ? ["UBL"] : []);
     }
     vi.spyOn(kit.pageStorage, "setItem").mockImplementation(() => {

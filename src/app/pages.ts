@@ -3,6 +3,9 @@
  * page, and #lab, #practice, #algorithms or #add. A page can have a detail after a slash, such
  * as the pair to add in #add/UFR-UBL-FDR. The page reads it once, when it opens.
  *
+ * #practice, #solve, #menu and #cube are the home page too, with a round, a solve, the menu or the connection
+ * open. They have an address so that the back gesture closes that, and not the app.
+ *
  * The home page is always the history entry before a page, so that Android's back gesture
  * leads there and can be stopped. Every entry is numbered in `history.state`, so that a
  * stopped move can be undone exactly. An entry without a number was made by the browser: a
@@ -11,15 +14,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PageExit } from "./page";
 
-const PAGES = ["lab", "practice", "algorithms", "add"] as const;
+const PAGES = ["lab", "practice", "solve", "algorithms", "add", "menu", "cube"] as const;
 export type PageName = "home" | (typeof PAGES)[number];
 
 export interface Pages extends PageExit {
   page: PageName;
-  open(page: PageName): void;
+  /** Goes to a page, unless a `beforeLeave` check says no. */
+  open(page: PageName, detail?: string): void;
   /** When the home page was last arrived at, on the clock of `performance.now()`. */
   arrivedHomeAt(): number;
 }
+
+/** The home page, whatever is open on it. */
+export const isTimer = (page: PageName): boolean => page === "home" || page === "practice" || page === "solve" || page === "menu" || page === "cube";
 
 const pageHere = (): PageName => PAGES.find((name) => location.hash.split("/")[0] === `#${name}`) ?? "home";
 /** What the address has after the page's name, or null. Anyone can type it, so check it. */
@@ -42,13 +49,14 @@ function adopt(at: number, afterHome: boolean): number {
 export function usePages(closeFirst: () => boolean): Pages {
   const [page, setPage] = useState(pageHere);
   const here = useRef({ page, at: 0, href: "" });
-  const checks = useRef(new Set<{ check: () => boolean }>());
+  const checks = useRef(new Set<{ check: (to: PageName) => boolean }>());
   /** On the way home with nothing left to ask. A second tap must not go back past it. */
   const leaving = useRef(false);
   const arrivedHome = useRef(-Infinity);
 
   const actions = useMemo(() => {
-    const mayLeave = () => closeFirst() && [...checks.current].reverse().every(({ check }) => check());
+    const mayLeave = (to: PageName) => closeFirst() && [...checks.current].reverse().every(({ check }) => check(to));
+    const addressOf = (name: PageName, detail?: string) => (detail === undefined ? `#${name}` : `#${name}/${detail}`);
     const show = (at: number) => {
       here.current = { page: pageHere(), at, href: location.href };
       setPage(here.current.page);
@@ -72,7 +80,7 @@ export function usePages(closeFirst: () => boolean): Pages {
           here.current = { ...from, at };
           return;
         }
-        if (from.page !== "home" && !leaving.current && !mayLeave()) {
+        if (from.page !== "home" && !leaving.current && !mayLeave(to)) {
           // The page is still open meanwhile. `go(0)` would reload it.
           if (at !== from.at) history.go(from.at - at);
           return;
@@ -81,24 +89,27 @@ export function usePages(closeFirst: () => boolean): Pages {
         if (to === "home") arrivedHome.current = performance.now();
         show(number ?? adopt(at, from.page === "home"));
       },
-      open(name: PageName) {
-        const at = here.current.at + 1;
-        history.pushState({ at }, "", `#${name}`);
+      open(name: PageName, detail?: string) {
+        if (leaving.current || !mayLeave(name)) return;
+        // Only home stays the entry before it.
+        const isHome = here.current.page === "home";
+        const at = here.current.at + (isHome ? 1 : 0);
+        history[isHome ? "pushState" : "replaceState"]({ at }, "", addressOf(name, detail));
         show(at);
       },
       arrivedHomeAt: () => arrivedHome.current,
       leave() {
-        if (!leaving.current && mayLeave()) goHome();
+        if (!leaving.current && mayLeave("home")) goHome();
       },
       leaveAnyway: goHome,
       goTo(name: PageName, detail?: string) {
         if (leaving.current || here.current.page === "home") return;
         // The home page stays the entry before it.
         const { at } = here.current;
-        history.replaceState({ at }, "", detail === undefined ? `#${name}` : `#${name}/${detail}`);
+        history.replaceState({ at }, "", addressOf(name, detail));
         show(at);
       },
-      beforeLeave(check: () => boolean) {
+      beforeLeave(check: (to: PageName) => boolean) {
         const entry = { check };
         checks.current.add(entry);
         return () => void checks.current.delete(entry);

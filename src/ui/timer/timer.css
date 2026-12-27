@@ -1,0 +1,114 @@
+/* The home page: the menu, the tabs, and a middle for the cube, the time and the tap. */
+.timer { position: relative; display: flex; height: 100vh; height: 100dvh; overflow: hidden; font-size: var(--text); line-height: 1.3; }
+.timer *, .timer *::before { box-sizing: border-box; }
+.timer :is(h1, h2, p) { margin: 0; }
+.timer-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.timer-main > .lab { flex: 1; min-height: 0; }
+.timer-main > .lab > .lab-screen { width: 100%; max-width: none; height: 100%; }
+.timer :is(a, button):focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
+
+.timer-bar { display: flex; align-items: center; justify-content: space-between; min-height: 3.5rem; padding: var(--gap) var(--edge) 0; }
+.timer-bar > button { width: auto; min-height: 3rem; padding: 0 0.7rem; font-size: var(--small); border: 0; }
+.timer-bar > .timer-chip { margin-left: auto; }
+.timer-bar > .timer-burger { display: grid; place-items: center; width: 3rem; padding: 0; }
+.timer-burger svg { width: 1.7rem; height: 1.7rem; fill: none; stroke: currentColor; stroke-width: 3; }
+.timer-tabs, .timer-kinds { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 0 var(--edge); }
+.timer-tabs > button { min-height: 3.25rem; padding: 0.2rem; font-size: 1.3rem; color: var(--quiet); border: 0; border-bottom: 2px solid var(--line); border-radius: 0; }
+.timer-tabs > button[aria-pressed="true"] { color: var(--ink); border-bottom: 5px solid var(--go); }
+.timer-kinds { flex: none; gap: var(--gap); margin-top: var(--edge); }
+.timer .timer-kinds > button { min-height: 3rem; padding: 0.2rem; line-height: 1.15; border: 2px solid var(--line); border-radius: 2rem; }
+.timer .timer-kinds > button[aria-pressed="true"] { color: var(--on-go); background: var(--go); border-color: var(--go); }
+:is(.timer-tabs, .timer-kinds) > button[aria-pressed="true"]::before { content: "✓ "; }
+
+/* The middle. Everything in it is sized from the room there is. In the cube, cqw is the width of its own place. */
+.timer-stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2cqh; max-width: none; min-width: 0; min-height: 0; margin: 0; padding: var(--gap) var(--edge); text-align: center; container-type: size; }
+.timer-solve { flex: 1; }
+.timer .cube-3d { flex: none; width: 100%; }
+/* Over the corner of the cube, so that nothing moves when it comes. The gap of the middle itself is 2% of the screen. */
+.timer button.timer-reset { position: relative; z-index: 1; flex: none; align-self: flex-end; width: auto; min-height: 2.75rem; margin-top: calc(-2.75rem - 2svh); padding: 0 0.6rem; font-size: var(--small); color: var(--go); background: none; border: 0; }
+[data-running="true"] > .timer-reset { display: none; }
+.timer .cube-3d-stage { font-size: min(17cqw, 10cqh); }
+.timer .timer-number { font-size: min(34cqw, 22cqh); font-weight: 700; line-height: 0.9; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.timer-number small { font-size: 0.7em; }
+.timer-hint { color: var(--quiet); }
+[data-press] { cursor: pointer; user-select: none; touch-action: manipulation; }
+[data-pressed="true"] { background: var(--key); }
+.lab button.timer-press, .lab button.timer-press:active { min-height: 3rem; padding: 0 1rem; font-weight: 400; color: var(--quiet); background: none; border: 0; }
+.lab [data-pressed="true"] button.timer-press { font-weight: 700; color: var(--ink); }
+
+/* A timed solve. */
+.timer-solving { display: flex; flex-direction: column; }
+.timer-solving > .lab-warn { margin: var(--gap) var(--edge) 0; }
+.timer .timer-connect > button { min-height: 4rem; padding: 0 2rem; font-size: var(--title); }
+.timer .timer-turns { flex: none; display: flex; flex-wrap: wrap; justify-content: center; min-height: 5.6rem; align-content: center; font-size: 1.25rem; font-weight: 600; }
+.timer .timer-turns > li { padding: 0.05rem 0.35rem; border: 2px solid transparent; border-radius: var(--corner); }
+.timer .timer-turns > [data-done="true"] { font-weight: 400; color: var(--quiet); }
+.timer .timer-turns > [aria-current] { color: var(--on-go); background: var(--go); border-color: var(--go); }
+.timer .timer-solve[data-running="false"] > .cube-3d > .cube-3d-stage { font-size: min(16cqw, 8.4cqh); }
+.timer .timer-solve[data-running="false"] > .timer-number { font-size: min(26cqw, 15cqh); }
+.timer .timer-solve[data-running="true"] > .timer-number { font-size: min(26cqw, 20cqh); }
+.timer .timer-number[data-fix="true"] { color: var(--wait); }
+.timer-under { flex: none; display: grid; gap: var(--gap); justify-items: center; align-content: start; min-height: 3rem; }
+.timer .timer-fix { font-weight: 700; color: var(--wait); }
+.timer .timer-word { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
+.lab .timer-under > .timer-stop { min-height: 3rem; padding: 0 1.5rem; }
+.lab.timer-solving button.timer-press { font-size: var(--title); font-weight: 700; color: var(--ink); }
+
+/* How it went: the total, and the pairs under it, or beside it on a wide screen. */
+.timer-result { flex: 1; }
+.timer-total { flex: none; display: grid; gap: var(--gap); justify-items: center; }
+.timer .timer-result .timer-number { font-size: min(24cqw, 20cqh); }
+.timer .timer-result .timer-word { font-size: var(--title); }
+.timer-pairs { flex: 0 1 auto; width: 100%; max-width: 28rem; min-height: 0; max-height: 100%; overflow-y: auto; }
+.timer-pairs table { width: 100%; border-collapse: collapse; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.timer-pairs :is(th, td) { padding: 0.3rem 0.5rem; text-align: right; border-bottom: 1px solid var(--line); }
+.timer-pairs :is(th, td):first-child { text-align: left; }
+.timer-pairs th { position: sticky; top: 0; font-size: var(--small); font-weight: 400; color: var(--quiet); background: var(--page); }
+[data-pressed="true"] .timer-pairs th { background: var(--key); }
+.timer-pairs td:first-child { font-weight: 700; }
+
+/* Before a round: the middle, and the choices under it. */
+.timer .timer-setup { flex-direction: column; margin-top: var(--edge); }
+.timer-setup > .timer-stage { flex: 0 0 46%; }
+.timer-setup > .lab-panel { border-top: 1px solid var(--line); }
+.timer-setup .timer-number { font-size: min(14cqw, 20cqh); }
+.timer .timer-setup .cube-3d-stage { font-size: min(17cqw, 14.5cqh - 13px); }
+.lab .timer-setup button.timer-press { font-size: var(--title); font-weight: 700; color: var(--ink); }
+
+.timer-menu { display: none; background: var(--panel); }
+.timer-menu a { display: flex; align-items: center; min-height: 3.25rem; padding: 0 1rem; font-weight: 600; color: inherit; text-decoration: none; }
+.timer-menu h2 { padding: 0.75rem 1rem 0.25rem; font-size: var(--small); font-weight: 400; color: var(--quiet); }
+.timer-menu [aria-current] { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 5px; }
+.timer-menu[data-open="true"] { position: absolute; z-index: 2; inset: 0 auto 0 0; display: flex; flex-direction: column; width: min(18rem, 78vw); overflow-y: auto; }
+.timer-veil { position: absolute; z-index: 1; inset: 0; background: rgb(0 0 0 / 55%); }
+.timer > .lab-backdrop { z-index: 2; }
+
+/* A phone on its side: little height, so the bar and the tabs share a line. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .timer-top { display: flex; align-items: center; }
+  .timer-tabs { flex: 1; }
+  .timer .timer-setup { flex-direction: row; }
+  .timer .lab-screen[data-stage="setup"] { display: flex; }
+  .timer-setup > .lab-panel { border: 0; }
+  .timer .timer-turns { min-height: 0; }
+  .timer-result { flex-direction: row; gap: 1rem; }
+  .practice-pair > .timer-reset { display: none; }
+}
+@media (min-width: 900px) and (min-height: 481px) {
+  .timer .timer-menu, .timer .timer-menu[data-open="true"] { position: static; flex: none; display: block; width: 14rem; padding-top: var(--gap); }
+  .timer-bar > .timer-burger, .timer-veil { display: none; }
+  .timer-tabs, .timer-kinds { width: 100%; max-width: 44rem; margin-inline: auto; }
+  .timer .timer-setup { flex-direction: row; }
+  .timer-setup > .timer-stage { flex: 1 1 0; }
+  .timer-setup > .lab-panel { border-top: 0; border-left: 1px solid var(--line); }
+  /* The cube on the left, the time on the right, on one line. */
+  .timer-solve { display: grid; grid-template: auto minmax(0, 1fr) auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); justify-items: center; }
+  .timer-connect { display: flex; }
+  .timer-solve > .timer-turns { grid-area: 1 / 1 / 2 / 3; }
+  .timer-solve > .cube-3d { grid-area: 2 / 1 / 5 / 2; align-self: center; }
+  .timer .timer-solve[data-running] > .cube-3d > .cube-3d-stage { font-size: min(17cqw, 14cqh); }
+  .timer .timer-solve[data-running] > .timer-number { grid-area: 3 / 2; font-size: min(14cqw, 30cqh); }
+  .timer-solve > .timer-under { grid-area: 4 / 2; }
+  .timer :is(.timer-solve, .practice-pair) > .timer-reset { grid-area: 2 / 1 / -1 / 2; align-self: end; justify-self: end; margin: 0; }
+  .timer-result { flex-direction: row; gap: 4rem; }
+}

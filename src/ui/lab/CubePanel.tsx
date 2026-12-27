@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { turnAsHeld, turnAsReported } from "../../algs/view";
 import type { HoldController } from "../../app/holdTypes";
 import type { LabController, LabState } from "../../app/types";
@@ -21,9 +21,11 @@ interface CubePanelProps {
   choosingHold: boolean;
   onChooseHold: (open: boolean) => void;
   onForgetMac: () => void;
+  /** At the bottom. */
+  children?: ReactNode;
 }
 
-export const CubePanel = memo(function CubePanel({ lab, holding, choosingHold, onChooseHold, onForgetMac }: CubePanelProps) {
+export const CubePanel = memo(function CubePanel({ lab, holding, choosingHold, onChooseHold, onForgetMac, children }: CubePanelProps) {
   return (
     <section className="lab-panel" data-panel="cube" aria-labelledby="lab-cube-title">
       <h2 id="lab-cube-title" className="lab-hidden">
@@ -37,6 +39,7 @@ export const CubePanel = memo(function CubePanel({ lab, holding, choosingHold, o
       <Gyro lab={lab} />
       <Details lab={lab} />
       <SavedAddress lab={lab} onForget={onForgetMac} />
+      {children}
     </section>
   );
 });

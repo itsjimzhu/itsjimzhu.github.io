@@ -1,20 +1,11 @@
 /* Everything is under .lab, and undoes the parts of src/style.css that would leak in. */
-body:has(.lab) { margin: 0; }
 /* Pulling down to refresh would drop the cube's connection. */
 :root:has(.lab) { overscroll-behavior: none; }
 
 .lab {
-  --blue: #0057b8;
-  --blue-pale: #e3eefb;
-  --orange: #d95f02;
-  --orange-dark: #a34400;
-  --orange-pale: #fdeee0;
-  --ink: #111;
-  --grey: #4b5563;
-  --line: #c5cad3;
   color: var(--ink);
-  background: #fff;
-  color-scheme: light;
+  background: var(--page);
+  font-size: var(--text);
   line-height: 1.35;
 }
 .lab *, .lab *::before { box-sizing: border-box; }
@@ -23,10 +14,10 @@ body:has(.lab) { margin: 0; }
 .lab :is(p, h2, h3, dl, dd, ul, ol, figure) { margin: 0; padding: 0; }
 .lab :is(ul, ol) { list-style: none; }
 .lab li { margin: 0; padding: 0; border: 0; background: none; }
-.lab h2 { font-size: 1.25rem; }
-.lab h3 { font-size: 1rem; color: var(--grey); }
+.lab h2 { font-size: var(--title); }
+.lab h3 { font-size: 1rem; color: var(--quiet); }
 .lab dd { overflow-wrap: anywhere; }
-.lab-small { font-size: 0.875rem; color: var(--grey); }
+.lab-small { font-size: var(--small); color: var(--quiet); }
 .lab-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .lab button {
@@ -37,22 +28,22 @@ body:has(.lab) { margin: 0; }
   font: inherit;
   font-weight: 600;
   color: var(--ink);
-  background: #fff;
-  border: 2px solid var(--grey);
-  border-radius: 0.6rem;
+  background: none;
+  border: 2px solid var(--line);
+  border-radius: var(--corner);
   touch-action: manipulation;
 }
-.lab button:active { background: var(--blue-pale); }
-.lab button.lab-primary { color: #fff; background: var(--blue); border-color: var(--blue); }
-.lab button.lab-warning { color: #fff; background: var(--orange-dark); border-color: var(--orange-dark); }
-.lab button:disabled { color: var(--grey); background: #eceef1; border: 2px dashed var(--grey); }
+.lab button:active { background: var(--key); }
+.lab button.lab-primary { color: var(--on-go); background: var(--go); border-color: var(--go); }
+.lab button.lab-warning { color: var(--on-go); background: var(--wait); border-color: var(--wait); }
+.lab button:disabled { color: var(--quiet); background: var(--panel); border: 2px dashed var(--line); }
 .lab :is(button, input, textarea, summary):focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 
 /* Status */
 /* It scrolls. It gives way first when large text leaves too little room, so buttons stay on screen. */
-.lab-header { flex: 0 1 auto; min-height: min(4.5rem, 14%); max-height: 45%; overflow-y: auto; padding: 0.6rem 1rem; border-bottom: 0.3rem solid var(--grey); background: #f3f4f6; }
-.lab-header:is([data-tone="good"], [data-tone="busy"]) { border-color: var(--blue); background: var(--blue-pale); }
-.lab-header[data-tone="problem"] { border-color: var(--orange); background: var(--orange-pale); }
+.lab-header { flex: 0 1 auto; min-height: min(4.5rem, 14%); max-height: 45%; overflow-y: auto; padding: 0.6rem 1rem; border-bottom: 0.3rem solid var(--quiet); background: var(--panel); }
+.lab-header:is([data-tone="good"], [data-tone="busy"]) { border-color: var(--go); background: var(--panel); }
+.lab-header[data-tone="problem"] { border-color: var(--wait); background: var(--wait-pale); }
 .lab-top { display: flex; gap: 0.5rem; align-items: flex-start; justify-content: space-between; }
 .lab .lab-top > button { flex: none; display: grid; place-items: center; padding: 0; }
 .lab-status { display: flex; gap: min(0.75rem, 16px); align-items: flex-start; min-width: 0; overflow-wrap: anywhere; }
@@ -66,25 +57,25 @@ body:has(.lab) { margin: 0; }
   font-size: min(1.2rem, 28px);
   line-height: min(2rem, 44px);
   text-align: center;
-  color: #fff;
-  background: var(--grey);
+  color: var(--on-go);
+  background: var(--quiet);
   border-radius: 50%;
 }
-:is([data-tone="good"], [data-tone="busy"], [data-kind="info"]) > * .lab-icon, [data-kind="info"] > .lab-icon { background: var(--blue); }
-[data-tone="problem"] > * .lab-icon, [data-kind="problem"] > .lab-icon { background: var(--orange-dark); }
+:is([data-tone="good"], [data-tone="busy"], [data-kind="info"]) > * .lab-icon, [data-kind="info"] > .lab-icon { background: var(--go); }
+[data-tone="problem"] > * .lab-icon, [data-kind="problem"] > .lab-icon { background: var(--wait); }
 .lab-progress { margin-top: 0.25rem !important; padding-left: 2.75rem !important; font-weight: 600; }
 /* A recording in trouble must be noticed from arm's length: the whole header is filled. */
-.lab-header[data-alarm="true"] { color: #fff; border-color: var(--ink); background: var(--orange-dark); }
-.lab-header[data-alarm="true"] .lab-icon { color: var(--orange-dark); background: #fff; }
+.lab-header[data-alarm="true"] { color: var(--on-go); border-color: var(--ink); background: var(--wait); }
+.lab-header[data-alarm="true"] .lab-icon { color: var(--wait); background: var(--page); }
 .lab-header[data-alarm="true"] .lab-chips { color: var(--ink); }
-.lab-notice { display: none; align-items: center; gap: 0.6rem; margin-top: 0.4rem; padding: 0.4rem 0.6rem; font-weight: 600; background: #fff; border: 3px solid var(--orange); border-radius: 0.6rem; }
+.lab-notice { display: none; align-items: center; gap: 0.6rem; margin-top: 0.4rem; padding: 0.4rem 0.6rem; font-weight: 600; background: var(--page); border: 3px solid var(--wait); border-radius: var(--corner); }
 .lab-notice[data-shown="true"] { display: flex; }
 .lab-notice > [role="alert"] { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 [data-alarm="true"] > .lab-notice { font-size: 1.25rem; color: var(--ink); }
 .lab-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem !important; }
 .lab-chips:empty { display: none; }
-.lab .lab-chips li { padding: 0.1rem 0.6rem; font-size: 0.9rem; background: #fff; border: 1px solid var(--grey); border-radius: 1rem; }
-.lab .lab-chips li[data-tone="problem"] { font-weight: 700; border: 2px solid var(--orange); }
+.lab .lab-chips li { padding: 0.1rem 0.6rem; font-size: 0.9rem; background: var(--page); border: 1px solid var(--quiet); border-radius: 1rem; }
+.lab .lab-chips li[data-tone="problem"] { font-weight: 700; border: 2px solid var(--wait); }
 
 /* The status and Connect on other pages, which scroll as usual. */
 .lab-connection { display: grid; gap: 0.5rem; margin-bottom: 1rem; }
@@ -111,15 +102,15 @@ body:has(.lab) { margin: 0; }
 .lab-picture { width: 100%; max-width: 30rem; }
 .lab-picture figcaption { margin-top: 0.4rem; font-weight: 600; text-align: center; }
 .lab-picture figcaption > span { display: block; font-weight: 400; }
-.lab-picture[data-trusted="false"] :is(.cube-picture, .cube-3d) { padding: 4px; border: 3px dashed var(--orange); }
+.lab-picture[data-trusted="false"] :is(.cube-picture, .cube-3d) { padding: 4px; border: 3px dashed var(--wait); }
 .lab-picture[data-trusted="false"] :is(.cube-picture, .cube-3d)[data-blank="true"] { border-color: var(--line); }
 .lab-look { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 /* Where there is room they stay at the bottom of the panel, where the thumb is, also while it scrolls. */
 @container (min-height: 20rem) {
-  .lab-look { order: 1; position: sticky; z-index: 1; bottom: -0.75rem; margin: auto -1rem -0.75rem; padding: 0.5rem 1rem; background: #fff; border-top: 1px solid var(--line); }
+  .lab-look { order: 1; position: sticky; z-index: 1; bottom: -0.75rem; margin: auto -1rem -0.75rem; padding: 0.5rem 1rem; background: var(--page); border-top: 1px solid var(--line); }
 }
 .lab .lab-look > button { flex: 1 1 0; min-width: min-content; padding: 0.1rem 0.4rem; line-height: 1.15; }
-.lab .lab-look > button[aria-pressed="true"] { color: #fff; background: var(--blue); border-color: var(--blue); }
+.lab .lab-look > button[aria-pressed="true"] { color: var(--on-go); background: var(--go); border-color: var(--go); }
 .lab-look > button[aria-pressed="true"]::before { content: "✓ "; }
 
 /* How it is held. Each colour on top has its four fronts in one row where there is room. */
@@ -129,9 +120,9 @@ body:has(.lab) { margin: 0; }
 .lab-holds > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.6rem), 1fr)); gap: 0.4rem; }
 .lab-holds h3 { grid-column: 1 / -1; }
 .lab .lab-holds button { display: grid; gap: 0.2rem; justify-items: center; padding: 0.35rem 0.1rem; }
-.lab .lab-holds button[aria-pressed="true"] { color: #fff; background: var(--blue); border-color: var(--blue); }
+.lab .lab-holds button[aria-pressed="true"] { color: var(--on-go); background: var(--go); border-color: var(--go); }
 .lab-holds button[aria-pressed="true"]::after { content: "✓"; }
-.lab-swatch { width: 22px; height: 22px; border: 2px solid #111; border-radius: 4px; }
+.lab-swatch { width: 22px; height: 22px; border: 2px solid var(--ink); border-radius: 4px; }
 .lab-swatch[data-colour="U"] { background: var(--sticker-U); }
 .lab-swatch[data-colour="R"] { background: var(--sticker-R); }
 .lab-swatch[data-colour="F"] { background: var(--sticker-F); }
@@ -140,8 +131,8 @@ body:has(.lab) { margin: 0; }
 .lab-swatch[data-colour="B"] { background: var(--sticker-B); }
 
 .lab-big { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; text-align: center; }
-.lab-big > div { padding: 0.4rem; border: 1px solid var(--line); border-radius: 0.6rem; }
-.lab dt { color: var(--grey); }
+.lab-big > div { padding: 0.4rem; border: 1px solid var(--line); border-radius: var(--corner); }
+.lab dt { color: var(--quiet); }
 .lab-big dd { font-size: 2rem; font-weight: 700; line-height: 1.1; }
 .lab-facts > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.35rem 0; border-bottom: 1px solid var(--line); }
 .lab-facts dd { font-weight: 600; text-align: right; }
@@ -152,17 +143,17 @@ body:has(.lab) { margin: 0; }
 .lab-help { display: grid; gap: 0.5rem; }
 .lab .lab-help ol { display: grid; gap: 0.4rem; padding-left: 1.5rem; list-style: decimal; }
 .lab-help code { overflow-wrap: anywhere; user-select: all; }
-.lab-warn { padding: 0.5rem 0.6rem !important; font-weight: 600; background: var(--orange-pale); border: 3px solid var(--orange); border-radius: 0.6rem; }
+.lab-warn { padding: 0.5rem 0.6rem !important; font-weight: 600; background: var(--wait-pale); border: 3px solid var(--wait); border-radius: var(--corner); }
 
 .lab-moves { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .lab-moves :is(th, td) { padding: 0.35rem 0.25rem; text-align: right; border-bottom: 1px solid var(--line); }
 .lab-moves :is(th, td):first-child { text-align: left; }
-.lab-moves thead th { font-size: 0.875rem; color: var(--grey); }
+.lab-moves thead th { font-size: 0.875rem; color: var(--quiet); }
 .lab-moves tbody th { font-size: 1.3rem; }
 .lab-moves small { font-size: 0.875rem; font-weight: 400; }
 .lab .lab-events li { padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
 .lab-events li > * { display: block; overflow-wrap: anywhere; }
-.lab-events span { font-size: 0.875rem; color: var(--grey); }
+.lab-events span { font-size: 0.875rem; color: var(--quiet); }
 
 .lab-field { display: grid; gap: 0.25rem; font-weight: 600; }
 .lab-field :is(input, textarea) {
@@ -172,12 +163,12 @@ body:has(.lab) { margin: 0; }
   font: inherit;
   font-weight: 400;
   color: var(--ink);
-  background: #fff;
-  border: 2px solid var(--grey);
-  border-radius: 0.6rem;
+  background: var(--field);
+  border: 2px solid var(--line);
+  border-radius: var(--corner);
 }
-.lab-field ::placeholder { color: #6b7280; }
-.lab-position progress { width: 100%; height: 1rem; accent-color: var(--blue); }
+.lab-field ::placeholder { color: var(--quiet); }
+.lab-position progress { width: 100%; height: 1rem; accent-color: var(--go); }
 
 /* Large text on a phone: about 12 characters of heading fit on a line. */
 @container (max-width: 16rem) {
@@ -186,13 +177,13 @@ body:has(.lab) { margin: 0; }
   .lab-moves tbody, .lab-moves tr, .lab-moves tbody :is(th, td) { display: block; }
   .lab-moves tr { padding: 0.35rem 0; border-bottom: 1px solid var(--line); }
   .lab-moves tbody :is(th, td) { padding: 0; text-align: left; border: 0; }
-  .lab-moves td::before { content: attr(data-name) ": "; color: var(--grey); }
+  .lab-moves td::before { content: attr(data-name) ": "; color: var(--quiet); }
   .lab-facts > div { flex-wrap: wrap; gap: 0 1rem; }
   .lab-field :is(input, textarea) { font-size: 0.75rem; }
 }
 
 /* Controls, at the bottom for the thumb */
-.lab-dock { flex: none; max-height: 74%; overflow-y: auto; display: grid; gap: 0.5rem; padding: 0.5rem 0.75rem; border-top: 1px solid var(--line); background: #fff; }
+.lab-dock { flex: none; max-height: 74%; overflow-y: auto; display: grid; gap: 0.5rem; padding: 0.5rem 0.75rem; border-top: 1px solid var(--line); background: var(--page); }
 .lab-actions, .lab-choices { display: flex; gap: 0.5rem; }
 .lab :is(.lab-actions, .lab-choices, .lab-tabs) > :is(button, .lab-gap) { flex: 1 1 0; }
 /* With large text, a button moves to the next line before it gets too wide. */
@@ -200,17 +191,17 @@ body:has(.lab) { margin: 0; }
 .lab .lab-actions > button { min-width: min-content; min-height: 56px; }
 .lab .lab-choices > button { flex: 1 1 auto; min-width: min-content; }
 .lab-dock [role="group"] > p { margin-bottom: 0.5rem; }
-.lab-choices > button[aria-pressed="true"] { color: #fff; background: var(--blue); border-color: var(--blue); }
+.lab-choices > button[aria-pressed="true"] { color: var(--on-go); background: var(--go); border-color: var(--go); }
 .lab-choices > button[aria-pressed="true"]::before { content: "✓ "; }
 .lab-turns { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.35rem; }
 .lab .lab-turns > button { min-width: 0; padding: 0; font-size: 1.3rem; }
 .lab-tabs { display: flex; gap: 0.25rem; }
 .lab .lab-tabs > button:is(button, .lab-gap) { flex: 1 1 auto; min-height: 48px; padding-inline: 0; border-color: transparent; border-radius: 0; border-bottom: 4px solid transparent; }
-.lab .lab-tabs > [aria-current] { color: var(--blue); border-bottom-color: var(--blue); }
+.lab .lab-tabs > [aria-current] { color: var(--go); border-bottom-color: var(--go); }
 
-.lab-message { display: none; align-items: center; gap: 0.6rem; padding: 0.4rem 0.6rem; border: 2px solid var(--blue); border-radius: 0.6rem; background: var(--blue-pale); }
+.lab-message { display: none; align-items: center; gap: 0.6rem; padding: 0.4rem 0.6rem; border: 2px solid var(--go); border-radius: var(--corner); background: var(--panel); }
 .lab-message[data-kind] { display: flex; }
-.lab-message[data-kind="problem"] { border-color: var(--orange); background: var(--orange-pale); }
+.lab-message[data-kind="problem"] { border-color: var(--wait); background: var(--wait-pale); }
 .lab-message > div { overflow-wrap: anywhere; }
 /* It says the same as the question, and there is no room for both with large text. */
 .lab-dock:has(#lab-file-question) > .lab-message[data-kind="info"] { display: none; }
@@ -218,7 +209,7 @@ body:has(.lab) { margin: 0; }
 .lab-message > div:has(p) { flex: 1; max-height: min(9rem, 25vh); overflow-y: auto; }
 
 .lab-backdrop { position: fixed; inset: 0; overflow-y: auto; background: rgb(0 0 0 / 60%); }
-.lab-dialog { display: grid; gap: 0.75rem; max-width: 32rem; margin: 0 auto; padding: 1rem; background: #fff; border-radius: 0 0 1rem 1rem; }
+.lab-dialog { display: grid; gap: 0.75rem; max-width: 32rem; margin: 0 auto; padding: 1rem; background: var(--page); border-radius: 0 0 1rem 1rem; }
 .lab-dialog [id] { display: grid; gap: 0.5rem; }
 
 /* A phone on its side: the status and controls go beside the panel, not above and below it. */
@@ -237,5 +228,5 @@ body:has(.lab) { margin: 0; }
   .lab .lab-panel[data-panel="cube"], [data-tab="cube"] [data-panel="log"] { display: flex; }
   .lab-panel + .lab-panel { border-left: 1px solid var(--line); }
   .lab-tabs [data-for="log"] { display: none; }
-  [data-tab="log"] .lab-tabs [data-for="cube"] { color: var(--blue); border-bottom-color: var(--blue); }
+  [data-tab="log"] .lab-tabs [data-for="cube"] { color: var(--go); border-bottom-color: var(--go); }
 }

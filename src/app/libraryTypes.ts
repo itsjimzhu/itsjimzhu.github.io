@@ -197,6 +197,9 @@ export type TextCheck =
  */
 export type EditOutcome = "saved" | "refused" | "changed";
 
+/** When practice asks a pair again. */
+export type NextReview = { kind: "new" | "due" } | { kind: "later"; on: Date };
+
 /** Failures are shown in `message`. None of these throws or rejects. */
 export interface LibraryActions {
   /** Reads everything again, for example because another tab may have changed it. */
@@ -219,6 +222,8 @@ export interface LibraryActions {
   deleteAlgorithm(seen: Algorithm): Promise<EditOutcome>;
   makeMain(seen: Algorithm): Promise<EditOutcome>;
   endsTurned(algorithm: Algorithm): boolean;
+  /** Null if the history cannot be read. */
+  nextReview(row: PairRow): Promise<NextReview | null>;
 
   /** Adds the built-in ones for pairs that have none, or beside others. The main ones stay. */
   addBuiltIn(which: "fill" | "beside"): Promise<void>;

@@ -158,6 +158,12 @@ export class CubeMotion {
     this.#tell();
   }
 
+  /** As it was left by an earlier drag. */
+  place(dragged: Dragged): void {
+    this.#dragged = dragged;
+    this.#tell();
+  }
+
   get dragged(): Dragged {
     return this.#dragged;
   }

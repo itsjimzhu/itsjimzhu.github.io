@@ -1,22 +1,33 @@
-import type { PracticeActions, SavingView } from "../../app/practiceTypes";
-import { many } from "./words";
+import type { PauseView, PracticeActions, SavingView } from "../../app/practiceTypes";
+import { many, seconds } from "./words";
 
 interface ChoiceButtonsProps<T extends string | number | boolean | null> {
   label: string;
+  className?: string;
   options: readonly (readonly [T, string])[];
   value: T;
   onChoose: (value: T) => void;
 }
 
-export function ChoiceButtons<T extends string | number | boolean | null>({ label, options, value, onChoose }: ChoiceButtonsProps<T>) {
+export function ChoiceButtons<T extends string | number | boolean | null>({ label, className = "lab-choices", options, value, onChoose }: ChoiceButtonsProps<T>) {
   return (
-    <div className="lab-choices" role="group" aria-label={label}>
+    <div className={className} role="group" aria-label={label}>
       {options.map(([name, text]) => (
         <button key={String(name)} type="button" aria-pressed={name === value} onClick={() => onChoose(name)}>
           {text}
         </button>
       ))}
     </div>
+  );
+}
+
+/** The algorithm with the longest pause in it. */
+export function Pause({ before, after, ms, isTurns, title }: PauseView & { title: string }) {
+  return (
+    <p>
+      {title}: {before} <strong className="practice-mark">· {seconds(ms)} ·</strong> {after}
+      {isTurns && " (as the cube reported it)"}
+    </p>
   );
 }
 

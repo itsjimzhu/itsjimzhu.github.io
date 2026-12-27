@@ -1,55 +1,94 @@
 import { useState } from "react";
-import { SIZES, TIME_LIMITS, type BuiltInHere, type PairChip, type PracticeActions, type PracticeState, type SetupView } from "../../app/practiceTypes";
+import { MINUTES, SIZES, TIME_LIMITS, type BuiltInHere, type PairChip, type PracticeActions, type PracticeState, type SetupView } from "../../app/practiceTypes";
 import type { LabController } from "../../app/types";
-import { CubeConnection } from "../lab/CubeConnection";
 import { useLab } from "../lab/useLab";
+import { LiveCube } from "../timer/LiveCube";
+import { PressHint } from "../timer/press";
 import { HoldPart } from "./HoldPart";
-import { ChoiceButtons, HomeButton, Unsaved } from "./parts";
-import { many } from "./words";
+import { ChoiceButtons, Unsaved } from "./parts";
+import { dayWords, many } from "./words";
 
 interface SetupScreenProps {
   state: PracticeState;
   actions: PracticeActions;
   lab: LabController;
-  leave: () => void;
+  start: Start;
+  /** Space or a finger is down on the middle. */
+  pressed: boolean;
+}
+
+interface Start {
+  /** For the button. */
+  text: string;
+  /** How many pairs. */
+  count: number;
+  /** Null while nothing can start. Call it in a click or key press: it may connect the cube. */
+  act: (() => void) | null;
 }
 
 const KINDS = [["corner", "Corners"], ["edge", "Edges"]] as const;
 /** More new pairs than this at once come back too late to learn them. */
 const MANY_NEW = 20;
-const GOES_ON = "Practice goes on until you stop: tap Pause, then Finish.";
+const GOES_ON = "Practice goes on until you stop: tap Stop.";
 
-export function SetupScreen({ state, actions, lab, leave }: SetupScreenProps) {
-  const { setup, problem, saving } = state;
-  const { choice, pairs, chosen } = setup;
+/** What the main button does, and so what Space and a tap do. */
+export function useStart({ setup }: PracticeState, actions: PracticeActions, lab: LabController): Start {
+  const { choice, pairs, chosen, changingHold } = setup;
   const connected = useLab(lab, ({ connection }) => connection.status !== "disconnected");
+  const supported = useLab(lab, ({ bluetoothSupported }) => bluetoothSupported);
+  const isToday = choice.which === "today";
+  /** With nothing to do today, it is for the weakest. */
+  const isWeakest = isToday && chosen.length === 0 && setup.learned > 0;
+  const count = isWeakest ? Math.min(setup.learned, choice.size ?? Infinity) : chosen.length;
+  let text = `${connected || !supported ? "Start" : "Connect and start"}: ${many(count, "pair")}`;
+  if (isToday && setup.today === null && pairs.length > 0) text = "One moment…";
+  else if (count === 0) text = isToday && pairs.length > 0 ? "Nothing to practise today" : "Choose pairs first";
+  else if (changingHold) text = "Choose the orientation first";
+  else if (isWeakest) text = "Practise the weakest";
+  const canStart = count > 0 && !changingHold && (connected || supported);
+  return { text, count, act: canStart ? () => (isWeakest ? actions.startWeakest() : actions.start()) : null };
+}
+
+export function SetupScreen({ state, actions, lab, start, pressed }: SetupScreenProps) {
+  const { setup, problem, saving } = state;
+  const { choice, pairs } = setup;
+  const kinds = KINDS.map(([kind, name]) => [kind, choice.which === "today" && setup.due[kind] > 0 ? `${name}: ${setup.due[kind]} due` : name] as const);
   const supported = useLab(lab, ({ bluetoothSupported }) => bluetoothSupported);
   return (
     <>
-      <header className="lab-header" data-tone="good">
-        <div className="lab-top">
-          <div className="practice-heading">
-            <h1>Practice</h1>
-            <p>{many(pairs.length, `${choice.kind} pair`)} with an algorithm</p>
-          </div>
-          <HomeButton leave={leave} />
+      <h1 className="lab-hidden">Alg training</h1>
+      <ChoiceButtons className="timer-kinds" label="Corners or edges" options={kinds} value={choice.kind} onChoose={actions.setKind} />
+      <div className="lab-panels timer-setup">
+        <div className="timer-stage" data-press data-pressed={pressed}>
+          <LiveCube lab={lab} hold={setup.hold} />
+          {start.count > 0 && <p className="timer-number">{many(start.count, "pair")}</p>}
+          {start.act ? <PressHint pressed={pressed} text="Tap or press space" /> : <p className="timer-hint">{start.text}</p>}
         </div>
-      </header>
-      <div className="lab-panels">
         <section className="lab-panel" aria-label="What to practise">
+          {!supported && <p className="lab-warn">! This browser cannot connect to a cube. Open this page in Chrome on Android or Windows.</p>}
           {setup.builtIn.putIn > 0 && pairs.length > 0 && <p>The app put in its {setup.builtIn.putIn} built-in algorithms, so you can start at once.</p>}
           {pairs.length === 0 ? <NoAlgorithms kind={choice.kind} {...setup.builtIn} actions={actions} /> : <Pairs setup={setup} actions={actions} />}
           <HoldPart key={String(setup.changingHold)} {...setup} otherwise="every pair is judged wrong" actions={actions} problem={problem} />
+          {pairs.length > 0 && "speechSynthesis" in window && (
+            <>
+              <h2>Say the pairs</h2>
+              <ChoiceButtons
+                label="Say the pairs"
+                options={[[false, "Off"], [true, "On"]] as const}
+                value={setup.options.sayPairs}
+                onChoose={(value) => actions.setOptions({ sayPairs: value })}
+              />
+            </>
+          )}
           {pairs.length > 0 && <OptionsPart setup={setup} actions={actions} />}
-          <CubeConnection lab={lab} />
+          <p className="lab-small">{many(pairs.length, `${choice.kind} pair`)} with an algorithm.</p>
         </section>
       </div>
       <footer className="lab-dock">
         <Unsaved saving={saving} actions={actions} />
-        <ChoiceButtons label="Corners or edges" options={KINDS} value={choice.kind} onChoose={actions.setKind} />
         <div className="lab-actions">
-          <button type="button" className="lab-primary" disabled={chosen.length === 0 || setup.changingHold || (!connected && !supported)} onClick={() => actions.start()}>
-            {chosen.length === 0 ? "Choose pairs first" : setup.changingHold ? "Choose the orientation first" : `${connected || !supported ? "Start" : "Connect and start"}: ${many(chosen.length, "pair")}`}
+          <button type="button" className="lab-primary" disabled={!start.act} onClick={() => start.act?.()}>
+            {start.text}
           </button>
         </div>
       </footer>
@@ -90,16 +129,18 @@ function Pairs({ setup, actions }: { setup: SetupView; actions: PracticeActions 
   const { choice, pairs, missed, timed, chosen, only, matching, fresh, turned, without } = setup;
   const { which, size } = choice;
   const options = [
+    ["today", "Today"],
     ["all", "All"],
     ["letters", "First letter"],
     ["picked", "By hand"],
     ...(missed || which === "missed" ? ([["missed", `Missed: ${missed ?? "…"}`]] as const) : []),
     ...(timed || which === "slowest" ? ([["slowest", "Slowest"]] as const) : []),
+    ...(setup.learned > 0 || which === "weakest" ? ([["weakest", "Weakest"]] as const) : []),
   ] as const;
   if (only) {
     return (
       <>
-        <h2>Only {only.letters}</h2>
+        <h2>{setup.speed ? "Speed drill:" : "Only"} {only.letters}</h2>
         <div className="practice-box">
           <p>{GOES_ON}</p>
           <p>Your own choice of pairs is kept for next time.</p>
@@ -113,10 +154,25 @@ function Pairs({ setup, actions }: { setup: SetupView; actions: PracticeActions 
       </>
     );
   }
-  return (
+  const ways = (
     <>
       <h2>Which pairs</h2>
       <ChoiceButtons label="Which pairs" options={options} value={which} onChoose={actions.setWhich} />
+    </>
+  );
+  if (which === "today") {
+    return (
+      <>
+        {ways}
+        <TodayPart setup={setup} actions={actions} />
+        <LeavesTurned turned={turned} />
+      </>
+    );
+  }
+  return (
+    <>
+      {ways}
+      {which === "weakest" && <p className="lab-small">Those you have most likely forgotten by now.</p>}
       {which === "letters" && <Letters setup={setup} actions={actions} />}
       {which === "picked" && <ByHand setup={setup} pairs={pairs} actions={actions} />}
       {which === "missed" && missed === 0 && <p>No pair was missed in its last few attempts.</p>}
@@ -148,6 +204,47 @@ function Pairs({ setup, actions }: { setup: SetupView; actions: PracticeActions 
       )}
       <LeavesTurned turned={turned} />
       {without > 0 && <p className="lab-small">{many(without, "pair")} without an algorithm cannot be chosen.</p>}
+    </>
+  );
+}
+
+function TodayPart({ setup, actions }: { setup: SetupView; actions: PracticeActions }) {
+  const { today, choice, sorting, learned, changingHold } = setup;
+  const minutes = (
+    <>
+      <h3>How long</h3>
+      <ChoiceButtons label="How long" options={MINUTES.map((each) => [each, `${each} min`] as const)} value={choice.minutes} onChoose={actions.setMinutes} />
+    </>
+  );
+  if (!today) return minutes;
+  const { review, fresh, reviewLeft, estimateMs, next } = today;
+  const count = review + fresh;
+  return (
+    <>
+      <div className="practice-box">
+        <p>
+          <strong>{[review > 0 ? `${review + reviewLeft} to review` : "Nothing to review", ...(fresh > 0 ? [`${fresh} new`] : [])].join(", ")}.</strong>
+          {count > 0 && ` About ${many(Math.max(1, Math.round(estimateMs / 60_000)), "minute")}.`}
+        </p>
+        {reviewLeft > 0 && <p>The {review} weakest come now, the rest next time. New pairs wait.</p>}
+        {review === 0 && next && <p>Next: {next.count} {dayWords(next.inDays)}.</p>}
+        {count > 0 && <p>The round ends by itself, once each pair was right from memory.</p>}
+        {review === 0 && count > 0 && learned > 0 && (
+          <button type="button" disabled={changingHold} onClick={() => actions.startWeakest()}>
+            Practise the weakest
+          </button>
+        )}
+      </div>
+      {minutes}
+      {sorting.left > 0 && (
+        <div className="practice-box">
+          <p>Know many of these already? Find out: each pair once. Not asked yet: {sorting.left}.</p>
+          <p>You can stop at any time and go on later.</p>
+          <button type="button" disabled={changingHold} onClick={() => actions.startSorting()}>
+            Find out: {many(sorting.now, "pair")}
+          </button>
+        </div>
+      )}
     </>
   );
 }
@@ -232,14 +329,18 @@ function OptionsPart({ setup, actions }: { setup: SetupView; actions: PracticeAc
           value={timeLimitS}
           onChoose={(value) => actions.setOptions({ timeLimitS: value })}
         />
-        <h3>Each pair with its inverse</h3>
-        <ChoiceButtons
-          label="With its inverse"
-          options={[[false, "No"], [true, "Yes"]] as const}
-          value={besideInverse}
-          onChoose={(value) => actions.setOptions({ besideInverse: value })}
-        />
-        <p className="lab-small">After AB comes BA, also if you did not choose it.</p>
+        {setup.choice.which !== "today" && (
+          <>
+            <h3>Each pair with its inverse</h3>
+            <ChoiceButtons
+              label="With its inverse"
+              options={[[false, "No"], [true, "Yes"]] as const}
+              value={besideInverse}
+              onChoose={(value) => actions.setOptions({ besideInverse: value })}
+            />
+            <p className="lab-small">After AB comes BA, also if you did not choose it.</p>
+          </>
+        )}
       </div>
     </details>
   );

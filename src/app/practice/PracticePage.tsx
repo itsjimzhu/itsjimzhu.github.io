@@ -1,15 +1,22 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { askToKeepData } from "../../storage/database";
 import { PracticeScreens } from "../../ui/practice/PracticeScreens";
 import { caseIn } from "../adding/wanted";
 import type { PageProps } from "../page";
-import { detailHere } from "../pages";
+import { detailHere, isTimer, type PageName, type Pages } from "../pages";
 import { Practice } from "./controller";
+import { sayPairs } from "./speech";
 
-/** Choosing pairs and drilling them. Everything in it is made when it opens and ended when it goes. */
-export function PracticePage(props: PageProps) {
+type PracticePageProps = PageProps & Pick<Pages, "page" | "open"> & {
+  /** Told whether a round is on the screen, which then has it for itself. */
+  onRound: (inRound: boolean) => void;
+};
+
+/** Alg training, on the home page. Everything in it is made when it opens and ended when it goes. */
+export function PracticePage(props: PracticePageProps) {
   const { db, cube, lab } = props;
   const [only] = useState(() => caseIn(detailHere()));
+  const [speed] = useState(() => location.hash.endsWith("/speed"));
   const [practice, setPractice] = useState<Practice | null>(null);
   useEffect(() => {
     const opened = new Practice({
@@ -27,36 +34,69 @@ export function PracticePage(props: PageProps) {
       seed: () => Math.floor(Math.random() * 2 ** 32),
       askToKeepData,
       only,
+      speed,
       builtIn: true,
     });
     const look = () => opened.setHidden(document.hidden);
     look();
     document.addEventListener("visibilitychange", look);
     opened.actions.refresh();
+    if ("speechSynthesis" in window) sayPairs(opened, window.speechSynthesis);
     setPractice(opened);
     return () => {
       document.removeEventListener("visibilitychange", look);
       opened.close();
     };
-  }, [db, cube, lab, only]);
+  }, [db, cube, lab, only, speed]);
   return practice && <Open practice={practice} {...props} />;
 }
 
-function Open({ practice, lab, leave, leaveAnyway, beforeLeave }: PageProps & { practice: Practice }) {
-  const [asking, setAsking] = useState(false);
+function Open({ practice, lab, page, open, leaveAnyway, beforeLeave, onRound }: PracticePageProps & { practice: Practice }) {
+  /** The page he wanted to go to, while he is asked whether to lose what is not saved. */
+  const [asking, setAsking] = useState<PageName | null>(null);
+  const sure = useRef(false);
   const isUnsaved = useSyncExternalStore(practice.subscribe, () => practice.getState().saving.waiting > 0);
+  const inRound = useSyncExternalStore(practice.subscribe, () => practice.getState().stage === "drill");
+  /** Something that back should close first. */
+  const isOpen = useSyncExternalStore(practice.subscribe, () => practice.getState().stage !== "setup" || practice.getState().setup.changingHold);
+
+  // Before the first paint, so that the menu is not seen for a moment.
+  useLayoutEffect(() => {
+    onRound(inRound);
+    return () => onRound(false);
+  }, [inRound, onRound]);
+
+  // While something is open the address is #practice, so that back does not close the app.
+  const wentThere = useRef(false);
+  useEffect(() => {
+    if (isOpen && page === "home") {
+      wentThere.current = true;
+      open("practice");
+    }
+    if (isOpen) return;
+    if (page === "practice" && wentThere.current) leaveAnyway();
+    wentThere.current = false;
+  }, [isOpen, page, open, leaveAnyway]);
+
   useEffect(
     () =>
-      beforeLeave(() => {
+      beforeLeave((to) => {
         const { stage, setup, saving } = practice.getState();
-        // Back ends the drill first, so that he sees how it went, and closes what is open.
-        if (stage === "drill") practice.actions.finish();
-        else if (stage === "setup" && setup.changingHold) practice.actions.changeHold(false);
-        else if (saving.waiting > 0) setAsking(true);
-        else return true;
+        if (to === "home" && page === "practice") {
+          // Back ends the drill first, so that he sees how it went, and closes what is open.
+          if (stage === "drill") {
+            practice.actions.finish();
+            return false;
+          }
+          practice.actions.toSetup();
+          if (setup.changingHold) practice.actions.changeHold(false);
+        }
+        // This is still there then.
+        if (isTimer(to) || sure.current || saving.waiting === 0) return true;
+        setAsking(to);
         return false;
       }),
-    [practice, beforeLeave],
+    [practice, page, beforeLeave],
   );
   // For a reload or closing the tab. The browser chooses the words.
   useEffect(() => {
@@ -65,5 +105,10 @@ function Open({ practice, lab, leave, leaveAnyway, beforeLeave }: PageProps & { 
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [isUnsaved]);
-  return <PracticeScreens practice={practice} lab={lab} leave={leave} asking={asking} stay={() => setAsking(false)} leaveAnyway={leaveAnyway} />;
+
+  const loseIt = () => {
+    sure.current = true;
+    open(asking!);
+  };
+  return <PracticeScreens practice={practice} lab={lab} asking={asking !== null} stay={() => setAsking(null)} leaveAnyway={loseIt} />;
 }

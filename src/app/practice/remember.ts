@@ -1,7 +1,7 @@
 /** The last choice on the practice page. It is about this browser, so it is not in the database or a backup. */
 import { findSticker, stickerName, type PieceKind } from "../../algs/stickers";
 import { pairOf } from "../../storage/cases";
-import { SIZES, TIME_LIMITS, type Choice, type Options, type Which } from "../practiceTypes";
+import { MINUTES, SIZES, TIME_LIMITS, type Choice, type Options, type Which } from "../practiceTypes";
 
 export const CHOICE_KEY = "smart-cube-trainer:practice";
 
@@ -11,11 +11,11 @@ export interface Remembered {
 }
 
 const USUAL: Remembered = {
-  choice: { kind: "corner", which: "all", letters: { corner: [], edge: [] }, picked: { corner: [], edge: [] }, size: 15 },
-  options: { patience: "medium", timeLimitS: null, besideInverse: false },
+  choice: { kind: "corner", which: "today", letters: { corner: [], edge: [] }, picked: { corner: [], edge: [] }, size: 15, minutes: 10 },
+  options: { patience: "medium", timeLimitS: null, besideInverse: false, sayPairs: false },
 };
 
-const WHICH: readonly Which[] = ["all", "letters", "picked", "missed", "slowest"];
+const WHICH: readonly Which[] = ["today", "weakest", "all", "letters", "picked", "missed", "slowest"];
 
 type Store = () => Pick<Storage, "getItem" | "setItem">;
 
@@ -47,15 +47,18 @@ export function readRemembered(store: Store): Remembered {
   return {
     choice: {
       kind: one(saved.kind, ["corner", "edge"], choice.kind),
-      which: one(saved.which, WHICH, choice.which),
+      // Without minutes it is from before there was "today", which is then shown first, once.
+      which: saved.minutes === undefined ? choice.which : one(saved.which, WHICH, choice.which),
       letters: { corner: names(letters.corner, isSticker("corner")), edge: names(letters.edge, isSticker("edge")) },
       picked: { corner: names(picked.corner, isCase("corner")), edge: names(picked.edge, isCase("edge")) },
       size: one(saved.size, SIZES, choice.size),
+      minutes: one(saved.minutes, MINUTES, choice.minutes),
     },
     options: {
       patience: one(saved.patience, ["short", "medium", "long"], options.patience),
       timeLimitS: one(saved.timeLimitS, TIME_LIMITS, options.timeLimitS),
       besideInverse: saved.besideInverse === true,
+      sayPairs: saved.sayPairs === true,
     },
   };
 }

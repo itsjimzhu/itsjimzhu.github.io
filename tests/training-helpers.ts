@@ -13,7 +13,7 @@ import { pairOfCase } from "../src/training/cases";
 import { seededRandom } from "../src/training/choose";
 import {
   createSession, nextCallAt, step, viewOf,
-  type Ended, type Session, type PromptAction, type SessionControl, type SessionInput, type SessionOutput,
+  type Ended, type Once, type Session, type PromptAction, type SessionControl, type SessionInput, type SessionOutput,
 } from "../src/training/session";
 import { DEFAULT_SETTINGS, type TrainingSettings } from "../src/training/settings";
 import { colourName, cycled, read } from "./algs-helpers";
@@ -68,6 +68,9 @@ export interface RigOptions {
   /** How long the cube takes to answer a request for its state. Null if it never does. */
   answerMs?: number | null;
   algorithmId?: string | null;
+  once?: Once | null;
+  /** The date and time at 0 on the made-up clock. */
+  wall?: number;
 }
 
 export const WALL = Date.parse("2026-01-31T09:00:00.000Z");
@@ -88,10 +91,12 @@ export class Rig {
   readonly inputs: SessionInput[] = [];
   readonly outputs: SessionOutput[] = [];
   answerMs: number | null;
+  readonly wall: number;
   private due: { at: number; run: () => void }[] = [];
 
   constructor(readonly cube: KPuzzle, options: RigOptions) {
     this.truth = options.start ?? solvedState(cube);
+    this.wall = options.wall ?? WALL;
     this.answerMs = options.answerMs === undefined ? 40 : options.answerMs;
     this.tracking = startTracking(cube);
     this.session = createSession({
@@ -100,6 +105,7 @@ export class Rig {
       settings: { ...DEFAULT_SETTINGS, hold: WHITE_GREEN, judgeMs: RIG_JUDGE_MS, ...options.settings },
       random: seededRandom(options.seed ?? 1),
       tracking: this.tracking,
+      once: options.once,
     });
   }
 
@@ -113,7 +119,7 @@ export class Rig {
   }
 
   get now() {
-    return { hostMs: this.time, wallMs: WALL + this.time };
+    return { hostMs: this.time, wallMs: this.wall + this.time };
   }
   get view() {
     return viewOf(this.session);

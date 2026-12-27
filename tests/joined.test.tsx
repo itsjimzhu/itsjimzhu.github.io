@@ -69,9 +69,10 @@ function useCube() {
 test("the first visit: practice with the built-in algorithms, then the Lab with the 3D cube, on one connection", async () => {
   const { cube, choose } = useCube();
   show();
-  await link("Practise 3-style");
+  await tap("Alg training");
   await seen("The app put in its 818 built-in algorithms, so you can start at once.");
   noOldWords();
+  await tap("All");
   await tap(/^Connect and start: 15 pairs/);
   fireEvent.change(await screen.findByRole("textbox", { name: "MAC address" }), { target: { value: FAKE_MAC } });
   await tap("Connect");
@@ -86,13 +87,12 @@ test("the first visit: practice with the built-in algorithms, then the Lab with 
     await waitFor(() => expect([asked, ""]).not.toContain(letters()));
   }
   noOldWords();
-  await tap("Pause");
-  await tap("Finish");
+  await tap("Tap or space: pause");
+  await tap("Stop");
   await seen(/Everything is saved\./);
-  await tap("Home");
-  await seen("✓ Your cube is connected.");
+  await seen("✓ Cube connected");
 
-  await link("Open the Smart Cube Lab");
+  await link("Lab");
   await waitFor(() => expect(status()).toContain("Connected and in sync"));
   expect(document.querySelector(".cube-3d")).toBeTruthy();
   await waitFor(() => expect(picture()).toBe(drawHeld(puzzle, cube.facelets, HIS)));
@@ -137,6 +137,8 @@ test("importing a sheet and removing the built-in ones leave the solving orienta
   noOldWords();
   await tap("See them");
   tab("Import");
+  // It is off while the page is still busy with the sheet.
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "Remove the built-in ones…" }).disabled).toBe(false));
   await tap("Remove the built-in ones…");
   noOldWords();
   await tap("Yes, remove");

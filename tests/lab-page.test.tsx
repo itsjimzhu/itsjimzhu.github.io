@@ -20,7 +20,7 @@ afterEach(() => {
 
 const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
 const tap = (name: string) => fireEvent.click(button(name));
-const home = () => screen.findByRole("link", { name: "Open the Smart Cube Lab" });
+const home = () => screen.findByRole("link", { name: "Lab" });
 const lab = () => screen.findByRole("button", { name: "Use simulated cube" });
 const question = () => screen.queryByRole("alertdialog", { name: "Leave and lose the recording?" });
 const recording = () => screen.queryByText(/● Recording/);
