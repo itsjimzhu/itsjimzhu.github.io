@@ -13,7 +13,7 @@ import { addAlgorithm } from "../src/storage/algorithms";
 import { openDatabase } from "../src/storage/database";
 import { listAttempts } from "../src/storage/history";
 import { PracticeScreens } from "../src/ui/practice/PracticeScreens";
-import { countWords, feedbackWords } from "../src/ui/practice/words";
+import { endPoints, feedbackWords } from "../src/ui/practice/words";
 import { inverseCase } from "../src/training/cases";
 import { cube } from "./lab-kit";
 import { FakeBluetooth } from "./fake-browser";
@@ -306,10 +306,40 @@ describe("words", () => {
     expect(said({ kind: "invalid", letters: "AB", reason: "unconfirmed", takenBack: true, count: 1 }).title).toBe("AB does not count after all");
     expect(said({ kind: "invalid", letters: "AB", reason: "unconfirmed", takenBack: true, count: 3 }).title).toBe("The last 3 do not count");
   });
-  test("the end says how each kind was counted", () => {
-    const none: EndView = { round: "free", stopped: true, asked: 1, known: 1, after: null, done: 1, right: 1, recovered: 0, turnedBefore: 0, hinted: 0, skipped: 0, notCounted: 0, recallMs: null, executionMs: null, onePair: false, again: [], settling: false, speed: null };
-    expect(countWords(none)).toEqual([]);
-    expect(countWords({ ...none, recovered: 1, turnedBefore: 5, hinted: 2, skipped: 3, notCounted: 4 })).toHaveLength(5);
+  test("the end says in short points what there was", () => {
+    const none: EndView = { round: "free", stopped: true, asked: 1, known: 1, after: null, done: 1, right: 1, recovered: 0, turnedBefore: 0, hinted: 0, skipped: 0, notCounted: 0, recallMs: null, executionMs: null, recallAverageMs: null, executionAverageMs: null, onePair: false, again: [], settling: false, speed: null };
+    expect(endPoints(none)).toEqual([]);
+    const counts = { ...none, recovered: 1, turnedBefore: 5, hinted: 2, skipped: 3, notCounted: 4 };
+    const how = ["1 right after a false start (not timed)", "5 with extra turns first (recog not timed)", "2 with alg shown (counts as missed)"];
+    expect(endPoints(counts)).toEqual([...how, "3 skipped", "4 not judged"]);
+    const after = { tomorrow: 14, next: { kind: "edge", count: 8 }, unsorted: 120 } as const;
+    expect(endPoints({ ...none, after })).toEqual([]);
+    expect(endPoints({ ...none, round: "today", asked: 15, known: 12, after })).toEqual(["12/15 right first try", "Still today: 8 edge pairs", "Tomorrow: 14 to review"]);
+    expect(endPoints({ ...none, round: "today", after: { tomorrow: 0, next: null, unsorted: 0 } })).toEqual(["1/1 right first try"]);
+    expect(endPoints({ ...counts, round: "sort", asked: 15, known: 9, after })).toEqual(["9/15 known", ...how, "4 not judged", "Not asked yet: 120"]);
+  });
+});
+
+describe("the times at the end", () => {
+  // Milliseconds of recog and turning. The medians and averages below are worked out by hand.
+  const TRIES = [[1000, 2000], [2300, 1000], [1200, 1500], [3000, 4000], [1600, 1300]];
+  test.each([
+    [2, ["Recog 1.65 –", "Turning 1.50 –"]],
+    [5, ["Recog 1.60 1.70", "Turning 1.50 1.60"]],
+  ])("of %i pairs: the median, and the average without the best and the worst", async (count, rows) => {
+    const { kit } = await show();
+    tap(/^Start/);
+    for (const [recog, turning] of TRIES.slice(0, count)) {
+      await during(() => kit.pass(recog));
+      const [first, ...rest] = kit.turnsFor(kit.asked);
+      kit.turn([first], 0);
+      await during(async () => kit.turn(rest, turning / rest.length));
+    }
+    await during(() => kit.pass(200));
+    tap("Stop");
+    await during(() => kit.pass(2000));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(`${count} of ${count} right`);
+    expect([...document.querySelectorAll(".lab-times tr")].map((row) => [...row.children].map((cell) => cell.textContent).join(" ").trim())).toEqual(["Median Average", ...rows]);
   });
 });
 

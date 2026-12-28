@@ -58,10 +58,11 @@ test("the best, the WCA average of the last five, and the usual place of the pau
   const falseStart = record({ recovered: true, recoveredFrom: 2, executionMs: 100 });
   const invalid = record({ outcome: "invalid", invalidReason: "stopped", executionMs: null });
   const view = speedOf("AB", [...tries.slice(0, 3), wrong, falseStart, ...tries.slice(3), invalid], written(text), WHITE_ORANGE);
-  expect(view).toMatchObject({ lastMs: 2500, bestMs: 1000, lastFiveMs: 2000, averageMs: 14000 / 6, usualPause: { before: "R U R'", count: 4, of: 6, ms: 420 } });
+  expect(view).toMatchObject({ lastMs: 2500, bestMs: 1000, lastFiveMs: 2000, averageMs: 2250, usualPause: { before: "R U R'", count: 4, of: 6, ms: 420 } });
   expect(view.tries.map(({ ms }) => ms)).toEqual([3000, 2000, 1000, null, null, 4000, 1500, 2500]);
   expect(view.tries.map(({ right }) => right)).toEqual([true, true, true, false, true, true, true, true]);
   expect(speedOf("AB", tries.slice(0, 4), null, WHITE_ORANGE).lastFiveMs).toBeNull();
+  expect(speedOf("AB", tries.slice(0, 2), null, WHITE_ORANGE).averageMs).toBeNull();
 });
 
 const scheduleNow = async (kit: Kit) => {
@@ -108,7 +109,10 @@ test("a drill goes on until he stops, is saved as shown, and leaves the schedule
   await kit.pass(2000);
   expect(practice.getState()).toMatchObject({ stage: "end", end: { right: 6, done: 7, settling: false } });
   await screen.findByText("✕ wrong");
-  expect(screen.getAllByRole("listitem")).toHaveLength(7);
+  expect(document.querySelectorAll(".practice-times li")).toHaveLength(7);
+  const shown = (time / 1000).toFixed(2);
+  expect(document.querySelector(".lab-times")!.textContent).toBe(`BestAverageTurning${shown}${shown}`);
+  expect(document.querySelector(".practice-points")!.textContent).toBe("Not counted for review");
 
   const { sessions, attempts } = await kit.saved();
   const drills = sessions.filter(isSpeedDrill);

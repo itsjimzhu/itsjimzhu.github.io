@@ -119,7 +119,7 @@ test("the screens say what is due, that it ends, and what comes tomorrow", async
   expect(screen.getByRole("button", { name: `Retry ${letters}` })).toBeTruthy();
   await during(() => toTheEnd(kit));
   expect(words()).toContain("Sorting round done");
-  expect(words()).toContain("You knew 1 of 2.");
+  expect(words()).toContain("1/2 known");
   tap("Go to Today");
   await during(() => kit.saved());
   tap("Start: 1 pair");
@@ -127,8 +127,8 @@ test("the screens say what is due, that it ends, and what comes tomorrow", async
   expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
   await during(() => toTheEnd(kit));
   expect(words()).toContain("Done for today");
-  expect(words()).toContain("1 of 1 right at the first try.");
-  expect(words()).toMatch(/Tomorrow: \d to review\./);
+  expect(words()).toContain("1/1 right first try");
+  expect(words()).toMatch(/Tomorrow: \d to review/);
   tap("Choose pairs");
   await during(() => kit.saved());
   expect(words()).toMatch(/Nothing to review\.Next: \d/);

@@ -151,6 +151,15 @@
 .lab-moves thead th { font-size: 0.875rem; color: var(--quiet); }
 .lab-moves tbody th { font-size: 1.3rem; }
 .lab-moves small { font-size: 0.875rem; font-weight: 400; }
+
+/* Times in columns, on Statistics and at the end of a round. With .lab-lines every row has a line above it. */
+.lab-times { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.lab-times :is(th, td) { padding: 0.15rem 0.3rem; text-align: right; }
+.lab-times th { font-size: var(--small); font-weight: 400; color: var(--quiet); }
+.lab-times :is(td:first-of-type, [scope^="row"]) { text-align: left; }
+.lab-times [scope^="row"] { font-size: var(--text); font-weight: 700; color: var(--ink); vertical-align: top; }
+.lab-times tbody, .lab-lines tr { border-top: 1px solid var(--line); }
+.lab-lines td { padding-block: 0.3rem; }
 .lab .lab-events li { padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
 .lab-events li > * { display: block; overflow-wrap: anywhere; }
 .lab-events span { font-size: 0.875rem; color: var(--quiet); }

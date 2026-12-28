@@ -111,6 +111,8 @@ test("the two take turns, the faster one can be made the main one, and the sched
   expect(await cardsNow()).toEqual(before);
 
   await screen.findByText(/^B is \d\.\d\d s faster$/);
+  expect([...document.querySelectorAll(".lab-times th")].map((cell) => cell.textContent)).toEqual(["Algorithm", "Tries", "Best", "Average", "Pause", "A", "B"]);
+  screen.getByText("! Restarts the pair's review");
   fireEvent.click(await screen.findByRole("button", { name: "Make B the main one" }));
   await kit.saved();
   expect((await listAlgorithms(kit.db, name)).filter(({ isMain }) => isMain).map(({ id }) => id)).toEqual([b.id]);

@@ -22,13 +22,6 @@
 .statistics table { width: 100%; font-variant-numeric: tabular-nums; }
 .statistics th { font-size: var(--small); font-weight: 400; color: var(--quiet); }
 
-.statistics-times { border-collapse: collapse; }
-.statistics-times :is(th, td) { padding: 0.15rem 0.3rem; text-align: right; }
-.statistics-times :is(td:first-of-type, [scope]) { text-align: left; }
-.statistics-times [scope] { font-size: var(--text); font-weight: 700; color: var(--ink); vertical-align: top; }
-.statistics-times tbody, .statistics-weeks tr { border-top: 1px solid var(--line); }
-.statistics-weeks td { padding-block: 0.3rem; }
-
 /* Each row is a grid, so that those off the screen are not laid out or drawn. Its button covers all of it. */
 .statistics-rows, .statistics-rows :is(thead, tbody) { display: block; }
 .statistics-rows tr { position: relative; display: grid; gap: 0 0.4rem; align-items: center; border-bottom: 1px solid var(--line); }

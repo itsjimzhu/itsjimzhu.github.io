@@ -22,7 +22,7 @@ export const speedTime = (record: AttemptRecord) => executionOf({ ...record, hin
 const mean = (times: readonly number[]) => (times.length === 0 ? null : times.reduce((sum, ms) => sum + ms, 0) / times.length);
 
 /** Without the best and the worst. Null if nothing else is left. */
-const middleMean = (times: readonly number[]) => mean([...times].sort((a, b) => a - b).slice(1, -1));
+export const middleMean = (times: readonly number[]) => mean([...times].sort((a, b) => a - b).slice(1, -1));
 
 /** As the WCA does it: without the best and the worst of the last five. */
 const averageOf5 = (times: readonly number[]) => (times.length < 5 ? null : middleMean(times.slice(-5)));
@@ -39,7 +39,7 @@ export function speedOf(letters: string, records: readonly AttemptRecord[], algo
     lastMs: times.at(-1) ?? null,
     bestMs: times.length === 0 ? null : Math.min(...times),
     lastFiveMs: averageOf5(times),
-    averageMs: mean(times),
+    averageMs: middleMean(times),
     pause: pauses.at(-1) ?? null,
     usualPause: usualOf(pauses),
     compare: null,
