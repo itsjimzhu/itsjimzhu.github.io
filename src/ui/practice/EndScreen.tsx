@@ -1,6 +1,6 @@
 import type { CompareView, EndView, PracticeActions, SavingView, SpeedView } from "../../app/practiceTypes";
-import { Compared, PairList, Pause, Unsaved } from "./parts";
-import { countWords, many, seconds, SIDES } from "./words";
+import { Compared, PairList, Pause, Times, Unsaved } from "./parts";
+import { endPoints, many, seconds, SIDES } from "./words";
 
 interface EndScreenProps {
   end: EndView;
@@ -12,9 +12,10 @@ interface EndScreenProps {
 }
 
 export function EndScreen({ end, mainId, problem, saving, actions }: EndScreenProps) {
-  const { done, right, recallMs, executionMs, onePair, again, settling, round, asked } = end;
+  const { done, right, recallMs, recallAverageMs, executionMs, executionAverageMs, onePair, again, skipped, settling, round } = end;
   if (end.speed) return <SpeedEnd end={end} speed={end.speed} mainId={mainId} problem={problem} saving={saving} actions={actions} />;
-  const nothing = done === 0 && asked === 0 && countWords(end).length === 0;
+  const points = endPoints(end);
+  const nothing = done === 0 && end.asked === 0 && skipped === 0 && end.notCounted === 0;
   return (
     <>
       <header className="lab-header" data-tone="good">
@@ -27,32 +28,22 @@ export function EndScreen({ end, mainId, problem, saving, actions }: EndScreenPr
       </header>
       <div className="lab-panels">
         <section className="lab-panel" aria-label="How it went">
-          {round !== "free" && <RoundPart end={end} />}
-          <dl className="lab-big">
-            <div>
-              <dt>Middle recall</dt>
-              <dd>{recallMs === null ? "–" : seconds(recallMs)}</dd>
-            </div>
-            <div>
-              <dt>Middle turning</dt>
-              <dd>{executionMs === null ? "–" : seconds(executionMs)}</dd>
-            </div>
-          </dl>
-          <p className="lab-small">
-            {onePair ? "With one pair there is no recall to time. " : ""}Half were faster than this. Only right ones without a false start or help are timed.
-          </p>
-          {countWords(end).map((text) => (
-            <p key={text}>{text}</p>
-          ))}
+          <Times columns={["Median", "Average"]} rows={[...(onePair ? [] : [["Recog", recallMs, recallAverageMs] as const]), ["Turning", executionMs, executionAverageMs]]} />
+          {points.length > 0 && (
+            <ul className="practice-points">
+              {points.map((point) => (
+                <li key={point}>{point}</li>
+              ))}
+            </ul>
+          )}
           {again.length > 0 && (
             <>
               <h2>
-                {round === "free" ? "To practise again" : round === "sort" ? "New to you" : "Missed or skipped on the way"}: {again.length}
+                {round === "sort" ? "New" : skipped > 0 ? "Missed/skipped" : "Missed"}: {again.length}
               </h2>
               <PairList pairs={again} />
             </>
           )}
-          {again.length === 0 && done > 0 && round !== "sort" && <p>No pair was missed.</p>}
         </section>
       </div>
       <footer className="lab-dock">
@@ -62,6 +53,9 @@ export function EndScreen({ end, mainId, problem, saving, actions }: EndScreenPr
     </>
   );
 }
+
+const NO_REVIEW = "Not counted for review";
+const pauseTitle = ({ count, of }: { count: number; of: number }) => `Longest pause (${count}/${of} tries)`;
 
 function SpeedEnd({ end: { right, done, settling }, speed, mainId, problem, saving, actions }: EndScreenProps & { speed: SpeedView }) {
   const { letters, tries, bestMs, averageMs, usualPause, compare } = speed;
@@ -75,24 +69,21 @@ function SpeedEnd({ end: { right, done, settling }, speed, mainId, problem, savi
       </header>
       <div className="lab-panels">
         {compare ? <CompareEnd compare={compare} mainId={mainId} problem={problem} actions={actions} /> : <section className="lab-panel" aria-label="How it went">
-          <dl className="lab-big">
-            <div>
-              <dt>Best</dt>
-              <dd>{seconds(bestMs)}</dd>
-            </div>
-            <div>
-              <dt>Average</dt>
-              <dd>{seconds(averageMs)}</dd>
-            </div>
-          </dl>
-          {usualPause && <Pause {...usualPause} title={`Longest pause, in ${usualPause.count} of the ${usualPause.of} timed`} />}
+          <Times columns={["Best", "Average"]} rows={[["Turning", bestMs, averageMs]]} />
+          <ul className="practice-points">
+            {usualPause && (
+              <li>
+                <Pause {...usualPause} title={pauseTitle(usualPause)} />
+              </li>
+            )}
+            <li>{NO_REVIEW}</li>
+          </ul>
           {tries.length > 0 && <h2>All times</h2>}
           <ol className="practice-times">
             {tries.map(({ ms, right }, i) => (
               <li key={i}>{ms !== null ? seconds(ms) : right ? "✓ no time" : "✕ wrong"}</li>
             ))}
           </ol>
-          <p className="lab-small">From the first turn to the last. A try with a false start has no time. A speed drill does not change when the pair comes back for review.</p>
         </section>}
       </div>
       <footer className="lab-dock">
@@ -115,13 +106,13 @@ function CompareEnd({ compare, mainId, problem, actions }: { compare: CompareVie
   const better = faster && sides[faster.side];
   return (
     <section className="lab-panel" aria-label="How it went">
-      <Compared compare={compare} />
+      <Compared compare={compare} className="lab-times lab-lines" />
       {better && better.id !== mainId && (
         <>
           <button type="button" className="lab-primary" onClick={() => actions.makeMain(better.id)}>
             Make {SIDES[faster.side]} the main one
           </button>
-          <p className="lab-small">The pair then starts again in review.</p>
+          <p className="lab-small">! Restarts the pair's review</p>
         </>
       )}
       {problem && (
@@ -136,12 +127,12 @@ function CompareEnd({ compare, mainId, problem, actions }: { compare: CompareVie
             {id === mainId && " ★ Main"}
           </p>
           <p className="practice-hold">{text}</p>
-          {usualPause && <Pause {...usualPause} title={`Longest pause, in ${usualPause.count} of ${usualPause.of}`} />}
+          {usualPause && <Pause {...usualPause} title={pauseTitle(usualPause)} />}
         </div>
       ))}
-      <p className="lab-small">
-        Only right tries without a false start are timed. The average leaves out the best and the worst. A comparison does not change when the pair comes back for review.
-      </p>
+      <ul className="practice-points">
+        <li>{NO_REVIEW}</li>
+      </ul>
     </section>
   );
 }
@@ -150,25 +141,6 @@ function roundTitle({ round, stopped, after }: EndView): string {
   if (round === "sort") return stopped ? "Sorting stopped" : "Sorting round done";
   if (stopped) return "Round stopped";
   return after && !after.next ? "Done for today" : "Round done";
-}
-
-function RoundPart({ end: { round, asked, known, again, after } }: { end: EndView }) {
-  if (round === "sort") {
-    return (
-      <>
-        {asked > 0 && <p className="practice-hold">You knew {known} of {asked}.</p>}
-        {again.length > 0 && <p>Today teaches you the new ones, a few each day.</p>}
-        {after && <p>{after.unsorted > 0 ? `Not asked yet: ${after.unsorted}. You can go on now or later.` : "Every pair was asked."}</p>}
-      </>
-    );
-  }
-  return (
-    <>
-      {asked > 0 && <p className="practice-hold">{known} of {asked} right at the first try.</p>}
-      {after?.next && <p>Still to do today: {many(after.next.count, `${after.next.kind} pair`)}.</p>}
-      {after && <p>Tomorrow: {after.tomorrow} to review.</p>}
-    </>
-  );
 }
 
 function RoundButtons({ end: { round, after }, actions }: { end: EndView; actions: PracticeActions }) {

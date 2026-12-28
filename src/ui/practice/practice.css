@@ -5,6 +5,8 @@
 .practice-wait { display: grid; gap: 0.75rem; padding: 1rem; }
 .practice-list > span { white-space: nowrap; }
 .practice-list { font-weight: 600; word-spacing: 0.25em; overflow-wrap: anywhere; }
+.practice-points { display: grid; gap: 0.3rem; }
+.practice .practice-points { padding-left: 1.3rem; list-style: disc; }
 .practice-hold { font-size: 1.15rem; font-weight: 700; }
 .practice .practice-small { align-self: flex-start; padding-inline: 1rem; }
 .practice-box { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--line); border-radius: var(--corner); }

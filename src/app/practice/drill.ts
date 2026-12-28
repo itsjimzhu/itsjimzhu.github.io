@@ -28,7 +28,7 @@ import type { CubeNews, Following, SmartCubeLab } from "../lab";
 import type { DrillView, EndView, Feedback, InvalidWhy, PairChip, PromptView, Round, SavingView, SpeedView, Trouble } from "../practiceTypes";
 import { executionOf, isRight, middle, recallOf, type Candidate } from "./pick";
 import { Saver } from "./saver";
-import { comparedOf, compareOf, sideOf, speedOf, speedTime, type Compared } from "./speed";
+import { comparedOf, compareOf, middleMean, sideOf, speedOf, speedTime, type Compared } from "./speed";
 import { TOO_SOON_MS, UNDONE_MS } from "./times";
 
 export interface DrillOptions {
@@ -520,6 +520,8 @@ export class Drill {
     const all = [...this.#results.values()];
     const right = all.filter(isRight);
     const onePair = this.cases.length === 1;
+    const recalls = onePair ? [] : all.map(recallOf).filter((ms) => ms !== null);
+    const executions = all.map(executionOf).filter((ms) => ms !== null);
     const isSorting = this.round === "sort";
     /** Whether each pair was right at the first try. While sorting the last one counts: he may have taken a "don't know" back. */
     const results = new Map<string, boolean>();
@@ -536,8 +538,10 @@ export class Drill {
       hinted: all.filter(({ outcome, hinted }) => outcome === "correct" && hinted).length,
       skipped: all.filter(({ outcome }) => outcome === "skipped").length,
       notCounted: all.filter(({ outcome, invalidReason, moves }) => outcome === "invalid" && invalidReason !== "stopped" && moves.length > 0).length,
-      recallMs: onePair ? null : middle(all.map(recallOf)),
-      executionMs: middle(all.map(executionOf)),
+      recallMs: middle(recalls),
+      recallAverageMs: middleMean(recalls),
+      executionMs: middle(executions),
+      executionAverageMs: middleMean(executions),
       onePair,
       again: this.cases.filter((each) => missed.has(each.case)).sort((a, b) => (a.letters < b.letters ? -1 : 1)) satisfies PairChip[],
       settling: !this.isSettled,

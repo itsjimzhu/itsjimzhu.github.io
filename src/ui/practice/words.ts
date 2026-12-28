@@ -79,14 +79,19 @@ export function aboutWords({ prompt, didOther, queued, notConfirming, retry, fee
   return null;
 }
 
-/** How each kind of attempt was counted, for those there were. */
-export function countWords({ recovered, turnedBefore, hinted, skipped, notCounted, round }: EndView): string[] {
-  const are = (count: number) => (count === 1 ? "is" : "are");
+/** The points at the end of a round, for what there is: how it went, how attempts were counted, and what is left. */
+export function endPoints({ round, asked, known, recovered, turnedBefore, hinted, skipped, notCounted, onePair, after }: EndView): string[] {
+  const isSorting = round === "sort";
+  const today = round === "today" ? after : null;
   return [
-    recovered > 0 ? `${recovered} of the right ones had a false start first. They count as right, but not in the times.` : "",
-    turnedBefore > 0 ? `${turnedBefore} of the right ones had other turns before the pair, such as one put back. Those turns are not in the times, and neither is that recall.` : "",
-    hinted > 0 ? `${hinted} ${are(hinted)} not counted as right, because you looked at the algorithm.` : "",
-    skipped > 0 && round !== "sort" ? `You skipped ${skipped}. Skipped pairs are not in the total.` : "",
-    notCounted > 0 ? `${notCounted} could not be judged, because you paused or the cube lost track. They count for nothing.` : "",
-  ].filter(Boolean);
+    round !== "free" && asked > 0 && `${known}/${asked} ${isSorting ? "known" : "right first try"}`,
+    recovered > 0 && `${recovered} right after a false start (not timed)`,
+    turnedBefore > 0 && `${turnedBefore} with extra turns first${onePair ? "" : " (recog not timed)"}`,
+    hinted > 0 && `${hinted} with alg shown (counts as missed)`,
+    skipped > 0 && !isSorting && `${skipped} skipped`,
+    notCounted > 0 && `${notCounted} not judged`,
+    today?.next && `Still today: ${many(today.next.count, `${today.next.kind} pair`)}`,
+    today && today.tomorrow > 0 && `Tomorrow: ${today.tomorrow} to review`,
+    isSorting && after && after.unsorted > 0 && `Not asked yet: ${after.unsorted}`,
+  ].filter((point) => typeof point === "string");
 }

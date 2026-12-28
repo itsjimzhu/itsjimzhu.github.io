@@ -273,6 +273,9 @@ export interface EndView {
   /** The middle ones, of right attempts without a false start or the algorithm. */
   recallMs: number | null;
   executionMs: number | null;
+  /** Of the same ones, without the best and the worst. Null until there are three. */
+  recallAverageMs: number | null;
+  executionAverageMs: number | null;
   /** All pairs trained together are one, so recall is no recall. */
   onePair: boolean;
   /** After sorting: the pairs that he does not know. */

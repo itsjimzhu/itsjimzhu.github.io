@@ -166,7 +166,7 @@ const Solves = memo(function Solves({ solves, splits, onOpen, onReset }: SolvesP
             Reset
           </button>
         </div>
-        <table className="statistics-times">
+        <table className="lab-times">
           <thead>
             <tr>
               <th colSpan={2} />
@@ -363,13 +363,13 @@ function PairsPart({ pairs, order, onOrder, kind, onOpen }: PairsPartProps) {
   const lines: [string, (week: WeekView) => string][] = [
     [`Known, of ${pairs.all}`, ({ known }) => String(known)],
     ["First try right", ({ right, firsts }) => share(right, firsts)],
-    ["Middle recall", ({ recallMs }) => timeText(recallMs)],
-    ["Middle turning", ({ turningMs }) => timeText(turningMs)],
+    ["Median recall", ({ recallMs }) => timeText(recallMs)],
+    ["Median turning", ({ turningMs }) => timeText(turningMs)],
   ];
   return (
     <div className="statistics-sides">
       <div>
-        <table className="statistics-times statistics-weeks">
+        <table className="lab-times lab-lines statistics-weeks">
           <thead>
             <tr>
               <th />

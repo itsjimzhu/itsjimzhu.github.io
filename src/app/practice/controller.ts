@@ -51,7 +51,7 @@ const NO_DRILL: DrillView = {
   right: 0, done: 0, round: "free", left: null, hold: DEFAULT_SAVED.hold, otherHold: null, speed: null,
 };
 const NO_END: EndView = {
-  done: 0, right: 0, recovered: 0, turnedBefore: 0, hinted: 0, skipped: 0, notCounted: 0, recallMs: null, executionMs: null, onePair: false, again: [], settling: false,
+  done: 0, right: 0, recovered: 0, turnedBefore: 0, hinted: 0, skipped: 0, notCounted: 0, recallMs: null, executionMs: null, recallAverageMs: null, executionAverageMs: null, onePair: false, again: [], settling: false,
   round: "free", stopped: false, asked: 0, known: 0, after: null, speed: null,
 };
 const ALL_SAVED: SavingView = { problem: null, waiting: 0, lost: 0 };

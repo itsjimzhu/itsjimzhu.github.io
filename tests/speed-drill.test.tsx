@@ -108,7 +108,10 @@ test("a drill goes on until he stops, is saved as shown, and leaves the schedule
   await kit.pass(2000);
   expect(practice.getState()).toMatchObject({ stage: "end", end: { right: 6, done: 7, settling: false } });
   await screen.findByText("✕ wrong");
-  expect(screen.getAllByRole("listitem")).toHaveLength(7);
+  expect(document.querySelectorAll(".practice-times li")).toHaveLength(7);
+  const shown = (time / 1000).toFixed(2);
+  expect(document.querySelector(".lab-times")!.textContent).toBe(`BestAverageTurning${shown}${shown}`);
+  expect(document.querySelector(".practice-points")!.textContent).toBe("Not counted for review");
 
   const { sessions, attempts } = await kit.saved();
   const drills = sessions.filter(isSpeedDrill);

@@ -62,7 +62,7 @@ test("a solve opens with its scramble and pairs, back closes it, and it is delet
   const start = toFacelets(applyMoves(solvedState(puzzle), turns.map(invertMove).reverse()));
   await addSolve(db, { ...solve, startFacelets: start, moves: turns, moveMs: turns.map((_, i) => i * 100) });
   await show();
-  expect(rowsOf(".statistics-times")).toEqual(["Total Single 30.00 30.00", "ao5 – –", "ao12 – –", "Memo Single 20.00 20.00", "ao5 – –", "ao12 – –", "Solve Single 10.00 10.00", "ao5 – –", "ao12 – –"]);
+  expect(rowsOf(".lab-times")).toEqual(["Total Single 30.00 30.00", "ao5 – –", "ao12 – –", "Memo Single 20.00 20.00", "ao5 – –", "ao12 – –", "Solve Single 10.00 10.00", "ao5 – –", "ao12 – –"]);
   expect(screen.getByText("Averages are rolling.").parentElement!.textContent).toContain("2/2 solved");
   const rows = () => rowsOf(".statistics-solves");
   expect(rows()).toEqual(["2 30.00 – – 20.00 10.00", "1 1:10.00 – – 1:00.00 10.00"]);
@@ -108,7 +108,7 @@ test("a full solve has the times of its edges and corners, and a DNF counts as o
   await addSolve(db, { ...solve, outcome: "given-up", moveMs, solveMs: moveMs.at(-1)!, startedAt: "2026-02-01T10:00:00.000Z" });
   await show();
   const time = (count: number, more: number) => ((count - 1) / 10 + more).toFixed(2);
-  await waitFor(() => expect(rowsOf(".statistics-times").slice(9)).toEqual([
+  await waitFor(() => expect(rowsOf(".lab-times").slice(9)).toEqual([
     `Edges Single ${time(edges.length, 0)} DNF`, "ao5 – –", "ao12 – –", `Corners Single ${time(turns.length, 2)} DNF`, "ao5 – –", "ao12 – –",
   ]));
 });

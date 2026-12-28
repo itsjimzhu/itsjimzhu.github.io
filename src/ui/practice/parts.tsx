@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import type { CompareView, PairChip, PauseView, PracticeActions, SavingView } from "../../app/practiceTypes";
+import { timeText } from "../timer/SolveScreens";
 import { fasterWords, many, seconds, SIDES } from "./words";
 
 interface ChoiceButtonsProps<T extends string | number | boolean | null> {
@@ -46,12 +47,38 @@ export function Pause({ before, after, ms, isTurns, title }: PauseView & { title
   );
 }
 
+/** Times in columns, in the look of Statistics. */
+export function Times({ columns, rows }: { columns: readonly string[]; rows: readonly (readonly [string, ...(number | null)[]])[] }) {
+  return (
+    <table className="lab-times lab-lines">
+      <thead>
+        <tr>
+          <th />
+          {columns.map((name) => (
+            <th key={name}>{name}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([name, ...times]) => (
+          <tr key={name}>
+            <td>{name}</td>
+            {times.map((ms, i) => (
+              <td key={i}>{timeText(ms)}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 /** The two algorithms beside each other, and which is faster. */
-export function Compared({ compare }: { compare: CompareView }) {
+export function Compared({ compare, className = "lab-moves practice-compared" }: { compare: CompareView; className?: string }) {
   return (
     <>
       <p className="practice-hold">{fasterWords(compare)}</p>
-      <table className="lab-moves practice-compared">
+      <table className={className}>
         <thead>
           <tr>
             <th scope="col"><span className="lab-hidden">Algorithm</span></th>
