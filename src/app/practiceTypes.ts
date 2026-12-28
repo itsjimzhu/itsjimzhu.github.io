@@ -200,6 +200,7 @@ export interface SpeedView {
   bestMs: number | null;
   /** Of the last five, without the best and the worst. Null until there are five. */
   lastFiveMs: number | null;
+  /** Of all, without the best and the worst. Null until there are three. */
   averageMs: number | null;
   /** In the last one with a time. Null if he did not pause. */
   pause: PauseView | null;

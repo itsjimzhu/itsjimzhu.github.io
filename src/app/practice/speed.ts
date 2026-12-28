@@ -39,7 +39,7 @@ export function speedOf(letters: string, records: readonly AttemptRecord[], algo
     lastMs: times.at(-1) ?? null,
     bestMs: times.length === 0 ? null : Math.min(...times),
     lastFiveMs: averageOf5(times),
-    averageMs: mean(times),
+    averageMs: middleMean(times),
     pause: pauses.at(-1) ?? null,
     usualPause: usualOf(pauses),
     compare: null,

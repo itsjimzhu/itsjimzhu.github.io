@@ -163,6 +163,7 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
 - Speed drill: one pair several times in a row, with each time, the best, and where the user pauses. (Confirmed)
   - It starts from a pair's page and goes on until the user stops it, with a tap, the spacebar or Stop. The algorithm is shown all the time, and nothing is spoken. (Default)
   - The time is the turning time. The average of 5 is the WCA one: the last five without the best and the worst. Wrong tries and those with a false start have no time. (Default)
+  - The average at the end leaves out the best and the worst too. (Confirmed)
   - The longest pause of each try is marked in the algorithm with its length. At the end the app says where it was in most tries. (Default)
   - The tries are saved, but count for nothing in spaced review, right or wrong. Nor do they make a pair missed or slow. (Default)
 - Comparing algorithms: two or more for a pair, and which is faster for the user. (Confirmed)
@@ -299,4 +300,4 @@ Requested by the owner, in the order in which they are built. Spoken pairs, time
 - 2026-12-28: Defaults added: the first questions ask for the buffers too, with UFR and UF marked, and say what the built-in algorithms are for. The help for the MAC address is open until an address is saved.
 - 2026-12-28: The review of a DNF is in short points instead of a sentence. (Confirmed)
 - 2026-12-28: Statistics are compact tables: best and rolling single, average of 5 and of 12 for the total and its splits, and the solves in columns. "Gap before" is now "Recog". Reset deletes the times. (Confirmed) Defaults added for the splits, for what Reset deletes, and for the layout on a phone.
-- 2026-12-28: The end of a round in alg training is a table with the median and an average, and short bullet points. (Confirmed) Defaults added for its rows, for the average, and for the ends of a speed drill and of a comparison.
+- 2026-12-28: The end of a round in alg training is a table with the median and an average, and short bullet points. (Confirmed) Defaults added for its rows, for the average, and for the ends of a speed drill and of a comparison. The speed drill's average now leaves out the best and the worst. (Confirmed)
